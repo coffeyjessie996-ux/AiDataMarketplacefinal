@@ -26,10 +26,12 @@ export function createSubscriptionsRouter(
   const router = express.Router();
 
   router.get('/weather-availability', (_req, res) => {
-    const enabled = process.env.WEATHER_SUBSCRIPTIONS_ENABLED === 'true' &&
-      process.env.VERCEL_ENV === 'production' &&
-      Boolean(getStripe()) &&
-      Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+    const featureFlagEnabled = process.env.WEATHER_SUBSCRIPTIONS_ENABLED === 'true';
+    const productionEnvironment = process.env.VERCEL_ENV === 'production';
+    const liveStripeKeyConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_'));
+    const webhookSecretConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+    const enabled = featureFlagEnabled && productionEnvironment && liveStripeKeyConfigured && webhookSecretConfigured;
+    console.info('Weather subscription readiness', { featureFlagEnabled, productionEnvironment, liveStripeKeyConfigured, webhookSecretConfigured });
     return res.json({ enabled, amountCents: 2900, currency: 'USD', interval: 'month' });
   });
 
