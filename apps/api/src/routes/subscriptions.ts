@@ -51,9 +51,15 @@ export function createSubscriptionsRouter(
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
     const parsed = checkoutSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
-    if (process.env.STRIPE_CHECKOUT_ENABLED !== 'true') {
-      return res.status(503).json({ error: 'Recurring checkout is not enabled.' });
+    if (
+      process.env.WEATHER_SUBSCRIPTIONS_ENABLED !== 'true' ||
+      process.env.VERCEL_ENV !== 'production' ||
+      !process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') ||
+      !process.env.STRIPE_WEBHOOK_SECRET
+    ) {
+      return res.status(503).json({ error: 'Live monthly weather subscriptions are not enabled yet. No payment was taken.' });
     }
+    if (req.user.status !== 'active') return res.status(403).json({ error: 'An active marketplace account is required.' });
     const stripe = getStripe();
     if (!stripe) return res.status(503).json({ error: 'Stripe is not configured.' });
 
@@ -115,8 +121,8 @@ export function createSubscriptionsRouter(
         client_reference_id: subscriptionRecord.id,
         metadata: { marketplaceSubscriptionId: subscriptionRecord.id, datasetId: dataset.id, buyerId: req.user.id },
         subscription_data: { metadata: { marketplaceSubscriptionId: subscriptionRecord.id, datasetId: dataset.id, buyerId: req.user.id } },
-        success_url: `${baseUrl}/subscriptions/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/?subscription=cancelled`,
+        success_url: `${baseUrl}/weather-pilot?subscription=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/weather-pilot?subscription=cancelled`,
       }, { idempotencyKey: `marketplace-subscription-${subscriptionRecord.id}-${parsed.data.interval}` });
       if (!session.url) throw new Error('Stripe did not return a subscription Checkout URL.');
       await prisma.marketplaceSubscription.update({
@@ -345,9 +351,16 @@ export async function processSubscriptionWebhook(
     const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
     const remoteId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
     if (!remoteId) return false;
+    // Read the current Stripe subscription state instead of trusting invoice event order.
+    // A delayed invoice.paid event must never reactivate a subscription Stripe has since cancelled.
+    const remote = await stripe.subscriptions.retrieve(remoteId);
     await prisma.marketplaceSubscription.updateMany({
       where: { stripeSubscriptionId: remoteId },
-      data: { status: event.type === 'invoice.paid' ? 'ACTIVE' : 'PAST_DUE' },
+      data: {
+        status: remote.status.toUpperCase(),
+        currentPeriodEnd: periodEnd(remote),
+        cancelAtPeriodEnd: remote.cancel_at_period_end,
+      },
     });
     return true;
   }

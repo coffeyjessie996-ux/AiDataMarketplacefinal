@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import WeatherSubscriptionCheckout from './weather-subscription-checkout';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -152,6 +153,8 @@ export default function WeatherPilot() {
           <p style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.6 }}>{preview.disclaimer}</p>
         </>}
       </section>
+
+      <WeatherSubscriptionCheckout />
 
       <section style={{ marginTop: 28, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 14 }}>
         {[
