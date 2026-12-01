@@ -19,6 +19,7 @@ type Subscription = {
 
 export default function WeatherSubscriptionCheckout() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [available, setAvailable] = useState(false);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -36,6 +37,11 @@ export default function WeatherSubscriptionCheckout() {
   }
 
   useEffect(() => {
+    void fetch(API + '/subscriptions/weather-availability', { cache: 'no-store' })
+      .then(async response => response.ok ? response.json() : { enabled: false })
+      .then(result => setAvailable(result.enabled === true))
+      .catch(() => setAvailable(false));
+
     const token = localStorage.getItem('auth_token');
     setSignedIn(Boolean(token));
     if (!token) return;
@@ -158,8 +164,10 @@ export default function WeatherSubscriptionCheckout() {
           <button type="button" style={buttonStyle} disabled={Boolean(busy)} onClick={() => void download(active.id)}>{busy === 'download' ? 'Preparing…' : 'Download current forecast'}</button>
           <button type="button" style={{ ...buttonStyle, background: '#172a40', color: '#e2e8f0', border: '1px solid #64748b' }} disabled={Boolean(busy)} onClick={() => void openPortal(active.id)}>{busy === 'portal' ? 'Opening…' : 'Manage or cancel'}</button>
         </div>
-      ) : (
+      ) : available ? (
         <button type="button" style={buttonStyle} disabled={Boolean(busy)} onClick={() => void startCheckout()}>{busy === 'checkout' ? 'Opening secure checkout…' : signedIn ? 'Subscribe for $29/month' : 'Sign in to subscribe — $29/month'}</button>
+      ) : (
+        <p style={{ color: '#fcd34d', marginBottom: 0 }}>Monthly checkout is temporarily unavailable. No payment can be taken until live billing is ready.</p>
       )}
       {!signedIn && <p style={{ color: '#94a3b8', fontSize: 12, marginBottom: 0 }}>A marketplace account is required. You will review the monthly price and renewal terms on Stripe Checkout before confirming.</p>}
       {message && <p role="status" style={{ color: '#86efac', fontSize: 13 }}>{message}</p>}
