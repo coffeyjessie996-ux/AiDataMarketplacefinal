@@ -121,8 +121,8 @@ export function createSubscriptionsRouter(
         client_reference_id: subscriptionRecord.id,
         metadata: { marketplaceSubscriptionId: subscriptionRecord.id, datasetId: dataset.id, buyerId: req.user.id },
         subscription_data: { metadata: { marketplaceSubscriptionId: subscriptionRecord.id, datasetId: dataset.id, buyerId: req.user.id } },
-        success_url: `${baseUrl}/subscriptions/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/?subscription=cancelled`,
+        success_url: `${baseUrl}/weather-pilot?subscription=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/weather-pilot?subscription=cancelled`,
       }, { idempotencyKey: `marketplace-subscription-${subscriptionRecord.id}-${parsed.data.interval}` });
       if (!session.url) throw new Error('Stripe did not return a subscription Checkout URL.');
       await prisma.marketplaceSubscription.update({
