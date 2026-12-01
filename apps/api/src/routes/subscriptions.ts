@@ -25,6 +25,14 @@ export function createSubscriptionsRouter(
 ) {
   const router = express.Router();
 
+  router.get('/weather-availability', (_req, res) => {
+    const enabled = process.env.WEATHER_SUBSCRIPTIONS_ENABLED === 'true' &&
+      process.env.VERCEL_ENV === 'production' &&
+      Boolean(getStripe()) &&
+      Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+    return res.json({ enabled, amountCents: 2900, currency: 'USD', interval: 'month' });
+  });
+
   router.get('/', auth, async (req: AuthReq, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
     try {
