@@ -485,6 +485,7 @@ app.get('/datasets', async (req, res) => {
   const where: any = {
     AND: [
       { status: 'PUBLISHED' },
+      { NOT: { tags: { has: 'subscription-only:weather-pilot' } } },
       nonDemoDatasetFilter,
       ...(rawQuery.length >= 2 ? [{
         OR: [
