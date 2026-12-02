@@ -40,7 +40,13 @@ function safeJob(job: any) {
     adminNote: job.adminNote,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
-    events: job.events || [],
+    // Expose the audit trail without leaking internal actor user IDs.
+    events: (job.events || []).map((event: any) => ({
+      id: event.id,
+      eventType: event.eventType,
+      note: event.note,
+      createdAt: event.createdAt,
+    })),
     ...(job.customer ? { customer: { id: job.customer.id, name: job.customer.name, email: job.customer.email } } : {}),
   };
 }
