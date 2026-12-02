@@ -5,7 +5,6 @@ import type { User } from '../types';
 
 type AuthReq = express.Request & { user?: User };
 const SERVICE_TYPES = ['BUSINESS_CLASSIFICATION', 'WEATHER_QA', 'AI_RESPONSE_EVALUATION', 'DATA_CLEANUP'] as const;
-const STATUSES = ['REQUESTED', 'NEEDS_INFO', 'QUOTED', 'ACCEPTED', 'IN_PROGRESS', 'QUALITY_REVIEW', 'COMPLETED', 'DECLINED', 'CANCELLED'] as const;
 
 const createJobInput = z.object({
   serviceType: z.enum(SERVICE_TYPES),
