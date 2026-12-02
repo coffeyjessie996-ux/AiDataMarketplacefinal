@@ -167,7 +167,7 @@ export default function LabelingPage() {
             {job.adminNote && <p className="mt-2 rounded bg-slate-800 p-3 text-sm text-slate-300">Team note: {job.adminNote}</p>}
             {isAdmin && <div className="mt-4 grid gap-2 md:grid-cols-3">
               <input type="number" min="1" step="0.01" value={quoteInputs[job.id] || ''} onChange={e => setQuoteInputs(old => ({...old,[job.id]:e.target.value}))} placeholder="Quote amount (USD)" className="rounded-lg bg-slate-800 p-2 text-sm" />
-              <input value={adminNotes[job.id] ?? job.adminNote} onChange={e => setAdminNotes(old => ({...old,[job.id]:e.target.value}))} placeholder="Internal/customer note" className="rounded-lg bg-slate-800 p-2 text-sm" />
+              <input value={adminNotes[job.id] ?? job.adminNote} onChange={e => setAdminNotes(old => ({...old,[job.id]:e.target.value}))} placeholder="Message to customer" className="rounded-lg bg-slate-800 p-2 text-sm" />
               <div className="flex flex-wrap gap-2">
                 {job.status === 'REQUESTED' || job.status === 'NEEDS_INFO' ? <><button onClick={() => void adminUpdate(job,'NEEDS_INFO')} className="rounded bg-slate-700 px-3 py-2 text-xs">Need info</button><button onClick={() => void adminUpdate(job,'QUOTED')} className="rounded bg-cyan-700 px-3 py-2 text-xs">Send quote</button><button onClick={() => void adminUpdate(job,'DECLINED')} className="rounded bg-rose-900 px-3 py-2 text-xs">Decline</button></> : null}
                 {job.status === 'ACCEPTED' && <button onClick={() => void adminUpdate(job,'IN_PROGRESS')} className="rounded bg-cyan-700 px-3 py-2 text-xs">Start work</button>}
