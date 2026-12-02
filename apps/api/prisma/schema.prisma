@@ -438,3 +438,41 @@ model DatasetRightsReview {
   @@index([datasetId, reviewedAt])
   @@index([sellerId, reviewedAt])
 }
+
+
+model PartnerOpportunity {
+  id                    String   @id @default(cuid())
+  name                  String
+  category              String
+  programType           String
+  officialUrl           String
+  termsUrl              String
+  status                String   @default("DISCOVERED")
+  eligibilityNotes      String   @default("")
+  rightsNotes           String   @default("")
+  commercialTerms       String   @default("")
+  referralUrl           String?
+  lastCheckedAt         DateTime?
+  approvedAt            DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  events                PartnerRevenueEvent[]
+
+  @@index([status, updatedAt])
+}
+
+model PartnerRevenueEvent {
+  id             String   @id @default(cuid())
+  opportunityId  String
+  opportunity    PartnerOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  eventType      String
+  amountCents    Int?
+  currency       String   @default("USD")
+  externalRef    String?  @unique
+  note           String   @default("")
+  occurredAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  @@index([opportunityId, occurredAt])
+  @@index([eventType, occurredAt])
+}
