@@ -20,5 +20,6 @@ test('quote acceptance does not trigger payment and only customers can access ow
 test('admin workflow requires accepted quote before work starts and QA before completion', () => {
   assert.match(route, /job\.status !== 'ACCEPTED'/);
   assert.match(route, /QUALITY_REVIEW/);
-  assert.match(route, /job\.status !== 'ACCEPTED'/);
+  assert.match(route, /QUALITY_REVIEW: \['COMPLETED', 'IN_PROGRESS'\]/);
+  assert.match(route, /IN_PROGRESS: \['QUALITY_REVIEW'\]/);
 });
