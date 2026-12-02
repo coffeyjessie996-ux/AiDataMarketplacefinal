@@ -44,7 +44,7 @@ export default function OperationsPage() {
       <div className="mx-auto max-w-6xl">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-sm uppercase tracking-widest text-cyan-400">AI Data Marketplace</p><h1 className="text-3xl font-bold">Operations health</h1><p className="mt-1 text-sm text-slate-400">Live checks from recorded database activity. No sample figures.</p></div>
-          <div className="flex gap-3"><a className="rounded-lg border border-slate-700 px-4 py-2" href="/dashboard">Dashboard</a><button onClick={() => { setLoading(true); void load(); }} className="rounded-lg bg-cyan-600 px-4 py-2 font-semibold">Refresh</button></div>
+          <div className="flex gap-3"><a className="rounded-lg border border-slate-700 px-4 py-2" href="/dashboard">Dashboard</a><a className="rounded-lg border border-cyan-700 px-4 py-2" href="/partner-revenue">Partner revenue</a><button onClick={() => { setLoading(true); void load(); }} className="rounded-lg bg-cyan-600 px-4 py-2 font-semibold">Refresh</button></div>
         </div>
         {loading && <p className="text-slate-400">Loading live operations data…</p>}
         {error && <div role="alert" className="mb-5 rounded-xl border border-rose-700 bg-rose-950/40 p-4 text-rose-200">{error}</div>}
