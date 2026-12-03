@@ -504,7 +504,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const isSupplier = supplierOffer.ownerId === user.id;
       if (!isBuyer && !isSupplier && user.role !== 'admin') return res.status(403).json({ error: 'Only a participating buyer, supplier, or administrator can request this introduction.' });
       if (isBuyer && isSupplier) return res.status(400).json({ error: 'A user cannot broker an introduction between their own request and offer.' });
-      const marker = JSON.stringify({ requestId, offerId });
+      const marker = requestId;
       const existing = await prisma.leadActivity.findFirst({
         where: { leadId: supplierOffer.id, type: 'BROKER_INTRODUCTION_REQUESTED', description: { contains: marker } },
         select: { id: true },
