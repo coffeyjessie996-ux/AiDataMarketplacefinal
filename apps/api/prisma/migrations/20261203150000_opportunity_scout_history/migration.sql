@@ -53,3 +53,9 @@ CREATE INDEX "OpportunityScoutItem_category_lastSeenAt_idx" ON "OpportunityScout
 CREATE INDEX "OpportunityScoutItem_source_lastSeenAt_idx" ON "OpportunityScoutItem"("source", "lastSeenAt");
 CREATE INDEX "OpportunityScoutItem_observationCount_firstSeenAt_lastSeenAt_idx" ON "OpportunityScoutItem"("observationCount", "firstSeenAt", "lastSeenAt");
 CREATE INDEX "OpportunityScoutScanItem_itemId_observedAt_idx" ON "OpportunityScoutScanItem"("itemId", "observedAt");
+
+-- These tables are accessed only by the authenticated server-side Prisma client.
+-- Block direct access through Supabase's exposed Data API roles by default.
+ALTER TABLE "OpportunityScoutScan" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "OpportunityScoutItem" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "OpportunityScoutScanItem" ENABLE ROW LEVEL SECURITY;
