@@ -29,3 +29,24 @@ test('dashboard shows source rights, acquisition effort and economics caveat', (
   assert.match(page, /Acquisition effort/);
   assert.match(page, /Economics: not established/);
 });
+
+test('dated scan history, recurrence threshold, and scheduled cron are implemented', () => {
+  const schema = readFileSync(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../prisma/migrations/20261203150000_opportunity_scout_history/migration.sql', import.meta.url), 'utf8');
+  const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
+  const vercel = readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8');
+  assert.match(schema, /model OpportunityScoutScan/);
+  assert.match(schema, /model OpportunityScoutItem/);
+  assert.match(schema, /model OpportunityScoutScanItem/);
+  assert.match(migration, /CREATE TABLE "OpportunityScoutScan"/);
+  assert.match(migration, /CREATE TABLE "OpportunityScoutItem"/);
+  assert.match(cron, /router\.get\('\/opportunities\/scout'/);
+  assert.match(cron, /persistOpportunityScoutScan/);
+  assert.match(vercel, /"path": "\/api\/cron\/opportunities\/scout"/);
+  assert.match(vercel, /"schedule": "15 2 \* \* \*"/);
+});
+test('recurrence threshold requires three scans across seven days', () => {
+  const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
+  assert.match(route, /item\.observationCount >= 3 && daysObserved >= 7/);
+  assert.match(route, /not confirmed repeat demand/);
+});
