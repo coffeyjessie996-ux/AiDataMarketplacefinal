@@ -193,7 +193,7 @@ export default function BrokerExchangePage() {
                     {match.candidates.map(({ offer: candidate, score }) => <div key={candidate.id} style={{ marginTop: 8, fontSize: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{candidate.title}</b><span style={{ color: '#8ee4b6' }}>{score}% fit</span></div>
                       <span style={{ color: '#91a5c0' }}>{candidate.companyName} · {candidate.location || 'Location not listed'}</span>
-                      {request.isOwner && <button type="button" disabled={Boolean(introBusy)} onClick={() => void requestIntroduction(request.id, candidate.id)} style={{ display: 'block', marginTop: 6, padding: '7px 10px', borderRadius: 7, border: '1px solid #42658b', background: '#17385f', color: 'white', fontSize: 11, fontWeight: 700 }}>{introBusy === candidate.id ? 'Submitting…' : 'Request introduction for review'}</button>}
+                      {item.isOwner && <button type="button" disabled={Boolean(introBusy)} onClick={() => void requestIntroduction(item.id, candidate.id)} style={{ display: 'block', marginTop: 6, padding: '7px 10px', borderRadius: 7, border: '1px solid #42658b', background: '#17385f', color: 'white', fontSize: 11, fontWeight: 700 }}>{introBusy === candidate.id ? 'Submitting…' : 'Request introduction for review'}</button>}
                     </div>)}
                   </div> : null}
                 </article>;
