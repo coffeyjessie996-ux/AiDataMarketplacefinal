@@ -95,12 +95,13 @@ export function createDropshippingRouter(prisma: PrismaClient, auth: express.Req
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid supplier details.', details: parsed.error.flatten() });
     try {
+      const { notes, ...supplierData } = parsed.data;
       const supplier = await prisma.dropshipSupplier.create({
         data: {
-          ...parsed.data,
-          contactEmail: parsed.data.contactEmail || null,
-          termsUrl: parsed.data.termsUrl || null,
-          evidenceNote: parsed.data.notes,
+          ...supplierData,
+          contactEmail: supplierData.contactEmail || null,
+          termsUrl: supplierData.termsUrl || null,
+          evidenceNote: notes,
         },
       });
       return res.status(201).json({ supplier });
