@@ -51,7 +51,7 @@ export const SOURCE_RIGHTS_POLICY: Readonly<Record<string, SourceRightsPolicy>> 
   },
   'remote_ok_public_listings': {
     status: 'internal_research_only',
-    termsUrl: 'https://remoteok.com/terms',
+    termsUrl: '',
     reason: 'Listings may be discovered and linked for internal lead triage only. This product has not established a license to republish, aggregate for resale, or create derivative commercial datasets from listing content.',
     operationalNotes: ['Link users to the original listing.', 'Verify current terms and listing availability before applying or contacting a company.', 'Do not scrape behind access controls or use the content in a resale dataset.'],
   },
