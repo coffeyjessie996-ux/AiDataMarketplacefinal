@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/broker/page.tsx', import.meta.url), 'utf8');
+const adminPage = readFileSync(new URL('../../web/app/deal-control/page.tsx', import.meta.url), 'utf8');
 
 test('Project EVERYTHING creates private buyer demand unless the buyer explicitly opts in', () => {
   assert.match(route, /status: optedIn \? 'BROKER_REQUEST_OPEN' : 'BROKER_REQUEST_PRIVATE'/);
@@ -44,10 +45,10 @@ test('deal control center is administrator-only and checks consent before approv
 });
 
 test('deal control center UI does not expose contact fields or claim revenue', () => {
-  assert.match(page, /Deal Control Center/);
-  assert.match(page, /Approve for manual introduction/);
-  assert.match(page, /Decline/);
-  assert.match(page, /Contacts remain private/);
-  assert.match(page, /Only cleared receipts belong in actual revenue reporting/);
-  assert.doesNotMatch(page, /buyerEmail|supplierEmail|send_message|sendEmail/i);
+  assert.match(adminPage, /Deal Control Center/);
+  assert.match(adminPage, /Approve for manual introduction/);
+  assert.match(adminPage, /Decline/);
+  assert.match(adminPage, /Contacts remain private/);
+  assert.match(adminPage, /Only cleared receipts belong in actual revenue reporting/);
+  assert.doesNotMatch(adminPage, /buyerEmail|supplierEmail|send_message|sendEmail/i);
 });
