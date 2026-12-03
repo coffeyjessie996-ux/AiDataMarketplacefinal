@@ -965,9 +965,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         return res.json({
           ok: true, summary: { listings: 0, categories: 0, multipleListingCategories: 0 },
           groups: [], sources: [
-            { name: 'Remote OK', rights: 'internal research only', note: 'Public listing metadata is retained for internal lead triage only; verify current source terms.' },
-            { name: 'SAM.gov', rights: 'official API notices; internal research', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
-            { name: 'Grants.gov', rights: 'official public notices; internal research', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov.' },
+            { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Public listing metadata is retained for internal lead triage only; identify Remote OK as source and link to each original job.' },
+            { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
+            { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
           ],
           note: 'No completed scan is stored yet. The first scheduled scan will populate this dashboard.',
           updatedAt: null, scanId: null,
