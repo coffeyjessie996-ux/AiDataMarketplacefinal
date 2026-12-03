@@ -56,6 +56,4 @@ CREATE INDEX "DropshipProductCandidate_createdAt_idx"
   ON "DropshipProductCandidate"("createdAt");
 
 ALTER TABLE "DropshipSupplier" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE "DropshipSupplier" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "DropshipProductCandidate" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE "DropshipProductCandidate" FORCE ROW LEVEL SECURITY;
