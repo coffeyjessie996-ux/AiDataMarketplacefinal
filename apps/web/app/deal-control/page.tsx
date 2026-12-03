@@ -178,7 +178,8 @@ export default function DealControlCenterPage() {
 }
 
 const panel: React.CSSProperties = { background: '#111d2e', border: '1px solid #293d57', borderRadius: 12, padding: 18 };
-const fieldStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 5, padding: 8, borderRadius: 7, background: '#101d30', color: '#e5edf8', border: '1px solid #30445e' };\nconst muted: React.CSSProperties = { color: '#90a4bf', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, margin: '0 0 5px' };
+const fieldStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 5, padding: 8, borderRadius: 7, background: '#101d30', color: '#e5edf8', border: '1px solid #30445e' };
+const muted: React.CSSProperties = { color: '#90a4bf', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, margin: '0 0 5px' };
 const small: React.CSSProperties = { color: '#91a5c0', fontSize: 12, lineHeight: 1.5 };
 function Metric({ label, value }: { label: string; value: number }) {
   return <article style={{ ...panel, padding: 16 }}><p style={muted}>{label}</p><strong style={{ fontSize: 30 }}>{moneyLabel(value)}</strong></article>;
