@@ -39,7 +39,7 @@ test('deal control center is administrator-only and checks consent before approv
   assert.match(route, /router\.get\('\/broker\/admin\/deals', requireBrokerAdmin/);
   assert.match(route, /router\.patch\('\/broker\/admin\/deals\/:activityId', requireBrokerAdmin/);
   assert.match(route, /buyerRequest\.status !== 'BROKER_REQUEST_OPEN' \|\| !buyerRequest\.contactConsentAt/);
-  assert.match(route, /supplierMeta\.ownerAuthorized !== true \|\| supplierMeta\.rightsConfirmed !== true \|\| !supplierMeta\.introConsentAt/);
+  assert.match(route, /supplierMeta\.ownerAuthorized !== true \|\| supplierMeta\.rightsConfirmed !== true \|\| !supplierMeta\.introConsentAt/);\n  assert.match(route, /contactShareConsentAt/);\n  assert.match(route, /buyerContactSharingAllowed/);\n  assert.match(route, /supplierContactSharingAllowed/);
   assert.match(route, /APPROVED_FOR_MANUAL_INTRODUCTION/);
   assert.match(route, /No message was sent and no contact details were shared/);
 });
@@ -48,7 +48,7 @@ test('deal control center UI does not expose contact fields or claim revenue', (
   assert.match(adminPage, /Deal Control Center/);
   assert.match(adminPage, /Approve for manual introduction/);
   assert.match(adminPage, /Decline/);
-  assert.match(adminPage, /Contacts remain private/);
+  assert.match(adminPage, /Contacts remain private/);\n  assert.match(adminPage, /mutual consent recorded/);
   assert.match(adminPage, /Only cleared receipts belong in actual revenue reporting/);
   assert.doesNotMatch(adminPage, /buyerEmail|supplierEmail|send_message|sendEmail/i);
 });
