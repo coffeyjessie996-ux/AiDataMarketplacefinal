@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
+import { summarizeScoutItems } from '../services/opportunity-scout';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -948,6 +949,82 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     } catch (error) {
       console.error('Broker commission receipt reversal failed', error);
       return res.status(500).json({ error: 'Unable to reverse the commission receipt.' });
+    }
+  });
+
+
+  // Demand-side discovery scout: public job listings plus previously collected public notices.
+  // It does not persist scraped content, contact anyone, bid, apply, or claim profitability.
+  router.get('/opportunities/scout', async (_req, res) => {
+    try {
+      const [remoteResult, samRecords] = await Promise.all([
+        fetch('https://remoteok.com/api', {
+          headers: { accept: 'application/json', 'user-agent': 'AI-Data-Marketplace/1.0 opportunity-discovery' },
+          signal: AbortSignal.timeout(12000),
+        }).then(async (response) => {
+          if (!response.ok) throw new Error(`Remote OK returned HTTP ${response.status}`);
+          return response.json() as Promise<Array<Record<string, unknown>>>;
+        }).catch((error) => ({ scoutSourceError: error instanceof Error ? error.message : 'Remote OK unavailable' })),
+        prisma.supplierResearchRecord.findMany({
+          where: { source: 'sam.gov_opportunities' },
+          orderBy: { retrievedAt: 'desc' }, take: 100,
+          select: { sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true },
+        }),
+      ]);
+      const inputs: Array<{
+        id: string; source: string; title: string; company: string; description: string;
+        url: string; postedAt: string | null; compensation: string; type: string;
+      }> = [];
+      const remotePayload = Array.isArray(remoteResult) ? remoteResult : [];
+      for (const row of remotePayload.slice(1)) {
+        const title = typeof row.position === 'string' ? row.position.trim() : '';
+        if (!title) continue;
+        const url = typeof row.url === 'string' ? row.url : '';
+        let parsed: URL;
+        try { parsed = new URL(url); } catch { continue; }
+        if (parsed.protocol !== 'https:' || !['remoteok.com', 'www.remoteok.com'].includes(parsed.hostname)) continue;
+        const description = typeof row.description === 'string'
+          ? row.description.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').slice(0, 600) : '';
+        const salary = [row.salary_min, row.salary_max].filter((value) => typeof value === 'number' && value > 0);
+        inputs.push({
+          id: `remoteok:${String(row.id ?? url)}`, source: 'Remote OK', title,
+          company: typeof row.company === 'string' ? row.company.slice(0, 160) : 'Company not listed',
+          description, url, postedAt: typeof row.date === 'string' ? row.date : null,
+          compensation: salary.length ? salary.map((value) => `${Number(value).toLocaleString('en-US')}`).join('–') : 'Not disclosed',
+          type: 'remote-role',
+        });
+      }
+      for (const record of samRecords) {
+        const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+          ? record.payload as Record<string, unknown> : {};
+        const title = String(payload.title ?? payload.noticeTitle ?? 'Federal solicitation').slice(0, 220);
+        let parsed: URL;
+        try { parsed = new URL(record.sourceUrl); } catch { continue; }
+        if (parsed.protocol !== 'https:' || !['sam.gov', 'www.sam.gov'].includes(parsed.hostname)) continue;
+        inputs.push({
+          id: `sam.gov:${record.sourceRecordId}`, source: 'SAM.gov', title,
+          company: typeof payload.department === 'string' ? payload.department : 'U.S. federal agency',
+          description: `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. NAICS: ${String(payload.naicsCode ?? 'not stated')}. Set-aside: ${String(payload.setAside ?? 'not stated')}. Response deadline: ${String(payload.responseDeadline ?? 'check official notice')}.`,
+          url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
+          compensation: 'Contract value varies; see solicitation', type: 'government-solicitation',
+        });
+      }
+      const groups = summarizeScoutItems(inputs);
+      return res.json({
+        ok: true, summary: {
+          listings: inputs.length, categories: groups.length,
+          multipleListingCategories: groups.filter((group) => group.listingCount > 1).length,
+        }, groups,
+        sources: [
+          { name: 'Remote OK', rights: 'internal discovery only; verify current source terms before reuse', note: 'Public job listings are shown as leads with links to the original posting. No listing content is licensed for resale by this scout.' },
+          { name: 'SAM.gov', rights: 'internal_research_only', note: 'Previously collected API notices only. Confirm API authorization, eligibility, deadline, and solicitation terms at SAM.gov. No resale or scraping.' },
+        ],
+        note: 'Priority scores are heuristic triage, not win probabilities. Multiple listings in one scan do not prove recurring demand over time. Compensation may be absent or stale. No profit, margin, revenue, contract, or supplier capacity is established. No applications, bids, messages, or payments are sent.',
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Opportunity Scout failed', error);
+      return res.status(502).json({ error: 'Opportunity Scout could not retrieve its public sources. Try again later.' });
     }
   });
 
