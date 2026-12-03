@@ -14,6 +14,8 @@ test('Project EVERYTHING creates private buyer demand unless the buyer explicitl
 test('supplier offers require authority, rights, and introduction consent', () => {
   assert.match(route, /body\.ownerAuthorized !== true \|\| body\.rightsConfirmed !== true \|\| body\.allowIntroductions !== true/);
   assert.match(route, /BROKER_OFFER_ATTESTATION/);
+  assert.match(route, /BROKER_INTRODUCTION_REQUESTED/);
+  assert.match(route, /PENDING_HUMAN_REVIEW/);
   assert.match(route, /meta\.ownerAuthorized !== true \|\| meta\.rightsConfirmed !== true \|\| !meta\.introConsentAt/);
 });
 
