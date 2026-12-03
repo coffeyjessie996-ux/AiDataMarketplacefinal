@@ -51,9 +51,10 @@ export const SOURCE_RIGHTS_POLICY: Readonly<Record<string, SourceRightsPolicy>> 
   },
   'remote_ok_public_listings': {
     status: 'internal_research_only',
-    termsUrl: '',
-    reason: 'Listings may be discovered and linked for internal lead triage only. This product has not established a license to republish, aggregate for resale, or create derivative commercial datasets from listing content.',
-    operationalNotes: ['Link users to the original listing.', 'Verify current terms and listing availability before applying or contacting a company.', 'Do not scrape behind access controls or use the content in a resale dataset.'],
+    termsUrl: 'https://remoteok.com/legal',
+    reason: 'Remote OK provides a public jobs API/feed and requires attribution by name and a followed link to each original job URL. This project uses it for internal lead triage only and does not assert rights to resell or license listing content.',
+    attributionRequired: true,
+    operationalNotes: ['Display Remote OK as the source beside each listing and link directly to the original job URL.', 'Do not use the Remote OK logo without written permission.', 'Verify the current API feed terms and listing availability before acting; do not republish listing descriptions as a resale dataset.'],
   },
   'public_web_scrape': {
     status: 'blocked',
