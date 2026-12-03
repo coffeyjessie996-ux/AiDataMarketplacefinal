@@ -38,6 +38,46 @@ export function createDropshippingRouter(prisma: PrismaClient, auth: express.Req
   const router = express.Router();
   router.use(auth);
 
+  // Read-only Printful connection check. This endpoint never creates products or orders.
+  router.get('/printful/status', async (req, res) => {
+    if (!adminOnly(req, res)) return;
+    const apiToken = process.env.PRINTFUL_API_TOKEN;
+    if (!apiToken) return res.status(503).json({ connected: false, error: 'Printful token is not configured for this environment.' });
+    try {
+      const response = await fetch('https://api.printful.com/store/products?limit=1', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const status = response.status;
+        return res.status(status === 401 || status === 403 ? 502 : 503).json({
+          connected: false,
+          error: status === 401 || status === 403
+            ? 'Printful rejected the token or its store product read permission.'
+            : 'Printful could not complete the read-only connection check.',
+        });
+      }
+      const payload = await response.json() as {
+        result?: unknown[];
+        paging?: { total?: number };
+      };
+      return res.json({
+        connected: true,
+        source: 'printful_live_api',
+        storeProductCount: Number.isFinite(payload.paging?.total) ? payload.paging?.total : null,
+        sampleCount: Array.isArray(payload.result) ? payload.result.length : 0,
+        checkedAt: new Date().toISOString(),
+        permissionsUsed: ['sync_products/read'],
+        actionsEnabled: { createProducts: false, createOrders: false, fulfillment: false },
+      });
+    } catch (error) {
+      console.error('Printful read-only connection check failed', error);
+      return res.status(503).json({ connected: false, error: 'Printful connection timed out or could not be reached.' });
+    }
+  });
+
   router.get('/overview', async (req, res) => {
     if (!adminOnly(req, res)) return;
     try {
