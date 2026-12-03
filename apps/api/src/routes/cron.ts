@@ -500,9 +500,9 @@ export function createCronRouter(prisma: PrismaClient) {
         try { parsed = new URL(url); } catch { continue; }
         if (parsed.protocol !== 'https:' || !['remoteok.com', 'www.remoteok.com'].includes(parsed.hostname)) continue;
         const rawDescription = typeof row.description === 'string' ? row.description : '';
-        const description = rawDescription.replace(/<(script|style)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
+        const description = rawDescription.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
           .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
-          .replace(/\\s+/g, ' ').trim().slice(0, 1200);
+          .replace(/\s+/g, ' ').trim().slice(0, 1200);
         const salary = [row.salary_min, row.salary_max].filter((value) => typeof value === 'number' && value > 0);
         inputs.push({
           id: String(row.id ?? url), source: 'Remote OK', title: title.slice(0, 220),
