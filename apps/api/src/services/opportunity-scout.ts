@@ -37,3 +37,63 @@ export function summarizeScoutItems(items: ScoutInput[]) {
     listings: rows.sort((a, b) => b.signalScore - a.signalScore).slice(0, 8),
   })).sort((a, b) => b.averagePriorityScore - a.averagePriorityScore);
 }
+
+import type { PrismaClient } from '@prisma/client';
+
+export async function persistOpportunityScoutScan(
+  prisma: PrismaClient,
+  inputs: ScoutInput[],
+  sourceCount: number,
+) {
+  const uniqueInputs = [...new Map(inputs.map((item) => [`${item.source.toLowerCase()}:${item.id}`, item])).values()];
+  const scan = await prisma.opportunityScoutScan.create({
+    data: { status: 'RUNNING', sourceCount, recordsFetched: inputs.length },
+    select: { id: true },
+  });
+  try {
+    let saved = 0;
+    await prisma.$transaction(async (tx) => {
+      for (const input of uniqueInputs) {
+        const classified = classifyScoutItem(input);
+        const postedDate = input.postedAt ? new Date(input.postedAt) : null;
+        const postedAt = postedDate && !Number.isNaN(postedDate.getTime()) ? postedDate : null;
+        const sourceKey = `${input.source.toLowerCase()}:${input.id}`;
+        const item = await tx.opportunityScoutItem.upsert({
+          where: { sourceKey },
+          create: {
+            sourceKey, source: input.source, title: input.title.slice(0, 220),
+            company: input.company.slice(0, 160), description: input.description.slice(0, 1200),
+            sourceUrl: input.url, postedAt, compensation: input.compensation.slice(0, 160),
+            category: classified.category, monetizationRoute: classified.monetizationRoute,
+            acquisitionEffort: classified.acquisitionEffort, signalScore: classified.signalScore,
+            rightsStatus: 'INTERNAL_RESEARCH_ONLY', firstSeenAt: new Date(), lastSeenAt: new Date(),
+            observationCount: 1,
+          },
+          update: {
+            title: input.title.slice(0, 220), company: input.company.slice(0, 160),
+            description: input.description.slice(0, 1200), sourceUrl: input.url, postedAt,
+            compensation: input.compensation.slice(0, 160), category: classified.category,
+            monetizationRoute: classified.monetizationRoute, acquisitionEffort: classified.acquisitionEffort,
+            signalScore: classified.signalScore, lastSeenAt: new Date(), observationCount: { increment: 1 },
+          },
+          select: { id: true },
+        });
+        await tx.opportunityScoutScanItem.create({
+          data: { scanId: scan.id, itemId: item.id },
+        });
+        saved += 1;
+      }
+      await tx.opportunityScoutScan.update({
+        where: { id: scan.id },
+        data: { status: 'COMPLETED', recordsSaved: saved, completedAt: new Date() },
+      });
+    });
+    return { scanId: scan.id, fetched: inputs.length, saved, sourceCount };
+  } catch (error) {
+    await prisma.opportunityScoutScan.update({
+      where: { id: scan.id },
+      data: { status: 'FAILED', errorNote: 'Persistence failed; see server logs.', completedAt: new Date() },
+    }).catch(() => undefined);
+    throw error;
+  }
+}
