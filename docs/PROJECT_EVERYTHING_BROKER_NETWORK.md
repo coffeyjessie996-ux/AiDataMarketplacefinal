@@ -136,7 +136,7 @@ Remote OK and SAM.gov are internal discovery sources only in this implementation
 
 ### Dated scan history and scheduled discovery
 
-Opportunity Scout now records a dated scan snapshot and normalized listing observations in additive Prisma tables. Each item tracks its first and latest observation timestamps and the number of completed scans in which it appeared. The daily Vercel Cron runs at 02:15 UTC, after the existing SAM.gov and Grants.gov collection jobs, and samples:
+Opportunity Scout now records a dated scan snapshot and normalized listing observations in additive Prisma tables. Each item tracks its first and latest observation timestamps and the number of completed scans in which it appeared. The Vercel Cron is configured for 02:15 UTC daily, after the existing SAM.gov and Grants.gov collection jobs, and samples. Vercel activates scheduled Cron jobs only on a production deployment; this schedule will not begin running until the reviewed migrations and feature branch are released to production:
 - Remote OK public job metadata (capped at 250 listings per scan; internal research only; each card identifies Remote OK as the source and links directly to the original listing as its API attribution terms require).
 - Up to 400 previously collected SAM.gov and Grants.gov public notices (the collectors remain the source of those official API records).
 
