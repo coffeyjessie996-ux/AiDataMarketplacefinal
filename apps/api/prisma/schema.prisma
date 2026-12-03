@@ -616,3 +616,55 @@ model LabelingJobEvent {
 
   @@index([jobId, createdAt])
 }
+
+model DropshipSupplier {
+  id                  String   @id @default(cuid())
+  name                String
+  website             String
+  contactEmail        String?
+  termsUrl            String?
+  fulfillmentRegions  String[]
+  shippingDaysMin     Int?
+  shippingDaysMax     Int?
+  returnPolicy        String   @default("")
+  verificationStatus  String   @default("UNVERIFIED")
+  resaleRightsStatus  String   @default("UNCONFIRMED")
+  evidenceNote        String   @default("")
+  verifiedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  products            DropshipProductCandidate[]
+
+  @@index([verificationStatus, resaleRightsStatus])
+}
+
+model DropshipProductCandidate {
+  id                    String   @id @default(cuid())
+  supplierId            String
+  supplier              DropshipSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  title                 String
+  description           String   @default("")
+  sourceUrl             String
+  demandEvidenceUrl     String?
+  supplierCostCents     Int
+  shippingCostCents     Int
+  sellingPriceCents     Int
+  marketingCostCents    Int      @default(0)
+  paymentFixedFeeCents  Int      @default(30)
+  platformFeeBps        Int      @default(0)
+  paymentFeeBps         Int      @default(290)
+  refundReserveBps      Int      @default(300)
+  taxReserveBps         Int      @default(0)
+  estimatedNetCents     Int
+  estimatedMarginBps    Int
+  inventoryCheckedAt   DateTime?
+  rightsStatus          String   @default("UNCONFIRMED")
+  reviewStatus          String   @default("REVIEW_REQUIRED")
+  notes                 String   @default("")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([supplierId, reviewStatus])
+  @@index([estimatedMarginBps])
+  @@index([createdAt])
+}
