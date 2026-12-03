@@ -103,6 +103,7 @@ export default function DealControlCenterPage() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <a href="/broker" style={{ color: '#93c5fd' }}>Opportunity Exchange</a>
           <a href="/pipeline" style={{ color: '#93c5fd' }}>Sales pipeline</a>
+          <a href="/commission-ledger" style={{ color: '#93c5fd' }}>Commission ledger</a>
           <button onClick={() => void load()} disabled={loading || Boolean(busy)} style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid #36506e', background: '#172a42', color: '#e5edf8' }}>Refresh queue</button>
         </div>
       </nav>
