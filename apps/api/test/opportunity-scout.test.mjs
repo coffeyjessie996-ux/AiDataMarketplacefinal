@@ -27,6 +27,8 @@ test('API restricts source links to allowlisted public domains and performs no e
   assert.match(cron, /No applications, bids, messages, or payments are sent/);
   assert.match(cron, /Remote OK was unavailable/);
   assert.match(cron, /remoteAvailable \? 3 : 2/);
+  assert.match(cron, /allowCronRequest\(`opportunity-scout:/);
+  assert.match(cron, /Too many Opportunity Scout requests/);
 });
 test('dashboard shows source rights, acquisition effort and economics caveat', () => {
   assert.match(page, /Source and rights register/);
