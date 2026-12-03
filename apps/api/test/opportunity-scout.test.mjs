@@ -20,13 +20,13 @@ test('repeat signals are limited to multiple listings in the current scan', () =
   assert.match(route, /not confirmed repeat demand/);
 });
 test('API restricts source links to allowlisted public domains and performs no external actions', () => {
-  assert.match(route, /router\.get\\('\/opportunities\/scout', requireAgentRole/);
+  assert.ok(route.includes("router.get('/opportunities/scout', requireAgentRole"));
   const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
   assert.match(cron, /remoteok\.com/);
   assert.match(cron, /sam\.gov/);
   assert.match(cron, /No applications, bids, messages, or payments are sent/);
   assert.match(cron, /Remote OK was unavailable/);
-  assert.match(cron, /remoteAvailable \\? 3 : 2/);
+  assert.match(cron, /remoteAvailable \? 3 : 2/);
 });
 test('dashboard shows source rights, acquisition effort and economics caveat', () => {
   assert.match(page, /Source and rights register/);
