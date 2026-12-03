@@ -32,3 +32,22 @@ test('reverse marketplace UI provides buyer demand and supplier offer forms with
   assert.match(page, /allowIntroductions/);
   assert.match(page, /ownerAuthorized/);
 });
+
+test('deal control center is administrator-only and checks consent before approval', () => {
+  assert.match(route, /if \(user\.role !== 'admin'\) return res\.status\(403\)/);
+  assert.match(route, /router\.get\('\/broker\/admin\/deals', requireBrokerAdmin/);
+  assert.match(route, /router\.patch\('\/broker\/admin\/deals\/:activityId', requireBrokerAdmin/);
+  assert.match(route, /buyerRequest\.status !== 'BROKER_REQUEST_OPEN' \|\| !buyerRequest\.contactConsentAt/);
+  assert.match(route, /supplierMeta\.ownerAuthorized !== true \|\| supplierMeta\.rightsConfirmed !== true \|\| !supplierMeta\.introConsentAt/);
+  assert.match(route, /APPROVED_FOR_MANUAL_INTRODUCTION/);
+  assert.match(route, /No message was sent and no contact details were shared/);
+});
+
+test('deal control center UI does not expose contact fields or claim revenue', () => {
+  assert.match(page, /Deal Control Center/);
+  assert.match(page, /Approve for manual introduction/);
+  assert.match(page, /Decline/);
+  assert.match(page, /Contacts remain private/);
+  assert.match(page, /Only cleared receipts belong in actual revenue reporting/);
+  assert.doesNotMatch(page, /buyerEmail|supplierEmail|send_message|sendEmail/i);
+});
