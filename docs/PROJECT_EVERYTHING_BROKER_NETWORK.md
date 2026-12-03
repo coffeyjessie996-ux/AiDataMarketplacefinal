@@ -137,7 +137,7 @@ Remote OK and SAM.gov are internal discovery sources only in this implementation
 ### Dated scan history and scheduled discovery
 
 Opportunity Scout now records a dated scan snapshot and normalized listing observations in additive Prisma tables. Each item tracks its first and latest observation timestamps and the number of completed scans in which it appeared. The daily Vercel Cron runs at 02:15 UTC, after the existing SAM.gov and Grants.gov collection jobs, and samples:
-- Remote OK public job metadata (capped at 250 listings per scan; internal research only; links point to the original listing).
+- Remote OK public job metadata (capped at 250 listings per scan; internal research only; each card identifies Remote OK as the source and links directly to the original listing as its API attribution terms require).
 - Up to 400 previously collected SAM.gov and Grants.gov public notices (the collectors remain the source of those official API records).
 
 A listing is called persistent only after it has appeared in at least three scans spanning seven or more days. This is strictly a listing-persistence signal, not repeat buyer demand, contract win probability, awarded funding, or revenue. Failed scans are recorded as failed and do not replace the last completed scan displayed in the dashboard. Repeated observations update the existing normalized record; scan-to-item relations preserve dated evidence.
