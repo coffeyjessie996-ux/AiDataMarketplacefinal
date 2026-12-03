@@ -87,6 +87,38 @@ export default function GlobalGrainCommandCenter() {
     return () => window.clearInterval(timer);
   }, [load]);
 
+  async function runConnectedTeamAudits() {
+    setRunning(true);
+    setNotice('');
+    setError('');
+    const jobs = [
+      { agentId: 'research_opportunity_scan', label: 'Opportunity research' },
+      { agentId: 'data_rights_audit', label: 'Source rights audit' },
+      { agentId: 'buyer_pipeline_audit', label: 'Buyer pipeline audit' },
+    ];
+    const results: string[] = [];
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Sign in before starting the team audits.');
+      for (const job of jobs) {
+        const response = await fetch(API + '/agents/run', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ agentId: job.agentId }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(job.label + ' failed: ' + (body.error || 'request rejected'));
+        results.push(job.label + ': completed');
+      }
+      setNotice('Connected team audit finished. ' + results.join(' · ') + '. These were read-only checks; no outreach or payments occurred.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The connected team audit did not complete.');
+      await load();
+    } finally {
+      setRunning(false);
+    }
+  }
   async function runResearch() {
     setRunning(true);
     setNotice('');
@@ -138,6 +170,7 @@ export default function GlobalGrainCommandCenter() {
               <p style={{ margin: 0, color: '#a9bad0', fontSize: 13, lineHeight: 1.5 }}>Analyzes up to 10 stored research records using configured AI providers or the deterministic fallback. No external contact, listing publication, purchase, or payment is performed.</p>
             </div>
             <button onClick={() => void runResearch()} disabled={running} style={{ border: 0, borderRadius: 9, padding: '12px 16px', background: running ? '#475569' : '#0f766e', color: 'white', fontWeight: 750, cursor: running ? 'wait' : 'pointer' }}>{running ? 'Research running…' : 'Run research now'}</button>
+            <button onClick={() => void runConnectedTeamAudits()} disabled={running} style={{ border: '1px solid #3b82f6', borderRadius: 9, padding: '12px 16px', background: 'transparent', color: '#bfdbfe', fontWeight: 750, cursor: running ? 'wait' : 'pointer' }}>{running ? 'Team working…' : 'Run connected team audits'}</button>
           </div>
           {notice && <p role="status" style={{ color: '#86efac', marginBottom: 0 }}>{notice}</p>}
           {error && <p role="alert" style={{ color: '#fca5a5', marginBottom: 0 }}>{error}</p>}
