@@ -561,6 +561,25 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const supplierIds = [...new Set(parsed.map(({ activity }) => activity.lead.ownerId))];
       const supplierUsers = await prisma.user.findMany({ where: { id: { in: supplierIds } }, select: { id: true, email: true } });
       const supplierEmailById = new Map(supplierUsers.map((item) => [item.id, item.email]));
+      const stageEvents = await prisma.leadActivity.findMany({
+        where: { type: 'BROKER_DEAL_STAGE_UPDATED' }, orderBy: { createdAt: 'desc' }, take: 500,
+        select: { description: true, createdAt: true },
+      });
+      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string }>();
+      for (const stageEvent of stageEvents) {
+        try {
+          const stageData = JSON.parse(stageEvent.description) as Record<string, unknown>;
+          const introId = String(stageData.introductionActivityId ?? '');
+          if (!introId || latestStageByIntro.has(introId)) continue;
+          latestStageByIntro.set(introId, {
+            stage: String(stageData.stage ?? 'INTRODUCTION_APPROVED'),
+            expectedValueCents: Number.isInteger(stageData.expectedValueCents) ? Number(stageData.expectedValueCents) : null,
+            commissionPercent: typeof stageData.commissionPercent === 'number' ? stageData.commissionPercent : null,
+            note: typeof stageData.note === 'string' ? stageData.note : null,
+            updatedAt: stageEvent.createdAt.toISOString(),
+          });
+        } catch { /* Ignore malformed legacy activity rows. */ }
+      }
       const deals = parsed.map(({ activity, event }) => {
         const request = buyerById.get(String(event.requestId ?? ''));
         let supplierMeta: Record<string, unknown> = {};
@@ -584,6 +603,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           supplierContactEmail: canShowContacts ? supplierEmailById.get(activity.lead.ownerId) ?? null : null,
           decisionAt: typeof event.decisionAt === 'string' ? event.decisionAt : null,
           decisionNote: typeof event.decisionNote === 'string' ? event.decisionNote : null,
+          dealTracking: latestStageByIntro.get(activity.id) ?? null,
         };
       });
       const counts = {
@@ -639,6 +659,54 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     } catch (error) {
       console.error('Broker introduction review failed', error);
       return res.status(500).json({ error: 'Could not update the introduction review.' });
+    }
+  });
+
+
+  router.patch('/broker/admin/deals/:activityId/stage', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const stage = req.body?.stage;
+    const expectedValueCents = req.body?.expectedValueCents;
+    const commissionPercent = req.body?.commissionPercent;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const allowedStages = ['INTRODUCTION_APPROVED', 'DISCOVERY', 'NEGOTIATION', 'CONTRACTED', 'FULFILLED', 'WON', 'LOST'];
+    if (!activityId || !allowedStages.includes(stage)) return res.status(400).json({ error: 'Choose a valid deal stage.' });
+    if (expectedValueCents !== null && expectedValueCents !== undefined &&
+        (!Number.isSafeInteger(expectedValueCents) || expectedValueCents < 0 || expectedValueCents > 100000000000)) {
+      return res.status(400).json({ error: 'Expected deal value must be a non-negative amount in cents.' });
+    }
+    if (commissionPercent !== null && commissionPercent !== undefined &&
+        (typeof commissionPercent !== 'number' || !Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 50)) {
+      return res.status(400).json({ error: 'Commission estimate must be between 0 and 50 percent.' });
+    }
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Broker introduction not found.' });
+      }
+      let event: Record<string, unknown>;
+      try { event = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (event.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can enter deal tracking.' });
+      }
+      const forecast = expectedValueCents == null || commissionPercent == null
+        ? null : Math.round(expectedValueCents * commissionPercent / 100);
+      await prisma.leadActivity.create({
+        data: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED', description: JSON.stringify({
+          introductionActivityId: activityId, requestId: event.requestId, offerId: event.offerId,
+          stage, expectedValueCents: expectedValueCents ?? null, commissionPercent: commissionPercent ?? null,
+          estimatedCommissionCents: forecast, note, updatedAt: new Date().toISOString(),
+        }) },
+      });
+      return res.json({ ok: true, stage, expectedValueCents: expectedValueCents ?? null,
+        commissionPercent: commissionPercent ?? null, estimatedCommissionCents: forecast,
+        note: 'Deal tracking saved. Forecast commission is not actual revenue; only cleared, reconciled receipts count as revenue.' });
+    } catch (error) {
+      console.error('Broker deal stage update failed', error);
+      return res.status(500).json({ error: 'Could not update deal tracking.' });
     }
   });
 
