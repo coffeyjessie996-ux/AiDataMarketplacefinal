@@ -1021,6 +1021,11 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       });
     } catch (error) {
       console.error('Opportunity Scout history read failed', error);
+      const code = typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code) : '';
+      if (code === 'P2021') {
+        return res.status(503).json({ error: 'Opportunity Scout history tables are not installed in this environment yet. The dashboard becomes available after the approved database migration is applied.' });
+      }
       return res.status(500).json({ error: 'Unable to load saved Opportunity Scout history.' });
     }
   });
