@@ -428,7 +428,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           companyName: typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null,
           message: description,
           interest: JSON.stringify({ location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
-            budgetCents: budgetCents || null, timing: typeof body.timing === 'string' ? body.timing.trim().slice(0, 120) : '' }),
+            budgetCents: budgetCents || null, timing: typeof body.timing === 'string' ? body.timing.trim().slice(0, 120) : '',
+            contactShareConsentAt: body.allowContactSharing === true ? new Date().toISOString() : null }),
           status: optedIn ? 'BROKER_REQUEST_OPEN' : 'BROKER_REQUEST_PRIVATE',
           contactConsentAt: optedIn ? new Date() : null },
         select: { id: true, query: true, category: true, status: true, createdAt: true },
@@ -461,7 +462,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
     const meta = { title, category, location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
       askingPriceCents: Number(body.askingPriceCents ?? 0) || null, ownerAuthorized: true, rightsConfirmed: true,
-      introConsentAt: new Date().toISOString(), attestedByUserId: user.id, attestedAt: new Date().toISOString() };
+      introConsentAt: new Date().toISOString(),
+      contactShareConsentAt: body.allowContactSharing === true ? new Date().toISOString() : null,
+      attestedByUserId: user.id, attestedAt: new Date().toISOString() };
     try {
       const offer = await prisma.lead.create({
         data: { ownerId: user.id, source: 'PROJECT_EVERYTHING_SUPPLY', sourceRecordId: randomUUID(),
@@ -552,22 +555,33 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const buyerIds = [...new Set(parsed.map(({ event }) => String(event.requestId ?? '')).filter(Boolean))];
       const buyerRequests = await prisma.buyerDemandEvent.findMany({
         where: { id: { in: buyerIds } },
-        select: { id: true, query: true, category: true, buyerName: true, companyName: true, status: true, contactConsentAt: true, createdAt: true },
+        select: { id: true, query: true, category: true, buyerName: true, buyerEmail: true, companyName: true, status: true, contactConsentAt: true, interest: true, createdAt: true },
       });
       const buyerById = new Map(buyerRequests.map((request) => [request.id, request]));
+      const supplierIds = [...new Set(parsed.map(({ activity }) => activity.lead.ownerId))];
+      const supplierUsers = await prisma.user.findMany({ where: { id: { in: supplierIds } }, select: { id: true, email: true } });
+      const supplierEmailById = new Map(supplierUsers.map((item) => [item.id, item.email]));
       const deals = parsed.map(({ activity, event }) => {
         const request = buyerById.get(String(event.requestId ?? ''));
         let supplierMeta: Record<string, unknown> = {};
+        let buyerMeta: Record<string, unknown> = {};
         try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+        try { buyerMeta = JSON.parse(request?.interest ?? '{}'); } catch { buyerMeta = {}; }
+        const status = String(event.status ?? 'PENDING_HUMAN_REVIEW');
+        const buyerContactSharingAllowed = typeof buyerMeta.contactShareConsentAt === 'string' && Boolean(buyerMeta.contactShareConsentAt);
+        const supplierContactSharingAllowed = typeof supplierMeta.contactShareConsentAt === 'string' && Boolean(supplierMeta.contactShareConsentAt);
+        const canShowContacts = status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && buyerContactSharingAllowed && supplierContactSharingAllowed;
         return {
           id: activity.id, requestId: String(event.requestId ?? ''), offerId: activity.lead.id,
           requestTitle: request?.query ?? String(event.requestTitle ?? 'Unavailable request'),
           category: request?.category ?? 'Uncategorized', buyerName: request?.buyerName ?? 'Buyer unavailable',
           buyerCompany: request?.companyName ?? null, supplierCompany: activity.lead.companyName,
-          supplierUserId: activity.lead.ownerId, status: String(event.status ?? 'PENDING_HUMAN_REVIEW'),
-          requestedAt: activity.createdAt.toISOString(),
+          supplierUserId: activity.lead.ownerId, status, requestedAt: activity.createdAt.toISOString(),
           buyerOptedIn: request?.status === 'BROKER_REQUEST_OPEN' && Boolean(request.contactConsentAt),
           supplierAttested: supplierMeta.ownerAuthorized === true && supplierMeta.rightsConfirmed === true && Boolean(supplierMeta.introConsentAt),
+          buyerContactSharingAllowed, supplierContactSharingAllowed,
+          buyerContactEmail: canShowContacts ? request?.buyerEmail ?? null : null,
+          supplierContactEmail: canShowContacts ? supplierEmailById.get(activity.lead.ownerId) ?? null : null,
           decisionAt: typeof event.decisionAt === 'string' ? event.decisionAt : null,
           decisionNote: typeof event.decisionNote === 'string' ? event.decisionNote : null,
         };
@@ -607,9 +621,12 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const buyerRequest = await prisma.buyerDemandEvent.findUnique({ where: { id: String(event.requestId ?? '') } });
       let supplierMeta: Record<string, unknown> = {};
       try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+      let buyerMeta: Record<string, unknown> = {};
+      try { buyerMeta = JSON.parse(buyerRequest?.interest ?? '{}'); } catch { buyerMeta = {}; }
       if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt ||
-          supplierMeta.ownerAuthorized !== true || supplierMeta.rightsConfirmed !== true || !supplierMeta.introConsentAt) {
-        return res.status(409).json({ error: 'Required buyer consent or supplier authority attestation is no longer valid. Do not approve this introduction.' });
+          supplierMeta.ownerAuthorized !== true || supplierMeta.rightsConfirmed !== true || !supplierMeta.introConsentAt ||
+          typeof buyerMeta.contactShareConsentAt !== 'string' || typeof supplierMeta.contactShareConsentAt !== 'string') {
+        return res.status(409).json({ error: 'Buyer opt-in, supplier authority, and both parties’ explicit contact-sharing consent are required before approval.' });
       }
       const now = new Date().toISOString();
       const nextEvent = { ...event, status: decision === 'approve' ? 'APPROVED_FOR_MANUAL_INTRODUCTION' : 'DECLINED',
