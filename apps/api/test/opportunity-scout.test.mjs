@@ -16,7 +16,8 @@ test('scout never invents economics or describes priority as a probability', () 
 });
 test('repeat signals are limited to multiple listings in the current scan', () => {
   assert.match(service, /persistence over time not yet established/);
-  assert.match(route, /Multiple listings in one scan do not prove recurring demand over time/);
+  assert.match(route, /item\\.observationCount >= 3 && daysObserved >= 7/);
+  assert.match(route, /not confirmed repeat demand/);
 });
 test('API restricts source links to allowlisted public domains and performs no external actions', () => {
   assert.match(route, /router\.get\('\/opportunities\/scout', requireAgentRole/);
