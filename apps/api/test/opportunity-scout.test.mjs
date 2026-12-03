@@ -36,7 +36,7 @@ test('dated scan history, recurrence threshold, and scheduled cron are implement
   const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
   const vercel = readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8');
   assert.match(schema, /model OpportunityScoutScan/);
-  assert.match(schema, /scanDay\\s+DateTime @unique @db\\.Date/);
+  assert.match(schema, /scanDay\s+DateTime @unique @db\.Date/);
   assert.match(migration, /OpportunityScoutScan_scanDay_key/);
   assert.match(schema, /model OpportunityScoutItem/);
   assert.match(schema, /model OpportunityScoutScanItem/);
@@ -52,6 +52,6 @@ test('recurrence threshold requires three scans across seven days', () => {
   assert.match(route, /item\.observationCount >= 3 && daysObserved >= 7/);
   assert.match(route, /not confirmed repeat demand/);
   const service = readFileSync(new URL('../src/services/opportunity-scout.ts', import.meta.url), 'utf8');
-  assert.match(service, /existing\\?\\.status === 'COMPLETED'/);
+  assert.match(service, /existing\?\.status === 'COMPLETED'/);
   assert.match(service, /alreadyCompleted: true/);
 });
