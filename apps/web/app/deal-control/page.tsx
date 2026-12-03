@@ -7,7 +7,8 @@ type Deal = {
   id: string; requestId: string; offerId: string; requestTitle: string; category: string;
   buyerName: string; buyerCompany: string | null; supplierCompany: string; supplierUserId: string;
   status: string; requestedAt: string; buyerOptedIn: boolean; supplierAttested: boolean;
-  decisionAt: string | null; decisionNote: string | null;
+  decisionAt: string | null; decisionNote: string | null; buyerContactSharingAllowed: boolean; supplierContactSharingAllowed: boolean;
+  buyerContactEmail: string | null; supplierContactEmail: string | null;
 };
 type Queue = { ok: boolean; counts: { pending: number; approved: number; declined: number }; deals: Deal[]; updatedAt: string; note: string };
 
@@ -95,13 +96,13 @@ export default function DealControlCenterPage() {
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
               <Consent ok={deal.buyerOptedIn} label="Buyer opted in to introductions" />
-              <Consent ok={deal.supplierAttested} label="Supplier authority, rights & intro consent attested" />
+              <Consent ok={deal.supplierAttested} label="Supplier authority, rights & intro consent attested" />\n              <Consent ok={deal.buyerContactSharingAllowed} label="Buyer contact-sharing consent" />\n              <Consent ok={deal.supplierContactSharingAllowed} label="Supplier contact-sharing consent" />
             </div>
             <p style={small}>Requested {date(deal.requestedAt)} · Contacts remain private in this queue.</p>
             <label style={{ display: 'block', marginTop: 14, color: '#9aabc2', fontSize: 12 }}>Internal review note (optional)</label>
             <textarea value={notes[deal.id] || ''} onChange={event => setNotes(prev => ({ ...prev, [deal.id]: event.target.value }))} rows={2} maxLength={500} placeholder="Record verification steps or why this request should not proceed…" style={{ width: '100%', marginTop: 6, padding: 10, borderRadius: 8, background: '#0a1424', color: '#e5edf8', border: '1px solid #30445e' }} />
             <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 12 }}>
-              <button disabled={Boolean(busy) || !deal.buyerOptedIn || !deal.supplierAttested} onClick={() => void review(deal, 'approve')} style={{ padding: '10px 14px', borderRadius: 8, background: '#14543f', color: '#d5ffeb', border: '1px solid #2c8c68', fontWeight: 700 }}>{busy === deal.id ? 'Saving…' : 'Approve for manual introduction'}</button>
+              <button disabled={Boolean(busy) || !deal.buyerOptedIn || !deal.supplierAttested || !deal.buyerContactSharingAllowed || !deal.supplierContactSharingAllowed} onClick={() => void review(deal, 'approve')} style={{ padding: '10px 14px', borderRadius: 8, background: '#14543f', color: '#d5ffeb', border: '1px solid #2c8c68', fontWeight: 700 }}>{busy === deal.id ? 'Saving…' : 'Approve for manual introduction'}</button>
               <button disabled={Boolean(busy)} onClick={() => void review(deal, 'decline')} style={{ padding: '10px 14px', borderRadius: 8, background: '#402330', color: '#ffdce4', border: '1px solid #85465a', fontWeight: 700 }}>Decline</button>
             </div>
           </article>)}
@@ -114,6 +115,12 @@ export default function DealControlCenterPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><strong>{deal.requestTitle}</strong><span style={{ color: deal.status === 'DECLINED' ? '#ff9eae' : '#82e0ad', fontSize: 12 }}>{deal.status.replaceAll('_', ' ')}</span></div>
             <p style={small}>{deal.buyerName} ↔ {deal.supplierCompany} · Reviewed {deal.decisionAt ? date(deal.decisionAt) : 'date not recorded'}</p>
             {deal.decisionNote && <p style={small}>Note: {deal.decisionNote}</p>}
+            {deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && deal.buyerContactEmail && deal.supplierContactEmail && <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #2c604e' }}>
+              <strong style={{ color: '#bdf5d8', fontSize: 12 }}>Private contact handoff · mutual consent recorded</strong>
+              <p style={small}>Buyer: {deal.buyerContactEmail}</p>
+              <p style={small}>Supplier: {deal.supplierContactEmail}</p>
+              <p style={small}>These details are visible only in this administrator-only queue. No email was sent automatically.</p>
+            </div>}
           </article>)}
         </div>}
       </section>}
