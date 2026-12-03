@@ -29,6 +29,7 @@ model User {
   gmailConnection GmailConnection?
   gmailOAuthStates GmailOAuthState[]
   outboundEmails OutboundEmail[]
+  labelingJobs LabelingJob[]
   emailSendQuotas EmailSendQuota[]
 }
 
@@ -475,4 +476,42 @@ model PartnerRevenueEvent {
 
   @@index([opportunityId, occurredAt])
   @@index([eventType, occurredAt])
+}
+
+
+model LabelingJob {
+  id                       String   @id @default(cuid())
+  customerId               String
+  customer                 User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  serviceType              String
+  projectTitle             String
+  brief                    String
+  recordCount              Int
+  outputFormat             String
+  dataSourceDescription    String
+  dueDate                  DateTime?
+  rightsConfirmedAt        DateTime
+  noSensitiveDataConfirmedAt DateTime
+  status                   String   @default("REQUESTED")
+  quoteAmountCents         Int?
+  quotedAt                 DateTime?
+  adminNote                String   @default("")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  events                   LabelingJobEvent[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model LabelingJobEvent {
+  id            String   @id @default(cuid())
+  jobId         String
+  job           LabelingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  actorUserId   String
+  eventType     String
+  note          String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@index([jobId, createdAt])
 }

@@ -144,6 +144,7 @@ export default function DashboardPage() {
           <a className="nav-item" href="/suppliers">🔎 Supplier research</a>
           <a className="nav-item" href="/data-bank">🗄️ AI Data Bank</a>
           <a className="nav-item" href="/product-factory">🏭 Data Product Factory</a>
+          <a className="nav-item" href="/labeling">🏷️ Data labeling &amp; QA</a>
           {(user?.role === 'seller' || user?.role === 'admin') && <a className="nav-item" href="/demand">📊 Buyer demand intelligence</a>}
           {(user?.role === 'seller' || user?.role === 'admin') && <a className="nav-item" href="/pricing">💲 Pricing intelligence</a>}
           <a className="nav-item" href="/agents">🧾 Collection activity</a>
