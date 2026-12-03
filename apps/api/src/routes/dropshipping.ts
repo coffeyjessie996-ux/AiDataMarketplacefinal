@@ -78,6 +78,92 @@ export function createDropshippingRouter(prisma: PrismaClient, auth: express.Req
     }
   });
 
+  // Public Printful catalog reads only. The catalog is public; the private token is never sent to this endpoint.
+  router.get('/printful/catalog', async (req, res) => {
+    if (!adminOnly(req, res)) return;
+    try {
+      const catalogResponse = await fetch('https://api.printful.com/products', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+        cache: 'no-store',
+      });
+      if (!catalogResponse.ok) {
+        return res.status(503).json({ error: 'Printful catalog is temporarily unavailable.' });
+      }
+      const catalogPayload = await catalogResponse.json() as {
+        result?: Array<{ id?: number; title?: string; type_name?: string; brand?: string; model?: string; image?: string; variant_count?: number; currency?: string; is_discontinued?: boolean; avg_fulfillment_time?: number }>;
+      };
+      const listed = Array.isArray(catalogPayload.result) ? catalogPayload.result : [];
+      // Bound enrichment to 12 product-detail reads so one dashboard refresh stays below
+      // Printful's unauthenticated Catalog API rate limit.
+      const selected = listed.filter((p) => Number.isInteger(p.id) && !p.is_discontinued).slice(0, 12);
+      const enriched = await Promise.all(selected.map(async (item) => {
+        try {
+          const detailResponse = await fetch(`https://api.printful.com/products/${item.id}`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(10000),
+            cache: 'no-store',
+          });
+          if (!detailResponse.ok) return { ...item, variants: [] as Array<{ id: number; name: string; price: string; size?: string; color?: string; in_stock?: boolean }> };
+          const detail = await detailResponse.json() as {
+            result?: { variants?: Array<{ id?: number; name?: string; price?: string; size?: string; color?: string; in_stock?: boolean }> };
+          };
+          const variants = Array.isArray(detail.result?.variants) ? detail.result.variants : [];
+          return {
+            id: item.id,
+            title: item.title || 'Untitled Printful product',
+            type: item.type_name || 'Uncategorized',
+            brand: item.brand || null,
+            model: item.model || null,
+            image: item.image || null,
+            currency: item.currency || null,
+            variantCount: item.variant_count ?? variants.length,
+            averageFulfillmentDays: item.avg_fulfillment_time ?? null,
+            variants: variants.slice(0, 4).map((variant) => ({
+              id: variant.id,
+              name: variant.name || 'Variant',
+              price: variant.price ?? null,
+              size: variant.size || null,
+              color: variant.color || null,
+              inStock: variant.in_stock ?? null,
+            })).filter((variant) => Number.isInteger(variant.id)),
+          };
+        } catch {
+          return {
+            id: item.id,
+            title: item.title || 'Untitled Printful product',
+            type: item.type_name || 'Uncategorized',
+            brand: item.brand || null,
+            model: item.model || null,
+            image: item.image || null,
+            currency: item.currency || null,
+            variantCount: item.variant_count ?? 0,
+            averageFulfillmentDays: item.avg_fulfillment_time ?? null,
+            variants: [],
+          };
+        }
+      }));
+      return res.json({
+        source: 'printful_public_catalog',
+        fetchedAt: new Date().toISOString(),
+        returnedProducts: enriched.length,
+        totalCatalogProducts: listed.length,
+        products: enriched,
+        limitations: [
+          'Catalog prices are Printful list prices and may not include account discounts.',
+          'Displayed variant prices exclude shipping, taxes, and any additional print placements or options.',
+          'Demand is not inferred from catalog availability; products require separate market-demand evidence.',
+        ],
+        actionsEnabled: { createProducts: false, createOrders: false, fulfillment: false },
+      });
+    } catch (error) {
+      console.error('Printful catalog read failed', error);
+      return res.status(503).json({ error: 'Printful catalog could not be reached.' });
+    }
+  });
+
   router.get('/overview', async (req, res) => {
     if (!adminOnly(req, res)) return;
     try {
