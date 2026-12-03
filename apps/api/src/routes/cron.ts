@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { PrismaClient } from '@prisma/client';
+import { PostgresRateLimitStore } from '../lib/postgres-rate-limit-store';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
@@ -14,11 +16,6 @@ function authorized(requestHeader: string | undefined, secret: string): boolean 
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
-// Best-effort per-instance throttle for the serverless cron endpoint.
-// The bearer secret remains the primary access control; this limits repeated requests
-// handled by the same warm instance without relying on client-supplied identity headers.
-const cronRequestWindows = new Map<string, { startedAt: number; count: number }>();
-
 function safeSamResponseMessage(body: string, apiKey: string): string {
   return body
     .replaceAll(apiKey, '[redacted]')
@@ -30,25 +27,29 @@ function safeSamResponseMessage(body: string, apiKey: string): string {
     .slice(0, 220);
 }
 
-function allowCronRequest(key: string, now = Date.now()): boolean {
-  const windowMs = 15 * 60 * 1000;
-  const maxRequests = 3;
-  for (const [entryKey, window] of cronRequestWindows) {
-    if (now - window.startedAt >= windowMs) cronRequestWindows.delete(entryKey);
-  }
-  const current = cronRequestWindows.get(key);
-  if (!current || now - current.startedAt >= windowMs) {
-    if (cronRequestWindows.size >= 500) cronRequestWindows.clear();
-    cronRequestWindows.set(key, { startedAt: now, count: 1 });
-    return true;
-  }
-  if (current.count >= maxRequests) return false;
-  current.count += 1;
-  return true;
+function createCronRateLimiter(prisma: PrismaClient, scope: string, message: string) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 3,
+    standardHeaders: 'draft-6',
+    legacyHeaders: false,
+    store: new PostgresRateLimitStore(prisma, scope),
+    handler: (_req, res) => res.status(429).json({ error: message }),
+  });
 }
 
 export function createCronRouter(prisma: PrismaClient) {
   const router = Router();
+  const samOpportunityRateLimit = createCronRateLimiter(
+    prisma,
+    'sam-opportunities',
+    'Too many SAM.gov research requests. Try again later.',
+  );
+  const opportunityScoutRateLimit = createCronRateLimiter(
+    prisma,
+    'opportunity-scout',
+    'Too many Opportunity Scout requests. Try again later.',
+  );
 
   // Vercel Cron calls this daily. It stores public award research only; it does
   // not create leads, publish products, send email, or count awards as revenue.
@@ -186,7 +187,7 @@ export function createCronRouter(prisma: PrismaClient) {
 
   // Daily SAM.gov opportunity refresh. This captures public solicitation research
   // separately from supplier award records; agency POC details are not marketing leads.
-  router.get('/research/sam-opportunities', async (req, res) => {
+  router.get('/research/sam-opportunities', samOpportunityRateLimit, async (req, res) => {
     const secret = process.env.CRON_SECRET;
     const apiKey = process.env.SAM_API_KEY;
     if (!secret) return res.status(503).json({ error: 'Scheduled research is not configured: CRON_SECRET is missing.' });
@@ -197,10 +198,6 @@ export function createCronRouter(prisma: PrismaClient) {
         skipped: true,
         reason: 'SAM.gov opportunity collection is paused until API authorization and source-specific redistribution terms are reviewed.',
       });
-    }
-    if (!allowCronRequest(req.ip || 'unknown')) {
-      res.setHeader('Retry-After', '900');
-      return res.status(429).json({ error: 'Too many SAM.gov research requests. Try again later.' });
     }
     if (!apiKey) return res.status(503).json({ error: 'SAM.gov research is not configured: SAM_API_KEY is missing.' });
     const taskId = await startAgentTask(prisma, 'SAM.gov collector', 'Collect public federal opportunity notices');
@@ -468,15 +465,10 @@ export function createCronRouter(prisma: PrismaClient) {
 
   // Daily opportunity history snapshot. Public source metadata is retained only for internal
   // lead triage; this job never contacts employers, bids, applies, publishes or processes money.
-  router.get('/opportunities/scout', async (req, res) => {
+  router.get('/opportunities/scout', opportunityScoutRateLimit, async (req, res) => {
     const secret = process.env.CRON_SECRET;
     if (!secret) return res.status(503).json({ error: 'Scheduled research is not configured: CRON_SECRET is missing.' });
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled research request.' });
-    if (!allowCronRequest(`opportunity-scout:${req.ip || 'unknown'}`)) {
-      res.setHeader('Retry-After', '900');
-      return res.status(429).json({ error: 'Too many Opportunity Scout requests. Try again later.' });
-    }
-
     const taskId = await startAgentTask(prisma, 'Opportunity Scout', 'Capture dated public opportunity observations');
     const startedAt = new Date();
     try {
