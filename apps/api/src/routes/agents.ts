@@ -528,5 +528,102 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+
+  const requireBrokerAdmin: express.RequestHandler = (req, res, next) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+    next();
+  };
+
+  router.get('/broker/admin/deals', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const activities = await prisma.leadActivity.findMany({
+        where: { type: 'BROKER_INTRODUCTION_REQUESTED' },
+        orderBy: { createdAt: 'desc' }, take: 200,
+        include: { lead: { select: { id: true, ownerId: true, companyName: true, source: true, notes: true } } },
+      });
+      const parsed = activities.flatMap((activity) => {
+        try {
+          const event = JSON.parse(activity.description) as Record<string, unknown>;
+          return [{ activity, event }];
+        } catch { return []; }
+      });
+      const buyerIds = [...new Set(parsed.map(({ event }) => String(event.requestId ?? '')).filter(Boolean))];
+      const buyerRequests = await prisma.buyerDemandEvent.findMany({
+        where: { id: { in: buyerIds } },
+        select: { id: true, query: true, category: true, buyerName: true, companyName: true, status: true, contactConsentAt: true, createdAt: true },
+      });
+      const buyerById = new Map(buyerRequests.map((request) => [request.id, request]));
+      const deals = parsed.map(({ activity, event }) => {
+        const request = buyerById.get(String(event.requestId ?? ''));
+        let supplierMeta: Record<string, unknown> = {};
+        try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+        return {
+          id: activity.id, requestId: String(event.requestId ?? ''), offerId: activity.lead.id,
+          requestTitle: request?.query ?? String(event.requestTitle ?? 'Unavailable request'),
+          category: request?.category ?? 'Uncategorized', buyerName: request?.buyerName ?? 'Buyer unavailable',
+          buyerCompany: request?.companyName ?? null, supplierCompany: activity.lead.companyName,
+          supplierUserId: activity.lead.ownerId, status: String(event.status ?? 'PENDING_HUMAN_REVIEW'),
+          requestedAt: activity.createdAt.toISOString(),
+          buyerOptedIn: request?.status === 'BROKER_REQUEST_OPEN' && Boolean(request.contactConsentAt),
+          supplierAttested: supplierMeta.ownerAuthorized === true && supplierMeta.rightsConfirmed === true && Boolean(supplierMeta.introConsentAt),
+          decisionAt: typeof event.decisionAt === 'string' ? event.decisionAt : null,
+          decisionNote: typeof event.decisionNote === 'string' ? event.decisionNote : null,
+        };
+      });
+      const counts = {
+        pending: deals.filter((deal) => deal.status === 'PENDING_HUMAN_REVIEW').length,
+        approved: deals.filter((deal) => deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION').length,
+        declined: deals.filter((deal) => deal.status === 'DECLINED').length,
+      };
+      return res.json({ ok: true, counts, deals, updatedAt: new Date().toISOString(),
+        note: 'Approval records permission for a human administrator to make a manual introduction. It does not send messages, share contact details with the other party, sign agreements, or record revenue.' });
+    } catch (error) {
+      console.error('Broker admin deal queue failed', error);
+      return res.status(500).json({ error: 'Could not load the deal review queue.' });
+    }
+  });
+
+  router.patch('/broker/admin/deals/:activityId', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const decision = req.body?.decision;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    if (!activityId || !['approve', 'decline'].includes(decision)) {
+      return res.status(400).json({ error: 'Choose approve or decline for a valid introduction request.' });
+    }
+    try {
+      const activity = await prisma.leadActivity.findUnique({
+        where: { id: activityId },
+        include: { lead: { select: { id: true, ownerId: true, source: true, notes: true } } },
+      });
+      if (!activity || activity.type !== 'BROKER_INTRODUCTION_REQUESTED' || activity.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Introduction request not found.' });
+      }
+      let event: Record<string, unknown>;
+      try { event = JSON.parse(activity.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction request record is invalid.' }); }
+      if (event.status !== 'PENDING_HUMAN_REVIEW') return res.status(409).json({ error: 'This request has already been reviewed.' });
+      const buyerRequest = await prisma.buyerDemandEvent.findUnique({ where: { id: String(event.requestId ?? '') } });
+      let supplierMeta: Record<string, unknown> = {};
+      try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+      if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt ||
+          supplierMeta.ownerAuthorized !== true || supplierMeta.rightsConfirmed !== true || !supplierMeta.introConsentAt) {
+        return res.status(409).json({ error: 'Required buyer consent or supplier authority attestation is no longer valid. Do not approve this introduction.' });
+      }
+      const now = new Date().toISOString();
+      const nextEvent = { ...event, status: decision === 'approve' ? 'APPROVED_FOR_MANUAL_INTRODUCTION' : 'DECLINED',
+        decisionAt: now, decisionNote: note || null };
+      await prisma.leadActivity.update({ where: { id: activityId }, data: { description: JSON.stringify(nextEvent) } });
+      return res.json({ ok: true, status: nextEvent.status,
+        note: decision === 'approve'
+          ? 'Approved for a human to coordinate a manual introduction. No message was sent and no contact details were shared.'
+          : 'Request declined. No message was sent and no contact details were shared.' });
+    } catch (error) {
+      console.error('Broker introduction review failed', error);
+      return res.status(500).json({ error: 'Could not update the introduction review.' });
+    }
+  });
+
   return router;
 }
