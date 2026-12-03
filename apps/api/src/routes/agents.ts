@@ -487,7 +487,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     try {
       const [buyerRequest, supplierOffer] = await Promise.all([
         prisma.buyerDemandEvent.findUnique({ where: { id: requestId } }),
-        prisma.lead.findUnique({ where: { id: offerId }, select: { id: true, ownerId: true, notes: true, companyName: true } }),
+        prisma.lead.findUnique({ where: { id: offerId }, select: { id: true, ownerId: true, source: true, notes: true, companyName: true } }),
       ]);
       if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt) {
         return res.status(404).json({ error: 'This buyer request is not open for introductions.' });
