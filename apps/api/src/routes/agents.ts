@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
@@ -354,6 +355,125 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     } catch (error) {
       console.error('Opportunity pipeline save failed', error);
       return res.status(500).json({ error: 'Could not save this opportunity to the sales pipeline.' });
+    }
+  });
+
+
+  // Project EVERYTHING demand-first exchange. Contact details stay private.
+  router.get('/broker/board', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const [requests, offers] = await Promise.all([
+        prisma.buyerDemandEvent.findMany({
+          where: { status: { in: ['BROKER_REQUEST_OPEN', 'BROKER_REQUEST_PRIVATE'] }, OR: [{ contactConsentAt: { not: null } }, { buyerEmail: user.email }] },
+          orderBy: { createdAt: 'desc' }, take: 100,
+          select: { id: true, query: true, category: true, companyName: true, interest: true, message: true, status: true, buyerEmail: true, createdAt: true },
+        }),
+        prisma.lead.findMany({
+          where: { source: 'PROJECT_EVERYTHING_SUPPLY' }, orderBy: { createdAt: 'desc' }, take: 100,
+          select: { id: true, ownerId: true, companyName: true, website: true, description: true, notes: true, createdAt: true },
+        }),
+      ]);
+      const safeOffers = offers.flatMap((offer) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(offer.notes ?? '{}'); } catch { return []; }
+        if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) return [];
+        return [{ id: offer.id, title: String(meta.title ?? offer.companyName), category: String(meta.category ?? ''),
+          companyName: offer.companyName, description: offer.description ?? '', location: String(meta.location ?? ''),
+          askingPriceCents: Number(meta.askingPriceCents ?? 0) || null, website: offer.website,
+          createdAt: offer.createdAt.toISOString(), isOwner: offer.ownerId === user.id }];
+      });
+      const safeRequests = requests.map((item) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(item.interest ?? '{}'); } catch { meta = {}; }
+        return { id: item.id, title: item.query, category: item.category ?? 'Uncategorized',
+          companyName: item.companyName ?? '', description: item.message ?? '', location: String(meta.location ?? ''),
+          budgetCents: Number(meta.budgetCents ?? 0) || null, createdAt: item.createdAt.toISOString(),
+          status: item.buyerEmail === user.email ? item.status : 'BROKER_REQUEST_OPEN', isOwner: item.buyerEmail === user.email };
+      }).filter((item) => item.status === 'BROKER_REQUEST_OPEN' || item.isOwner);
+      const matches = safeRequests.filter((item) => item.status === 'BROKER_REQUEST_OPEN').map((request) => {
+        const terms = new Set((request.title + ' ' + request.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+        const ranked = safeOffers.map((offer) => {
+          const supplied = new Set((offer.title + ' ' + offer.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+          const overlap = [...terms].filter((word) => supplied.has(word)).length;
+          let score = request.category.toLowerCase() === offer.category.toLowerCase() ? 40 : 0;
+          score += terms.size ? Math.round(Math.min(1, overlap / Math.max(3, terms.size)) * 60) : 0;
+          return { offer, score };
+        }).filter((entry) => entry.score >= 25).sort((a, b) => b.score - a.score).slice(0, 10);
+        return { requestId: request.id, candidates: ranked };
+      });
+      return res.json({ ok: true, requests: safeRequests, offers: safeOffers, matches,
+        note: 'Candidate matches are not verified availability, contracts, or revenue. Contact details remain private; introductions require human review and both parties’ consent.' });
+    } catch (error) {
+      console.error('Broker board failed', error);
+      return res.status(500).json({ error: 'Unable to load the opportunity exchange.' });
+    }
+  });
+
+  router.post('/broker/requests', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const body = req.body ?? {};
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+    const category = typeof body.category === 'string' ? body.category.trim().slice(0, 80) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1800) : '';
+    if (title.length < 4 || !category || description.length < 10) return res.status(400).json({ error: 'Add a title, category, and at least 10 characters describing what you need.' });
+    const budgetCents = Number(body.budgetCents ?? 0);
+    if (!Number.isFinite(budgetCents) || budgetCents < 0) return res.status(400).json({ error: 'Budget must be a non-negative amount in cents.' });
+    const optedIn = body.allowIntroductions === true;
+    try {
+      const request = await prisma.buyerDemandEvent.create({
+        data: { query: title, category, buyerName: user.name, buyerEmail: user.email,
+          companyName: typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null,
+          message: description,
+          interest: JSON.stringify({ location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
+            budgetCents: budgetCents || null, timing: typeof body.timing === 'string' ? body.timing.trim().slice(0, 120) : '' }),
+          status: optedIn ? 'BROKER_REQUEST_OPEN' : 'BROKER_REQUEST_PRIVATE',
+          contactConsentAt: optedIn ? new Date() : null },
+        select: { id: true, query: true, category: true, status: true, createdAt: true },
+      });
+      return res.status(201).json({ ok: true, request,
+        note: optedIn ? 'Request posted without exposing your contact details. No introduction has been made.' : 'Private request saved. Opt in to introductions before it appears to suppliers.' });
+    } catch (error) {
+      console.error('Broker request failed', error);
+      return res.status(500).json({ error: 'Could not save your request.' });
+    }
+  });
+
+  router.post('/broker/offers', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const body = req.body ?? {};
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+    const category = typeof body.category === 'string' ? body.category.trim().slice(0, 80) : '';
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1800) : '';
+    if (title.length < 4 || !category || companyName.length < 2 || description.length < 10) return res.status(400).json({ error: 'Add a title, category, provider name, and a useful description.' });
+    if (body.ownerAuthorized !== true || body.rightsConfirmed !== true || body.allowIntroductions !== true) {
+      return res.status(400).json({ error: 'Confirm authority to offer it, the right to provide it, and consent to receive introduction requests.' });
+    }
+    const website = typeof body.website === 'string' ? body.website.trim() : '';
+    let safeWebsite: string | null = null;
+    if (website) {
+      try { const parsed = new URL(website); if (parsed.protocol !== 'https:') throw new Error('HTTPS required'); safeWebsite = parsed.toString(); }
+      catch { return res.status(400).json({ error: 'Website must be a valid HTTPS URL.' }); }
+    }
+    const meta = { title, category, location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
+      askingPriceCents: Number(body.askingPriceCents ?? 0) || null, ownerAuthorized: true, rightsConfirmed: true,
+      introConsentAt: new Date().toISOString(), attestedByUserId: user.id, attestedAt: new Date().toISOString() };
+    try {
+      const offer = await prisma.lead.create({
+        data: { ownerId: user.id, source: 'PROJECT_EVERYTHING_SUPPLY', sourceRecordId: randomUUID(),
+          sourceKey: 'project-everything-offer:' + randomUUID(), companyName, website: safeWebsite,
+          description, stage: 'QUALIFIED', notes: JSON.stringify(meta),
+          activities: { create: [{ type: 'BROKER_OFFER_ATTESTATION', description: 'Provider attested to authority, rights to supply, and consent to receive introduction requests.' }] } },
+        select: { id: true, companyName: true, stage: true, createdAt: true },
+      });
+      return res.status(201).json({ ok: true, offer, note: 'Offer saved. Contact details remain private; matches are candidates pending verification.' });
+    } catch (error) {
+      console.error('Broker offer failed', error);
+      return res.status(500).json({ error: 'Could not save your supplier offer.' });
     }
   });
 
