@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
@@ -354,6 +355,678 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     } catch (error) {
       console.error('Opportunity pipeline save failed', error);
       return res.status(500).json({ error: 'Could not save this opportunity to the sales pipeline.' });
+    }
+  });
+
+
+  // Project EVERYTHING demand-first exchange. Contact details stay private.
+  router.get('/broker/board', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const [requests, offers] = await Promise.all([
+        prisma.buyerDemandEvent.findMany({
+          where: { status: { in: ['BROKER_REQUEST_OPEN', 'BROKER_REQUEST_PRIVATE'] }, OR: [{ contactConsentAt: { not: null } }, { buyerEmail: user.email }] },
+          orderBy: { createdAt: 'desc' }, take: 100,
+          select: { id: true, query: true, category: true, companyName: true, interest: true, message: true, status: true, buyerEmail: true, createdAt: true },
+        }),
+        prisma.lead.findMany({
+          where: { source: 'PROJECT_EVERYTHING_SUPPLY' }, orderBy: { createdAt: 'desc' }, take: 100,
+          select: { id: true, ownerId: true, companyName: true, website: true, description: true, notes: true, createdAt: true },
+        }),
+      ]);
+      const safeOffers = offers.flatMap((offer) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(offer.notes ?? '{}'); } catch { return []; }
+        if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) return [];
+        return [{ id: offer.id, title: String(meta.title ?? offer.companyName), category: String(meta.category ?? ''),
+          companyName: offer.companyName, description: offer.description ?? '', location: String(meta.location ?? ''),
+          askingPriceCents: Number(meta.askingPriceCents ?? 0) || null, website: offer.website,
+          createdAt: offer.createdAt.toISOString(), isOwner: offer.ownerId === user.id, verification: 'self_attested_not_independently_verified' }];
+      });
+      const safeRequests = requests.map((item) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(item.interest ?? '{}'); } catch { meta = {}; }
+        return { id: item.id, title: item.query, category: item.category ?? 'Uncategorized',
+          companyName: item.companyName ?? '', description: item.message ?? '', location: String(meta.location ?? ''),
+          budgetCents: Number(meta.budgetCents ?? 0) || null, createdAt: item.createdAt.toISOString(),
+          status: item.buyerEmail === user.email ? item.status : 'BROKER_REQUEST_OPEN', isOwner: item.buyerEmail === user.email };
+      }).filter((item) => item.status === 'BROKER_REQUEST_OPEN' || item.isOwner);
+      const matches = safeRequests.filter((item) => item.status === 'BROKER_REQUEST_OPEN').map((request) => {
+        const terms = new Set((request.title + ' ' + request.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+        const ranked = safeOffers.map((offer) => {
+          const supplied = new Set((offer.title + ' ' + offer.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+          const overlap = [...terms].filter((word) => supplied.has(word)).length;
+          let score = request.category.toLowerCase() === offer.category.toLowerCase() ? 40 : 0;
+          score += terms.size ? Math.round(Math.min(1, overlap / Math.max(3, terms.size)) * 60) : 0;
+          return { offer, score };
+        }).filter((entry) => entry.score >= 25).sort((a, b) => b.score - a.score).slice(0, 10);
+        return { requestId: request.id, candidates: ranked };
+      });
+      return res.json({ ok: true, requests: safeRequests, offers: safeOffers, matches,
+        note: 'Candidate matches are not verified availability, contracts, or revenue. Contact details remain private; introductions require human review and both parties’ consent.' });
+    } catch (error) {
+      console.error('Broker board failed', error);
+      return res.status(500).json({ error: 'Unable to load the opportunity exchange.' });
+    }
+  });
+
+  router.post('/broker/requests', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const body = req.body ?? {};
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+    const category = typeof body.category === 'string' ? body.category.trim().slice(0, 80) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1800) : '';
+    if (title.length < 4 || !category || description.length < 10) return res.status(400).json({ error: 'Add a title, category, and at least 10 characters describing what you need.' });
+    const budgetCents = Number(body.budgetCents ?? 0);
+    if (!Number.isFinite(budgetCents) || budgetCents < 0) return res.status(400).json({ error: 'Budget must be a non-negative amount in cents.' });
+    const optedIn = body.allowIntroductions === true;
+    try {
+      const request = await prisma.buyerDemandEvent.create({
+        data: { query: title, category, buyerName: user.name, buyerEmail: user.email,
+          companyName: typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null,
+          message: description,
+          interest: JSON.stringify({ location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
+            budgetCents: budgetCents || null, timing: typeof body.timing === 'string' ? body.timing.trim().slice(0, 120) : '',
+            contactShareConsentAt: body.allowContactSharing === true ? new Date().toISOString() : null }),
+          status: optedIn ? 'BROKER_REQUEST_OPEN' : 'BROKER_REQUEST_PRIVATE',
+          contactConsentAt: optedIn ? new Date() : null },
+        select: { id: true, query: true, category: true, status: true, createdAt: true },
+      });
+      return res.status(201).json({ ok: true, request,
+        note: optedIn ? 'Request posted without exposing your contact details. No introduction has been made.' : 'Private request saved. Opt in to introductions before it appears to suppliers.' });
+    } catch (error) {
+      console.error('Broker request failed', error);
+      return res.status(500).json({ error: 'Could not save your request.' });
+    }
+  });
+
+  router.post('/broker/offers', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const body = req.body ?? {};
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+    const category = typeof body.category === 'string' ? body.category.trim().slice(0, 80) : '';
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : '';
+    const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1800) : '';
+    if (title.length < 4 || !category || companyName.length < 2 || description.length < 10) return res.status(400).json({ error: 'Add a title, category, provider name, and a useful description.' });
+    if (body.ownerAuthorized !== true || body.rightsConfirmed !== true || body.allowIntroductions !== true) {
+      return res.status(400).json({ error: 'Confirm authority to offer it, the right to provide it, and consent to receive introduction requests.' });
+    }
+    const website = typeof body.website === 'string' ? body.website.trim() : '';
+    let safeWebsite: string | null = null;
+    if (website) {
+      try { const parsed = new URL(website); if (parsed.protocol !== 'https:') throw new Error('HTTPS required'); safeWebsite = parsed.toString(); }
+      catch { return res.status(400).json({ error: 'Website must be a valid HTTPS URL.' }); }
+    }
+    const meta = { title, category, location: typeof body.location === 'string' ? body.location.trim().slice(0, 160) : '',
+      askingPriceCents: Number(body.askingPriceCents ?? 0) || null, ownerAuthorized: true, rightsConfirmed: true,
+      introConsentAt: new Date().toISOString(),
+      contactShareConsentAt: body.allowContactSharing === true ? new Date().toISOString() : null,
+      attestedByUserId: user.id, attestedAt: new Date().toISOString() };
+    try {
+      const offer = await prisma.lead.create({
+        data: { ownerId: user.id, source: 'PROJECT_EVERYTHING_SUPPLY', sourceRecordId: randomUUID(),
+          sourceKey: 'project-everything-offer:' + randomUUID(), companyName, website: safeWebsite,
+          description, stage: 'QUALIFIED', notes: JSON.stringify(meta),
+          activities: { create: [{ type: 'BROKER_OFFER_ATTESTATION', description: 'Provider attested to authority, rights to supply, and consent to receive introduction requests.' }] } },
+        select: { id: true, companyName: true, stage: true, createdAt: true },
+      });
+      return res.status(201).json({ ok: true, offer, note: 'Offer saved. Contact details remain private; matches are candidates pending verification.' });
+    } catch (error) {
+      console.error('Broker offer failed', error);
+      return res.status(500).json({ error: 'Could not save your supplier offer.' });
+    }
+  });
+
+
+  router.post('/broker/introduction-requests', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+    const offerId = typeof req.body?.offerId === 'string' ? req.body.offerId.trim() : '';
+    if (!requestId || !offerId) return res.status(400).json({ error: 'A buyer request and supplier offer are required.' });
+    try {
+      const [buyerRequest, supplierOffer] = await Promise.all([
+        prisma.buyerDemandEvent.findUnique({ where: { id: requestId } }),
+        prisma.lead.findUnique({ where: { id: offerId }, select: { id: true, ownerId: true, source: true, notes: true, companyName: true } }),
+      ]);
+      if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt) {
+        return res.status(404).json({ error: 'This buyer request is not open for introductions.' });
+      }
+      if (!supplierOffer || supplierOffer.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'This supplier offer is not available.' });
+      }
+      let meta: Record<string, unknown> = {};
+      try { meta = JSON.parse(supplierOffer.notes ?? '{}'); } catch { meta = {}; }
+      if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) {
+        return res.status(409).json({ error: 'Supplier authority, rights, or introduction consent is missing.' });
+      }
+      const isBuyer = buyerRequest.buyerEmail === user.email;
+      const isSupplier = supplierOffer.ownerId === user.id;
+      if (!isBuyer && !isSupplier && user.role !== 'admin') return res.status(403).json({ error: 'Only a participating buyer, supplier, or administrator can request this introduction.' });
+      if (isBuyer && isSupplier) return res.status(400).json({ error: 'A user cannot broker an introduction between their own request and offer.' });
+      const marker = requestId;
+      const existing = await prisma.leadActivity.findFirst({
+        where: { leadId: supplierOffer.id, type: 'BROKER_INTRODUCTION_REQUESTED', description: { contains: marker } },
+        select: { id: true },
+      });
+      if (existing) return res.status(409).json({ error: 'An introduction review is already pending for this match.' });
+      const event = {
+        requestId, offerId, requesterUserId: user.id, requestTitle: buyerRequest.query,
+        supplierName: supplierOffer.companyName, status: 'PENDING_HUMAN_REVIEW',
+        createdAt: new Date().toISOString(),
+      };
+      await prisma.leadActivity.create({
+        data: { leadId: supplierOffer.id, type: 'BROKER_INTRODUCTION_REQUESTED', description: JSON.stringify(event) },
+      });
+      return res.status(202).json({
+        ok: true, status: 'PENDING_HUMAN_REVIEW',
+        note: 'Introduction request recorded for human review. No contact details were shared and no message was sent.',
+      });
+    } catch (error) {
+      console.error('Broker introduction request failed', error);
+      return res.status(500).json({ error: 'Could not record the introduction request.' });
+    }
+  });
+
+
+  const requireBrokerAdmin: express.RequestHandler = (req, res, next) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+    next();
+  };
+
+  // Demand-first radar ranks internal buyer demand against authorized supplier offers.
+  // It exposes no personal contact fields and treats budget/asking-price differences as unverified signals.
+  router.get('/broker/admin/radar', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const [requests, offers] = await Promise.all([
+        prisma.buyerDemandEvent.findMany({
+          where: { status: 'BROKER_REQUEST_OPEN', contactConsentAt: { not: null } },
+          orderBy: { createdAt: 'desc' }, take: 250,
+          select: { id: true, query: true, category: true, companyName: true, message: true, interest: true, createdAt: true },
+        }),
+        prisma.lead.findMany({
+          where: { source: 'PROJECT_EVERYTHING_SUPPLY' },
+          orderBy: { createdAt: 'desc' }, take: 250,
+          select: { id: true, companyName: true, description: true, website: true, notes: true, createdAt: true },
+        }),
+      ]);
+      const safeOffers = offers.flatMap((offer) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(offer.notes ?? '{}'); } catch { return []; }
+        if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) return [];
+        const askingPrice = Number(meta.askingPriceCents ?? 0);
+        return [{
+          id: offer.id, title: String(meta.title ?? offer.companyName), category: String(meta.category ?? 'Uncategorized'),
+          company: offer.companyName, description: offer.description ?? '', location: String(meta.location ?? ''),
+          askingPriceCents: Number.isSafeInteger(askingPrice) && askingPrice > 0 ? askingPrice : null,
+          website: offer.website, createdAt: offer.createdAt,
+          authority: 'self_attested_not_independently_verified',
+        }];
+      });
+      const rows = requests.map((request) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(request.interest ?? '{}'); } catch { meta = {}; }
+        const budget = Number(meta.budgetCents ?? 0);
+        const buyerTerms = new Set((request.query + ' ' + (request.message ?? '')).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+        const ranked = safeOffers.map((offer) => {
+          const supplierTerms = new Set((offer.title + ' ' + offer.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+          const overlap = [...buyerTerms].filter((word) => supplierTerms.has(word)).length;
+          const termScore = buyerTerms.size ? Math.round(Math.min(1, overlap / Math.max(3, buyerTerms.size)) * 55) : 0;
+          const categoryMatch = String(request.category ?? '').trim().toLowerCase() === offer.category.trim().toLowerCase();
+          const location = String(meta.location ?? '').trim().toLowerCase();
+          const locationMatch = Boolean(location && offer.location && location === offer.location.trim().toLowerCase());
+          const priceFit = budget > 0 && offer.askingPriceCents !== null && offer.askingPriceCents <= budget;
+          const score = Math.min(100, termScore + (categoryMatch ? 30 : 0) + (locationMatch ? 10 : 0) + (priceFit ? 5 : 0));
+          const spreadSignalCents = budget > 0 && offer.askingPriceCents !== null ? budget - offer.askingPriceCents : null;
+          return {
+            offer: { id: offer.id, title: offer.title, category: offer.category, company: offer.company,
+              description: offer.description, location: offer.location, askingPriceCents: offer.askingPriceCents,
+              website: offer.website, authority: offer.authority },
+            score, categoryMatch, locationMatch, priceFit, spreadSignalCents,
+          };
+        }).filter((item) => item.score >= 20).sort((a, b) => b.score - a.score).slice(0, 5);
+        return {
+          id: request.id, title: request.query, category: request.category ?? 'Uncategorized',
+          buyerCompany: request.companyName ?? 'Buyer not listed', description: request.message ?? '',
+          budgetCents: Number.isSafeInteger(budget) && budget > 0 ? budget : null,
+          createdAt: request.createdAt.toISOString(), candidateCount: ranked.length, candidates: ranked,
+        };
+      }).sort((a, b) => b.candidateCount - a.candidateCount || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const matchCount = rows.reduce((total, row) => total + row.candidateCount, 0);
+      const positiveSpreadSignals = rows.reduce((total, row) => total + row.candidates.filter((item) => item.spreadSignalCents !== null && item.spreadSignalCents > 0).length, 0);
+      return res.json({
+        ok: true, summary: {
+          openBuyerRequests: requests.length, authorizedOffers: safeOffers.length,
+          buyerRequestsWithCandidates: rows.filter((row) => row.candidateCount > 0).length,
+          candidatePairs: matchCount, positiveBudgetSpreadSignals: positiveSpreadSignals,
+        },
+        opportunities: rows,
+        note: 'Internal opt-in demand and self-attested supplier offers only. Match scores are directional. Budget-minus-asking-price is not profit, margin, available cash, or a confirmed commission. Supplier authority and rights require independent review before any introduction.',
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Broker opportunity radar failed', error);
+      return res.status(500).json({ error: 'Unable to calculate the opportunity radar.' });
+    }
+  });
+
+  router.get('/broker/admin/deals', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const activities = await prisma.leadActivity.findMany({
+        where: { type: 'BROKER_INTRODUCTION_REQUESTED' },
+        orderBy: { createdAt: 'desc' }, take: 200,
+        include: { lead: { select: { id: true, ownerId: true, companyName: true, source: true, notes: true } } },
+      });
+      const parsed = activities.flatMap((activity) => {
+        try {
+          const event = JSON.parse(activity.description) as Record<string, unknown>;
+          return [{ activity, event }];
+        } catch { return []; }
+      });
+      const buyerIds = [...new Set(parsed.map(({ event }) => String(event.requestId ?? '')).filter(Boolean))];
+      const buyerRequests = await prisma.buyerDemandEvent.findMany({
+        where: { id: { in: buyerIds } },
+        select: { id: true, query: true, category: true, buyerName: true, buyerEmail: true, companyName: true, status: true, contactConsentAt: true, interest: true, createdAt: true },
+      });
+      const buyerById = new Map(buyerRequests.map((request) => [request.id, request]));
+      const supplierIds = [...new Set(parsed.map(({ activity }) => activity.lead.ownerId))];
+      const supplierUsers = await prisma.user.findMany({ where: { id: { in: supplierIds } }, select: { id: true, email: true } });
+      const supplierEmailById = new Map(supplierUsers.map((item) => [item.id, item.email]));
+      const stageEvents = await prisma.leadActivity.findMany({
+        where: { type: 'BROKER_DEAL_STAGE_UPDATED' }, orderBy: { createdAt: 'desc' }, take: 500,
+        select: { description: true, createdAt: true },
+      });
+      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string }>();
+      for (const stageEvent of stageEvents) {
+        try {
+          const stageData = JSON.parse(stageEvent.description) as Record<string, unknown>;
+          const introId = String(stageData.introductionActivityId ?? '');
+          if (!introId || latestStageByIntro.has(introId)) continue;
+          latestStageByIntro.set(introId, {
+            stage: String(stageData.stage ?? 'INTRODUCTION_APPROVED'),
+            expectedValueCents: Number.isInteger(stageData.expectedValueCents) ? Number(stageData.expectedValueCents) : null,
+            commissionPercent: typeof stageData.commissionPercent === 'number' ? stageData.commissionPercent : null,
+            note: typeof stageData.note === 'string' ? stageData.note : null,
+            updatedAt: stageEvent.createdAt.toISOString(),
+          });
+        } catch { /* Ignore malformed legacy activity rows. */ }
+      }
+      const deals = parsed.map(({ activity, event }) => {
+        const request = buyerById.get(String(event.requestId ?? ''));
+        let supplierMeta: Record<string, unknown> = {};
+        let buyerMeta: Record<string, unknown> = {};
+        try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+        try { buyerMeta = JSON.parse(request?.interest ?? '{}'); } catch { buyerMeta = {}; }
+        const status = String(event.status ?? 'PENDING_HUMAN_REVIEW');
+        const buyerContactSharingAllowed = typeof buyerMeta.contactShareConsentAt === 'string' && Boolean(buyerMeta.contactShareConsentAt);
+        const supplierContactSharingAllowed = typeof supplierMeta.contactShareConsentAt === 'string' && Boolean(supplierMeta.contactShareConsentAt);
+        const canShowContacts = status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && buyerContactSharingAllowed && supplierContactSharingAllowed;
+        return {
+          id: activity.id, requestId: String(event.requestId ?? ''), offerId: activity.lead.id,
+          requestTitle: request?.query ?? String(event.requestTitle ?? 'Unavailable request'),
+          category: request?.category ?? 'Uncategorized', buyerName: request?.buyerName ?? 'Buyer unavailable',
+          buyerCompany: request?.companyName ?? null, supplierCompany: activity.lead.companyName,
+          supplierUserId: activity.lead.ownerId, status, requestedAt: activity.createdAt.toISOString(),
+          buyerOptedIn: request?.status === 'BROKER_REQUEST_OPEN' && Boolean(request.contactConsentAt),
+          supplierAttested: supplierMeta.ownerAuthorized === true && supplierMeta.rightsConfirmed === true && Boolean(supplierMeta.introConsentAt),
+          buyerContactSharingAllowed, supplierContactSharingAllowed,
+          buyerContactEmail: canShowContacts ? request?.buyerEmail ?? null : null,
+          supplierContactEmail: canShowContacts ? supplierEmailById.get(activity.lead.ownerId) ?? null : null,
+          decisionAt: typeof event.decisionAt === 'string' ? event.decisionAt : null,
+          decisionNote: typeof event.decisionNote === 'string' ? event.decisionNote : null,
+          dealTracking: latestStageByIntro.get(activity.id) ?? null,
+        };
+      });
+      const counts = {
+        pending: deals.filter((deal) => deal.status === 'PENDING_HUMAN_REVIEW').length,
+        approved: deals.filter((deal) => deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION').length,
+        declined: deals.filter((deal) => deal.status === 'DECLINED').length,
+      };
+      return res.json({ ok: true, counts, deals, updatedAt: new Date().toISOString(),
+        note: 'Approval records permission for a human administrator to make a manual introduction. It does not send messages, share contact details with the other party, sign agreements, or record revenue.' });
+    } catch (error) {
+      console.error('Broker admin deal queue failed', error);
+      return res.status(500).json({ error: 'Could not load the deal review queue.' });
+    }
+  });
+
+  router.patch('/broker/admin/deals/:activityId', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const decision = req.body?.decision;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    if (!activityId || !['approve', 'decline'].includes(decision)) {
+      return res.status(400).json({ error: 'Choose approve or decline for a valid introduction request.' });
+    }
+    try {
+      const activity = await prisma.leadActivity.findUnique({
+        where: { id: activityId },
+        include: { lead: { select: { id: true, ownerId: true, source: true, notes: true } } },
+      });
+      if (!activity || activity.type !== 'BROKER_INTRODUCTION_REQUESTED' || activity.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Introduction request not found.' });
+      }
+      let event: Record<string, unknown>;
+      try { event = JSON.parse(activity.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction request record is invalid.' }); }
+      if (event.status !== 'PENDING_HUMAN_REVIEW') return res.status(409).json({ error: 'This request has already been reviewed.' });
+      const buyerRequest = await prisma.buyerDemandEvent.findUnique({ where: { id: String(event.requestId ?? '') } });
+      let supplierMeta: Record<string, unknown> = {};
+      try { supplierMeta = JSON.parse(activity.lead.notes ?? '{}'); } catch { supplierMeta = {}; }
+      let buyerMeta: Record<string, unknown> = {};
+      try { buyerMeta = JSON.parse(buyerRequest?.interest ?? '{}'); } catch { buyerMeta = {}; }
+      if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt ||
+          supplierMeta.ownerAuthorized !== true || supplierMeta.rightsConfirmed !== true || !supplierMeta.introConsentAt ||
+          typeof buyerMeta.contactShareConsentAt !== 'string' || typeof supplierMeta.contactShareConsentAt !== 'string') {
+        return res.status(409).json({ error: 'Buyer opt-in, supplier authority, and both parties’ explicit contact-sharing consent are required before approval.' });
+      }
+      const now = new Date().toISOString();
+      const nextEvent = { ...event, status: decision === 'approve' ? 'APPROVED_FOR_MANUAL_INTRODUCTION' : 'DECLINED',
+        decisionAt: now, decisionNote: note || null };
+      await prisma.leadActivity.update({ where: { id: activityId }, data: { description: JSON.stringify(nextEvent) } });
+      return res.json({ ok: true, status: nextEvent.status,
+        note: decision === 'approve'
+          ? 'Approved for a human to coordinate a manual introduction. No message was sent and no contact details were shared.'
+          : 'Request declined. No message was sent and no contact details were shared.' });
+    } catch (error) {
+      console.error('Broker introduction review failed', error);
+      return res.status(500).json({ error: 'Could not update the introduction review.' });
+    }
+  });
+
+
+  router.patch('/broker/admin/deals/:activityId/stage', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const stage = req.body?.stage;
+    const expectedValueCents = req.body?.expectedValueCents;
+    const commissionPercent = req.body?.commissionPercent;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const allowedStages = ['INTRODUCTION_APPROVED', 'DISCOVERY', 'NEGOTIATION', 'CONTRACTED', 'FULFILLED', 'WON', 'LOST'];
+    if (!activityId || !allowedStages.includes(stage)) return res.status(400).json({ error: 'Choose a valid deal stage.' });
+    if (expectedValueCents !== null && expectedValueCents !== undefined &&
+        (!Number.isSafeInteger(expectedValueCents) || expectedValueCents < 0 || expectedValueCents > 100000000000)) {
+      return res.status(400).json({ error: 'Expected deal value must be a non-negative amount in cents.' });
+    }
+    if (commissionPercent !== null && commissionPercent !== undefined &&
+        (typeof commissionPercent !== 'number' || !Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 50)) {
+      return res.status(400).json({ error: 'Commission estimate must be between 0 and 50 percent.' });
+    }
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Broker introduction not found.' });
+      }
+      let event: Record<string, unknown>;
+      try { event = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (event.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can enter deal tracking.' });
+      }
+      const forecast = expectedValueCents == null || commissionPercent == null
+        ? null : Math.round(expectedValueCents * commissionPercent / 100);
+      await prisma.leadActivity.create({
+        data: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED', description: JSON.stringify({
+          introductionActivityId: activityId, requestId: event.requestId, offerId: event.offerId,
+          stage, expectedValueCents: expectedValueCents ?? null, commissionPercent: commissionPercent ?? null,
+          estimatedCommissionCents: forecast, note, updatedAt: new Date().toISOString(),
+        }) },
+      });
+      return res.json({ ok: true, stage, expectedValueCents: expectedValueCents ?? null,
+        commissionPercent: commissionPercent ?? null, estimatedCommissionCents: forecast,
+        note: 'Deal tracking saved. Forecast commission is not actual revenue; only cleared, reconciled receipts count as revenue.' });
+    } catch (error) {
+      console.error('Broker deal stage update failed', error);
+      return res.status(500).json({ error: 'Could not update deal tracking.' });
+    }
+  });
+
+
+
+  // Verified commission ledger: pending evidence is never counted as revenue.
+  router.get('/broker/admin/ledger', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const [receipts, cleared, pendingCount, reversedCount] = await Promise.all([
+        prisma.brokerCommissionReceipt.findMany({
+          orderBy: { createdAt: 'desc' }, take: 250,
+          include: {
+            introduction: { include: { lead: { select: { companyName: true } } } },
+            events: { orderBy: { createdAt: 'asc' } },
+          },
+        }),
+        prisma.brokerCommissionReceipt.aggregate({
+          where: { status: 'CLEARED', currency: 'USD' }, _sum: { amountCents: true }, _count: { _all: true },
+        }),
+        prisma.brokerCommissionReceipt.count({ where: { status: 'PENDING_VERIFICATION' } }),
+        prisma.brokerCommissionReceipt.count({ where: { status: 'REVERSED' } }),
+      ]);
+      return res.json({
+        ok: true,
+        summary: {
+          clearedRevenueCents: cleared._sum.amountCents ?? 0,
+          clearedReceiptCount: cleared._count._all,
+          pendingVerificationCount: pendingCount,
+          reversedReceiptCount: reversedCount,
+        },
+        receipts: receipts.map((receipt) => ({
+          id: receipt.id, introductionActivityId: receipt.introductionActivityId,
+          deal: receipt.introduction.lead.companyName,
+          amountCents: receipt.amountCents, currency: receipt.currency, source: receipt.source,
+          externalReference: receipt.externalReference, evidenceUrl: receipt.evidenceUrl,
+          evidenceNote: receipt.evidenceNote, status: receipt.status,
+          receivedAt: receipt.receivedAt?.toISOString() ?? null,
+          verifiedAt: receipt.verifiedAt?.toISOString() ?? null,
+          verifiedByUserId: receipt.verifiedByUserId, reversalReason: receipt.reversalReason,
+          createdAt: receipt.createdAt.toISOString(),
+          history: receipt.events.map((event) => ({ eventType: event.eventType, note: event.note, createdAt: event.createdAt.toISOString() })),
+        })),
+        note: 'Only administrator-verified CLEARED receipts count as commission revenue. Pending, estimated, contracted, or disputed amounts are excluded. Verification requires checking the external payment evidence outside this app.',
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Broker commission ledger read failed', error);
+      return res.status(500).json({ error: 'Unable to load the commission ledger.' });
+    }
+  });
+
+  router.post('/broker/admin/deals/:activityId/receipts', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const amountCents = req.body?.amountCents;
+    const source = typeof req.body?.source === 'string' ? req.body.source.trim().toUpperCase() : '';
+    const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 180) : '';
+    const evidenceNote = typeof req.body?.evidenceNote === 'string' ? req.body.evidenceNote.trim().slice(0, 1200) : '';
+    const evidenceUrl = typeof req.body?.evidenceUrl === 'string' ? req.body.evidenceUrl.trim().slice(0, 1000) : '';
+    const receivedAt = req.body?.receivedAt ? new Date(req.body.receivedAt) : null;
+    const allowedSources = ['BANK_STATEMENT', 'PARTNER_REMITTANCE', 'STRIPE', 'CHECK', 'OTHER'];
+    if (!activityId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 100000000000 ||
+        !allowedSources.includes(source) || externalReference.length < 3 || evidenceNote.length < 20) {
+      return res.status(400).json({ error: 'Provide a positive amount, supported payment source, unique external reference, and at least 20 characters of evidence notes.' });
+    }
+    if (evidenceUrl) {
+      try { const parsed = new URL(evidenceUrl); if (parsed.protocol !== 'https:') throw new Error('HTTPS required'); }
+      catch { return res.status(400).json({ error: 'Evidence URL must be a valid HTTPS link.' }); }
+    }
+    if (receivedAt && Number.isNaN(receivedAt.getTime())) return res.status(400).json({ error: 'Receipt date is invalid.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { id: true, source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Approved broker introduction not found.' });
+      }
+      let introData: Record<string, unknown>;
+      try { introData = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (introData.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can have commission receipts.' });
+      }
+      const stageEvents = await prisma.leadActivity.findMany({
+        where: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED' },
+        orderBy: { createdAt: 'desc' }, take: 100, select: { description: true },
+      });
+      const latestStage = stageEvents.map((item) => {
+        try { return JSON.parse(item.description) as Record<string, unknown>; } catch { return {}; }
+      }).find((item) => item.introductionActivityId === activityId);
+      if (!latestStage || !['CONTRACTED', 'FULFILLED', 'WON'].includes(String(latestStage.stage))) {
+        return res.status(409).json({ error: 'Record a contracted, fulfilled, or won deal stage before logging a commission receipt.' });
+      }
+      const receipt = await prisma.brokerCommissionReceipt.create({
+        data: {
+          introductionActivityId: activityId, amountCents, currency: 'USD', source,
+          externalReference, evidenceUrl: evidenceUrl || null, evidenceNote,
+          status: 'PENDING_VERIFICATION', receivedAt,
+          events: { create: [{ actorUserId: user.id, eventType: 'RECEIPT_RECORDED', note: 'Receipt entered as pending external verification. Not counted as revenue.' }] },
+        },
+        select: { id: true, status: true, amountCents: true, externalReference: true },
+      });
+      return res.status(201).json({ ok: true, receipt, note: 'Receipt recorded as PENDING VERIFICATION. It is not counted as revenue until an administrator checks the external evidence and clears it.' });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002') {
+        return res.status(409).json({ error: 'That external payment reference is already recorded.' });
+      }
+      console.error('Broker commission receipt create failed', error);
+      return res.status(500).json({ error: 'Unable to record the commission receipt.' });
+    }
+  });
+
+  router.patch('/broker/admin/receipts/:receiptId/verify', requireBrokerAdmin, async (req, res) => {
+    const receiptId = String(req.params.receiptId || '');
+    const note = typeof req.body?.verificationNote === 'string' ? req.body.verificationNote.trim().slice(0, 1200) : '';
+    if (!receiptId || note.length < 30) return res.status(400).json({ error: 'Explain how you independently checked the payment in at least 30 characters.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const receipt = await prisma.brokerCommissionReceipt.findUnique({ where: { id: receiptId } });
+      if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
+      if (receipt.status !== 'PENDING_VERIFICATION') return res.status(409).json({ error: 'Only pending receipts can be verified.' });
+      const now = new Date();
+      await prisma.$transaction(async (tx) => {
+        const changed = await tx.brokerCommissionReceipt.updateMany({
+          where: { id: receiptId, status: 'PENDING_VERIFICATION' },
+          data: { status: 'CLEARED', verifiedByUserId: user.id, verifiedAt: now },
+        });
+        if (changed.count !== 1) throw new Error('Receipt state changed before verification completed.');
+        await tx.brokerCommissionReceiptEvent.create({
+          data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_CLEARED', note },
+        });
+      });
+      return res.json({ ok: true, status: 'CLEARED', note: 'Receipt cleared and now included in verified commission revenue.' });
+    } catch (error) {
+      console.error('Broker commission receipt verification failed', error);
+      return res.status(500).json({ error: 'Unable to verify the commission receipt.' });
+    }
+  });
+
+  router.patch('/broker/admin/receipts/:receiptId/reverse', requireBrokerAdmin, async (req, res) => {
+    const receiptId = String(req.params.receiptId || '');
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1200) : '';
+    if (!receiptId || reason.length < 20) return res.status(400).json({ error: 'Provide a reversal reason of at least 20 characters.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const receipt = await prisma.brokerCommissionReceipt.findUnique({ where: { id: receiptId } });
+      if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
+      if (receipt.status !== 'CLEARED') return res.status(409).json({ error: 'Only cleared receipts can be reversed.' });
+      await prisma.$transaction(async (tx) => {
+        const changed = await tx.brokerCommissionReceipt.updateMany({
+          where: { id: receiptId, status: 'CLEARED' },
+          data: { status: 'REVERSED', reversalReason: reason },
+        });
+        if (changed.count !== 1) throw new Error('Receipt state changed before reversal completed.');
+        await tx.brokerCommissionReceiptEvent.create({
+          data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_REVERSED', note: reason },
+        });
+      });
+      return res.json({ ok: true, status: 'REVERSED', note: 'Receipt reversed and removed from verified commission revenue. The audit history is retained.' });
+    } catch (error) {
+      console.error('Broker commission receipt reversal failed', error);
+      return res.status(500).json({ error: 'Unable to reverse the commission receipt.' });
+    }
+  });
+
+
+  // Demand-side discovery scout: public job listings plus previously collected public notices.
+  // It does not persist scraped content, contact anyone, bid, apply, or claim profitability.
+  router.get('/opportunities/scout', requireAgentRole, async (_req, res) => {
+    try {
+      const scan = await prisma.opportunityScoutScan.findFirst({
+        where: { status: 'COMPLETED' },
+        orderBy: { startedAt: 'desc' },
+        include: { items: { include: { item: true }, orderBy: { observedAt: 'desc' } } },
+      });
+      if (!scan) {
+        return res.json({
+          ok: true, summary: { listings: 0, categories: 0, multipleListingCategories: 0 },
+          groups: [], sources: [
+            { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Public listing metadata is retained for internal lead triage only; identify Remote OK as source and link to each original job.' },
+            { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
+            { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
+          ],
+          note: 'No completed scan is stored yet. The first scheduled scan will populate this dashboard.',
+          updatedAt: null, scanId: null,
+        });
+      }
+      const rows = scan.items.map(({ item }) => {
+        const daysObserved = Math.max(0, (item.lastSeenAt.getTime() - item.firstSeenAt.getTime()) / 86400000);
+        const recurring = item.observationCount >= 3 && daysObserved >= 7;
+        return {
+          id: item.sourceKey, source: item.source, title: item.title, company: item.company,
+          description: item.description, url: item.sourceUrl,
+          postedAt: item.postedAt?.toISOString() ?? null, compensation: item.compensation,
+          monetizationRoute: item.monetizationRoute, acquisitionEffort: item.acquisitionEffort,
+          signalScore: item.signalScore, category: item.category,
+          firstSeenAt: item.firstSeenAt.toISOString(), lastSeenAt: item.lastSeenAt.toISOString(),
+          observationCount: item.observationCount, recurringObservation: recurring,
+          recurrenceLabel: recurring
+            ? 'Seen in 3+ scans across at least 7 days; still not proof of recurring buyer demand'
+            : `Seen in ${item.observationCount} scan(s); persistence threshold not yet met`,
+          rightsStatus: item.rightsStatus,
+          economics: { status: 'not_established', note: 'No verified buyer price, delivery cost, fees, taxes, or supplier quote are available; profit and margin cannot be estimated yet.' },
+        };
+      });
+      const grouped = new Map<string, typeof rows>();
+      for (const row of rows) grouped.set(row.category, [...(grouped.get(row.category) ?? []), row]);
+      const groups = [...grouped.entries()].map(([category, listings]) => ({
+        category, listingCount: listings.length,
+        repeatSignal: listings.some((item) => item.recurringObservation)
+          ? 'Some listings persisted across multiple dated scans; this is not confirmed repeat demand'
+          : 'No listing has yet met the multi-scan persistence threshold',
+        acquisitionEffort: listings[0].acquisitionEffort,
+        averagePriorityScore: Math.round(listings.reduce((sum, item) => sum + item.signalScore, 0) / listings.length),
+        listings: listings.sort((a, b) => b.signalScore - a.signalScore).slice(0, 12),
+      })).sort((a, b) => b.averagePriorityScore - a.averagePriorityScore);
+      return res.json({
+        ok: true, scanId: scan.id,
+        summary: {
+          listings: rows.length, categories: groups.length,
+          multipleListingCategories: groups.filter((group) => group.listingCount > 1).length,
+          recurringObservedListings: rows.filter((item) => item.recurringObservation).length,
+        },
+        groups,
+        sources: [
+          { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Listing metadata is used only for internal lead triage. Each item identifies Remote OK as the source and links to the original posting; no resale rights are asserted.' },
+          { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
+          { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
+        ],
+        note: 'A listing is labeled persistent only after appearing in at least 3 dated scans spanning 7 or more days. This measures listing persistence, not repeat buyer demand, awards, contract wins, revenue or profit. No applications, bids, messages, or payments are sent.',
+        updatedAt: scan.completedAt?.toISOString() ?? scan.startedAt.toISOString(),
+        scanStartedAt: scan.startedAt.toISOString(),
+      });
+    } catch (error) {
+      console.error('Opportunity Scout history read failed', error);
+      const code = typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code) : '';
+      if (code === 'P2021') {
+        return res.status(503).json({ error: 'Opportunity Scout history tables are not installed in this environment yet. The dashboard becomes available after the approved database migration is applied.' });
+      }
+      return res.status(500).json({ error: 'Unable to load saved Opportunity Scout history.' });
     }
   });
 

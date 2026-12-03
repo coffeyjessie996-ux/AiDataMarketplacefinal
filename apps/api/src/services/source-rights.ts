@@ -49,6 +49,26 @@ export const SOURCE_RIGHTS_POLICY: Readonly<Record<string, SourceRightsPolicy>> 
     attributionRequired: true,
     operationalNotes: ['Display the Grants.gov non-endorsement notice when using its API.', 'Do not imply HHS/Grants.gov endorsement.'],
   },
+  'remote_ok_public_listings': {
+    status: 'internal_research_only',
+    termsUrl: 'https://remoteok.com/legal',
+    reason: 'Remote OK provides a public jobs API/feed and requires attribution by name and a followed link to each original job URL. This project uses it for internal lead triage only and does not assert rights to resell or license listing content.',
+    attributionRequired: true,
+    operationalNotes: ['Display Remote OK as the source beside each listing and link directly to the original job URL.', 'Do not use the Remote OK logo without written permission.', 'Verify the current API feed terms and listing availability before acting; do not republish listing descriptions as a resale dataset.'],
+  },
+  'sam_gov_opportunities': {
+    status: 'internal_research_only',
+    termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/',
+    reason: 'SAM.gov published opportunity notices are accessed through the GSA public API using an authorized API key. Public API access does not establish a right to resell or relicense the notice content.',
+    operationalNotes: ['Use the official API and honor key and request limits.', 'Link to the official notice and verify current status, deadline, eligibility, and solicitation terms.', 'Government points of contact are not buyer leads; do not use the data to imply agency endorsement or verified supplier status.'],
+  },
+  'grants_gov_opportunities': {
+    status: 'internal_research_only',
+    termsUrl: 'https://www.grants.gov/api/terms-conditions',
+    reason: 'Grants.gov API terms permit searching, displaying, analyzing, and retrieving public grant information but require a prominent non-endorsement notice and compliance with API terms.',
+    attributionRequired: true,
+    operationalNotes: ['Display: This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.', 'Do not imply HHS or Grants.gov endorsement.', 'Verify applicant eligibility, deadlines, matching requirements, and allowable costs at the official notice.'],
+  },
   'public_web_scrape': {
     status: 'blocked',
     termsUrl: '',

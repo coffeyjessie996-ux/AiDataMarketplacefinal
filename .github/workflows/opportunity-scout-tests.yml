@@ -1,0 +1,46 @@
+name: Opportunity Scout API tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "apps/web/app/opportunity-scout/**"
+      - "vercel.json"
+      - "docs/PROJECT_EVERYTHING_BROKER_NETWORK.md"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/opportunity-scout-tests.yml"
+  push:
+    branches: [feature/project-everything-broker-network]
+    paths:
+      - "apps/api/**"
+      - "apps/web/app/opportunity-scout/**"
+      - "vercel.json"
+      - "docs/PROJECT_EVERYTHING_BROKER_NETWORK.md"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/opportunity-scout-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run API tests
+        run: pnpm --filter @ai-data-marketplace/api test
+      - name: Build API and generate Prisma Client
+        run: pnpm --filter @ai-data-marketplace/api build

@@ -215,6 +215,107 @@ model LeadActivity {
   createdAt   DateTime @default(now())
 
   @@index([leadId, createdAt])
+  brokerCommissionReceipts BrokerCommissionReceipt[]
+}
+
+model BrokerCommissionReceipt {
+  id                    String   @id @default(cuid())
+  introductionActivityId String
+  introduction          LeadActivity @relation(fields: [introductionActivityId], references: [id], onDelete: Restrict)
+  amountCents           Int
+  currency              String   @default("USD")
+  source                String
+  externalReference     String   @unique
+  evidenceUrl           String?
+  evidenceNote          String
+  status                String   @default("PENDING_VERIFICATION")
+  receivedAt            DateTime?
+  verifiedByUserId      String?
+  verifiedAt            DateTime?
+  reversalReason        String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  events                BrokerCommissionReceiptEvent[]
+
+  @@index([status, receivedAt])
+  @@index([introductionActivityId, createdAt])
+}
+
+model BrokerCommissionReceiptEvent {
+  id          String   @id @default(cuid())
+  receiptId   String
+  receipt     BrokerCommissionReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  actorUserId String
+  eventType   String
+  note        String
+  createdAt   DateTime @default(now())
+
+  @@index([receiptId, createdAt])
+}
+
+
+model ApiRateLimitBucket {
+  key       String   @id
+  hits      Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}
+
+model OpportunityScoutScan {
+  id             String   @id @default(cuid())
+  scanDay        DateTime @unique @db.Date
+  status         String   @default("RUNNING")
+  sourceCount    Int      @default(0)
+  recordsFetched Int      @default(0)
+  recordsSaved   Int      @default(0)
+  errorNote      String?
+  startedAt      DateTime @default(now())
+  completedAt    DateTime?
+  items          OpportunityScoutScanItem[]
+
+  @@index([startedAt])
+  @@index([status, startedAt])
+}
+
+model OpportunityScoutItem {
+  id                 String   @id @default(cuid())
+  sourceKey          String   @unique
+  source             String
+  title              String
+  company            String
+  description        String
+  sourceUrl          String
+  postedAt           DateTime?
+  compensation       String
+  category           String
+  monetizationRoute  String
+  acquisitionEffort  String
+  signalScore        Int
+  rightsStatus       String   @default("INTERNAL_RESEARCH_ONLY")
+  firstSeenAt        DateTime @default(now())
+  lastSeenAt         DateTime @default(now())
+  observationCount  Int      @default(1)
+  scans              OpportunityScoutScanItem[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([category, lastSeenAt])
+  @@index([source, lastSeenAt])
+  @@index([observationCount, firstSeenAt, lastSeenAt])
+}
+
+model OpportunityScoutScanItem {
+  id        String   @id @default(cuid())
+  scanId    String
+  scan      OpportunityScoutScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      OpportunityScoutItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  observedAt DateTime @default(now())
+
+  @@unique([scanId, itemId])
+  @@index([itemId, observedAt])
 }
 
 enum LeadStage {
