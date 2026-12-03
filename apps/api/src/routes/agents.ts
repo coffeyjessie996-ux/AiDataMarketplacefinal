@@ -710,5 +710,163 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+
+
+  // Verified commission ledger: pending evidence is never counted as revenue.
+  router.get('/broker/admin/ledger', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const [receipts, cleared, pendingCount, reversedCount] = await Promise.all([
+        prisma.brokerCommissionReceipt.findMany({
+          orderBy: { createdAt: 'desc' }, take: 250,
+          include: {
+            introduction: { include: { lead: { select: { companyName: true } } } },
+            events: { orderBy: { createdAt: 'asc' } },
+          },
+        }),
+        prisma.brokerCommissionReceipt.aggregate({
+          where: { status: 'CLEARED', currency: 'USD' }, _sum: { amountCents: true }, _count: { _all: true },
+        }),
+        prisma.brokerCommissionReceipt.count({ where: { status: 'PENDING_VERIFICATION' } }),
+        prisma.brokerCommissionReceipt.count({ where: { status: 'REVERSED' } }),
+      ]);
+      return res.json({
+        ok: true,
+        summary: {
+          clearedRevenueCents: cleared._sum.amountCents ?? 0,
+          clearedReceiptCount: cleared._count._all,
+          pendingVerificationCount: pendingCount,
+          reversedReceiptCount: reversedCount,
+        },
+        receipts: receipts.map((receipt) => ({
+          id: receipt.id, introductionActivityId: receipt.introductionActivityId,
+          deal: receipt.introduction.lead.companyName,
+          amountCents: receipt.amountCents, currency: receipt.currency, source: receipt.source,
+          externalReference: receipt.externalReference, evidenceUrl: receipt.evidenceUrl,
+          evidenceNote: receipt.evidenceNote, status: receipt.status,
+          receivedAt: receipt.receivedAt?.toISOString() ?? null,
+          verifiedAt: receipt.verifiedAt?.toISOString() ?? null,
+          verifiedByUserId: receipt.verifiedByUserId, reversalReason: receipt.reversalReason,
+          createdAt: receipt.createdAt.toISOString(),
+          history: receipt.events.map((event) => ({ eventType: event.eventType, note: event.note, createdAt: event.createdAt.toISOString() })),
+        })),
+        note: 'Only administrator-verified CLEARED receipts count as commission revenue. Pending, estimated, contracted, or disputed amounts are excluded. Verification requires checking the external payment evidence outside this app.',
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Broker commission ledger read failed', error);
+      return res.status(500).json({ error: 'Unable to load the commission ledger.' });
+    }
+  });
+
+  router.post('/broker/admin/deals/:activityId/receipts', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const amountCents = req.body?.amountCents;
+    const source = typeof req.body?.source === 'string' ? req.body.source.trim().toUpperCase() : '';
+    const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 180) : '';
+    const evidenceNote = typeof req.body?.evidenceNote === 'string' ? req.body.evidenceNote.trim().slice(0, 1200) : '';
+    const evidenceUrl = typeof req.body?.evidenceUrl === 'string' ? req.body.evidenceUrl.trim().slice(0, 1000) : '';
+    const receivedAt = req.body?.receivedAt ? new Date(req.body.receivedAt) : null;
+    const allowedSources = ['BANK_STATEMENT', 'PARTNER_REMITTANCE', 'STRIPE', 'CHECK', 'OTHER'];
+    if (!activityId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 100000000000 ||
+        !allowedSources.includes(source) || externalReference.length < 3 || evidenceNote.length < 20) {
+      return res.status(400).json({ error: 'Provide a positive amount, supported payment source, unique external reference, and at least 20 characters of evidence notes.' });
+    }
+    if (evidenceUrl) {
+      try { const parsed = new URL(evidenceUrl); if (parsed.protocol !== 'https:') throw new Error('HTTPS required'); }
+      catch { return res.status(400).json({ error: 'Evidence URL must be a valid HTTPS link.' }); }
+    }
+    if (receivedAt && Number.isNaN(receivedAt.getTime())) return res.status(400).json({ error: 'Receipt date is invalid.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { id: true, source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Approved broker introduction not found.' });
+      }
+      let introData: Record<string, unknown>;
+      try { introData = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (introData.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can have commission receipts.' });
+      }
+      const stageEvents = await prisma.leadActivity.findMany({
+        where: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED' },
+        orderBy: { createdAt: 'desc' }, take: 100, select: { description: true },
+      });
+      const latestStage = stageEvents.map((item) => {
+        try { return JSON.parse(item.description) as Record<string, unknown>; } catch { return {}; }
+      }).find((item) => item.introductionActivityId === activityId);
+      if (!latestStage || !['CONTRACTED', 'FULFILLED', 'WON'].includes(String(latestStage.stage))) {
+        return res.status(409).json({ error: 'Record a contracted, fulfilled, or won deal stage before logging a commission receipt.' });
+      }
+      const receipt = await prisma.brokerCommissionReceipt.create({
+        data: {
+          introductionActivityId: activityId, amountCents, currency: 'USD', source,
+          externalReference, evidenceUrl: evidenceUrl || null, evidenceNote,
+          status: 'PENDING_VERIFICATION', receivedAt,
+          events: { create: [{ actorUserId: user.id, eventType: 'RECEIPT_RECORDED', note: 'Receipt entered as pending external verification. Not counted as revenue.' }] },
+        },
+        select: { id: true, status: true, amountCents: true, externalReference: true },
+      });
+      return res.status(201).json({ ok: true, receipt, note: 'Receipt recorded as PENDING VERIFICATION. It is not counted as revenue until an administrator checks the external evidence and clears it.' });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002') {
+        return res.status(409).json({ error: 'That external payment reference is already recorded.' });
+      }
+      console.error('Broker commission receipt create failed', error);
+      return res.status(500).json({ error: 'Unable to record the commission receipt.' });
+    }
+  });
+
+  router.patch('/broker/admin/receipts/:receiptId/verify', requireBrokerAdmin, async (req, res) => {
+    const receiptId = String(req.params.receiptId || '');
+    const note = typeof req.body?.verificationNote === 'string' ? req.body.verificationNote.trim().slice(0, 1200) : '';
+    if (!receiptId || note.length < 30) return res.status(400).json({ error: 'Explain how you independently checked the payment in at least 30 characters.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const receipt = await prisma.brokerCommissionReceipt.findUnique({ where: { id: receiptId } });
+      if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
+      if (receipt.status !== 'PENDING_VERIFICATION') return res.status(409).json({ error: 'Only pending receipts can be verified.' });
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.brokerCommissionReceipt.update({
+          where: { id: receiptId },
+          data: { status: 'CLEARED', verifiedByUserId: user.id, verifiedAt: now },
+        }),
+        prisma.brokerCommissionReceiptEvent.create({
+          data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_CLEARED', note },
+        }),
+      ]);
+      return res.json({ ok: true, status: 'CLEARED', note: 'Receipt cleared and now included in verified commission revenue.' });
+    } catch (error) {
+      console.error('Broker commission receipt verification failed', error);
+      return res.status(500).json({ error: 'Unable to verify the commission receipt.' });
+    }
+  });
+
+  router.patch('/broker/admin/receipts/:receiptId/reverse', requireBrokerAdmin, async (req, res) => {
+    const receiptId = String(req.params.receiptId || '');
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1200) : '';
+    if (!receiptId || reason.length < 20) return res.status(400).json({ error: 'Provide a reversal reason of at least 20 characters.' });
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const receipt = await prisma.brokerCommissionReceipt.findUnique({ where: { id: receiptId } });
+      if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
+      if (receipt.status !== 'CLEARED') return res.status(409).json({ error: 'Only cleared receipts can be reversed.' });
+      await prisma.$transaction([
+        prisma.brokerCommissionReceipt.update({ where: { id: receiptId }, data: { status: 'REVERSED', reversalReason: reason } }),
+        prisma.brokerCommissionReceiptEvent.create({ data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_REVERSED', note: reason } }),
+      ]);
+      return res.json({ ok: true, status: 'REVERSED', note: 'Receipt reversed and removed from verified commission revenue. The audit history is retained.' });
+    } catch (error) {
+      console.error('Broker commission receipt reversal failed', error);
+      return res.status(500).json({ error: 'Unable to reverse the commission receipt.' });
+    }
+  });
+
   return router;
 }
