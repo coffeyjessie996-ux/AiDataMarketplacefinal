@@ -7,6 +7,7 @@ on:
       - "apps/api/**"
       - "apps/web/app/opportunity-scout/**"
       - "vercel.json"
+      - "docs/PROJECT_EVERYTHING_BROKER_NETWORK.md"
       - "pnpm-lock.yaml"
       - ".github/workflows/opportunity-scout-tests.yml"
   push:
