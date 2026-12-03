@@ -47,10 +47,22 @@ export async function persistOpportunityScoutScan(
   sourceCount: number,
 ) {
   const uniqueInputs = [...new Map(inputs.map((item) => [`${item.source.toLowerCase()}:${item.id}`, item])).values()];
-  const scan = await prisma.opportunityScoutScan.create({
-    data: { status: 'RUNNING', sourceCount, recordsFetched: inputs.length },
-    select: { id: true },
-  });
+  const now = new Date();
+  const scanDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const existing = await prisma.opportunityScoutScan.findUnique({ where: { scanDay }, select: { id: true, status: true, recordsSaved: true } });
+  if (existing?.status === 'COMPLETED') {
+    return { scanId: existing.id, fetched: inputs.length, saved: existing.recordsSaved, sourceCount, alreadyCompleted: true };
+  }
+  const scan = existing
+    ? await prisma.opportunityScoutScan.update({
+        where: { id: existing.id },
+        data: { status: 'RUNNING', sourceCount, recordsFetched: inputs.length, recordsSaved: 0, errorNote: null, startedAt: now, completedAt: null },
+        select: { id: true },
+      })
+    : await prisma.opportunityScoutScan.create({
+        data: { scanDay, status: 'RUNNING', sourceCount, recordsFetched: inputs.length },
+        select: { id: true },
+      });
   try {
     let saved = 0;
     await prisma.$transaction(async (tx) => {
@@ -89,7 +101,7 @@ export async function persistOpportunityScoutScan(
         data: { status: 'COMPLETED', recordsSaved: saved, completedAt: new Date() },
       });
     });
-    return { scanId: scan.id, fetched: inputs.length, saved, sourceCount };
+    return { scanId: scan.id, fetched: inputs.length, saved, sourceCount, alreadyCompleted: false };
   } catch (error) {
     await prisma.opportunityScoutScan.update({
       where: { id: scan.id },
