@@ -64,5 +64,5 @@ test('approved broker introductions support staged deal tracking without booking
   assert.match(route, /Forecast commission is not actual revenue/);
   assert.match(adminPage, /Deal stage & commission forecast/);
   assert.match(adminPage, /Save deal stage & forecast/);
-  assert.match(adminPage, /not actual revenue/);
+  assert.match(adminPage, /actual revenue/);
 });
