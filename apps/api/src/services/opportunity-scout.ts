@@ -1,0 +1,39 @@
+export type ScoutInput = {
+  id: string; source: string; title: string; company: string; description: string;
+  url: string; postedAt: string | null; compensation: string; type: string;
+};
+const themes: Array<{ category: string; terms: string[]; route: string; effort: 'low' | 'medium' | 'high' }> = [
+  { category: 'Data labeling & AI evaluation', terms: ['data labeling', 'data annotation', 'ai trainer', 'llm', 'model evaluator', 'human feedback'], route: 'Apply for paid task work or qualify as a subcontractor', effort: 'medium' },
+  { category: 'Research & business intelligence', terms: ['market research', 'web researcher', 'business intelligence', 'research analyst'], route: 'Sell a scoped research service or apply to the listing', effort: 'medium' },
+  { category: 'Spreadsheet & operations support', terms: ['spreadsheet', 'excel', 'data entry', 'sap', 'inventory', 'scheduling'], route: 'Offer a fixed-scope spreadsheet / operations service', effort: 'low' },
+  { category: 'Data engineering & analytics', terms: ['data analyst', 'data engineer', 'sql', 'etl', 'analytics'], route: 'Apply for a specialist contract', effort: 'high' },
+  { category: 'Administrative support', terms: ['virtual assistant', 'transcription', 'administrative'], route: 'Apply for remote service work', effort: 'low' },
+  { category: 'Government contracting', terms: ['solicitation', 'request for proposal', 'rfp', 'naics'], route: 'Check eligibility, registrations, set-aside and bid requirements', effort: 'high' },
+];
+export function classifyScoutItem(item: ScoutInput) {
+  const text = `${item.title} ${item.description} ${item.company}`.toLowerCase();
+  const matches = themes.filter(theme => theme.terms.some(term => text.includes(term)));
+  const primary = matches[0];
+  const score = Math.min(100, (primary ? 35 : 0) + (item.compensation !== 'Not disclosed' && item.compensation !== 'Contract value varies; see solicitation' ? 15 : 0) + (item.postedAt ? 10 : 0) + Math.min(30, Math.max(0, matches.length - 1) * 10));
+  return {
+    ...item, category: primary?.category ?? 'Other paid opportunities',
+    monetizationRoute: primary?.route ?? 'Review source and define a service before pursuing',
+    acquisitionEffort: primary?.effort ?? 'medium',
+    signalScore: score,
+    scoreLabel: 'heuristic opportunity-priority score; not a probability or profit forecast',
+    evidence: { sourceUrl: item.url, source: item.source, postedAt: item.postedAt, compensation: item.compensation },
+    economics: { status: 'not_established', note: 'No verified buyer price, delivery cost, fees, taxes, or supplier quote are available; profit and margin cannot be estimated yet.' },
+  };
+}
+export function summarizeScoutItems(items: ScoutInput[]) {
+  const classified = items.map(classifyScoutItem);
+  const groups = new Map<string, typeof classified>();
+  for (const item of classified) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
+  return [...groups.entries()].map(([category, rows]) => ({
+    category, listingCount: rows.length,
+    repeatSignal: rows.length > 1 ? 'multiple listings in this scan; persistence over time not yet established' : 'single listing in this scan',
+    acquisitionEffort: rows[0].acquisitionEffort,
+    averagePriorityScore: Math.round(rows.reduce((sum, row) => sum + row.signalScore, 0) / rows.length),
+    listings: rows.sort((a, b) => b.signalScore - a.signalScore).slice(0, 8),
+  })).sort((a, b) => b.averagePriorityScore - a.averagePriorityScore);
+}
