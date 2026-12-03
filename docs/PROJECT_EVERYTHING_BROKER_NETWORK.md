@@ -1,0 +1,104 @@
+# Project EVERYTHING: Buyer–Seller Broker Network
+
+## Purpose
+
+Extend the existing AI Data Marketplace into a consent-based opportunity and deal-matching network. The platform may identify a buyer, identify a seller, match them, qualify the opportunity, and coordinate an introduction where both sides have agreed. It must not claim to represent either side, hold funds, bind a party, or publish an offer without the required authorization.
+
+## Initial implementation boundary
+
+Build on the existing production application and data model. Reuse:
+- `SupplierResearchRecord` for sourced supplier/resource intelligence.
+- `BuyerDemandEvent` for demand signals (a search signal is not a confirmed buyer).
+- `Lead` and `LeadActivity` for the sales pipeline.
+- `PartnerOpportunity` and `PartnerRevenueEvent` for approved referral programs and auditable commissions.
+- `AgentTaskRun` for agent execution history.
+
+Do not create duplicate CRM or payment ledgers.
+
+## Opportunity categories
+
+1. Data and information products: weather, permits, public procurement, supplier intelligence, and properly licensed datasets.
+2. Physical supply and surplus: industrial materials, equipment, reusable inventory, and by-products. Require owner authority, accurate condition/quantity, and lawful transport/disposal.
+3. Contract and service matching: data labeling, research, spreadsheet/SAP support, AI services, and subcontracting. Require eligibility and capability checks.
+4. Digital capacity: storage, compute, bandwidth, and GPU capacity. Require provider ownership/control, network terms, security, and realistic utilization economics.
+5. Referral and reseller partnerships: only programs with verified official terms, eligibility, disclosures, and tracked referral attribution.
+
+## Agent pipeline
+
+1. **Scout** — collect from allowlisted public or licensed sources; store source URL, retrieval time, source identifier, and terms/rights status.
+2. **Normalizer** — deduplicate, normalize units/currency/location, and preserve original source facts.
+3. **Verifier** — mark each fact as source-confirmed, independently corroborated, user-provided, or unverified. Reject fabricated contact details and stale listings.
+4. **Rights & compliance gate** — record source terms, owner/seller authority, resale/brokerage permission, privacy review, export/sanctions or regulated-goods checks where applicable, and consent to introduce parties.
+5. **Buyer matcher** — match verified supply to buyer demand and buyer demand to qualified suppliers using category, location, quantity, timing, specifications, and budget.
+6. **Deal analyst** — calculate gross deal value, estimated costs, proposed fee, expected margin, confidence, and time-to-close. Never label estimates as revenue.
+7. **Deal coordinator** — prepare an introduction brief and draft messages. Send only after the relevant party has opted in and the account owner has approved the communication.
+8. **Revenue auditor** — record only fees/commissions actually received, with a verifiable payment or partner reference.
+
+## Matching and ranking
+
+Rank candidates on:
+- buyer intent strength and recency;
+- seller authority and availability;
+- fit of specification, geography, quantity, and timing;
+- verified price and expected gross margin;
+- acquisition, fulfilment, logistics, and compliance costs;
+- source freshness and evidence quality;
+- time to payment and likelihood of repeat demand;
+- rights/consent status.
+
+A public listing, search event, lead, quote, verbal interest, or unsigned agreement is not a sale. Only cleared funds or confirmed partner remittance count as cash received.
+
+## Deal states
+
+`DISCOVERED → NEEDS_VERIFICATION → RIGHTS_REVIEW → MATCH_CANDIDATE → BUYER_OPTED_IN → SELLER_OPTED_IN → INTRODUCTION_APPROVED → INTRODUCED → NEGOTIATING → CONTRACTED → FULFILLED → CASH_RECEIVED`
+
+Terminal or exception states: `REJECTED`, `EXPIRED`, `DISPUTED`, `CANCELLED`.
+
+Transitions must be audited. `INTRODUCED` requires both sides' consent and a recorded authorization. `CONTRACTED` requires evidence of a signed agreement. `CASH_RECEIVED` requires a reconciled payment/commission record.
+
+## Monetization options
+
+- disclosed success fee under a written brokerage/referral agreement;
+- supplier or buyer subscription for qualified intelligence;
+- fixed-fee research and data products with documented rights;
+- metered API/data-feed access where licensing permits;
+- affiliate/referral commissions under the program's written terms.
+
+Never invent a commission rate or promise a close. Show fee payer, fee basis, timing, refund/chargeback treatment, and conflicts before either side accepts.
+
+## Automation and approval policy
+
+**May run automatically:** source collection from allowlisted endpoints, deduplication, freshness checks, scoring, candidate matching, internal summaries, alerts, and draft preparation.
+
+**Must remain approval-gated:** paid source access, account creation, applications/bids, contacting parties, sharing personal/contact data, publishing offers, representing a party, negotiating binding terms, accepting deposits, signing agreements, charging fees, refunds, payouts, and any action that creates legal or financial obligations.
+
+## Security and privacy
+
+- Never scrape behind logins, bypass access controls, or ignore robots/contractual restrictions.
+- Respect source licenses, API rate limits, privacy law, anti-spam rules, and opt-outs.
+- Keep contact details private until consent to introduce is recorded.
+- Do not broker regulated or prohibited goods/services, stolen goods, counterfeit goods, wildlife, weapons, controlled substances, or other unlawful transactions.
+- For high-risk or jurisdiction-dependent transactions, require qualified human/legal review.
+- Avoid holding client funds; use a licensed payment provider and clear written terms if payments are later supported.
+
+## First pilot
+
+Start with three low-friction pilots that fit existing capabilities:
+1. Weather/permit/supplier intelligence subscriptions for local contractors.
+2. Data-labeling and research service requests matched to eligible subcontractors.
+3. Verified supplier/industrial surplus introductions only when owner authority and buyer demand are documented.
+
+Measure: verified opportunities, opt-in buyer/seller pairs, approved introductions, quotes, signed deals, cleared cash received, gross margin, time-to-close, and disputes. Do not use raw lead counts as revenue.
+
+## Definition of done
+
+A pilot is not production-ready until it has:
+- source allowlists and source-rights metadata;
+- explicit buyer and seller consent records;
+- role-protected APIs and audit history;
+- duplicate-safe matching and idempotent tasks;
+- tests for consent, authorization, stale listings, and prohibited categories;
+- a dashboard that separates leads, matches, introductions, contracts, and cash received;
+- documented rollback and operational monitoring.
+
+This document is the implementation specification, not a claim that these workflows are already deployed or that any deal/revenue exists.
