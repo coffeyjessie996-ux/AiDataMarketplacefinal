@@ -955,7 +955,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
 
   // Demand-side discovery scout: public job listings plus previously collected public notices.
   // It does not persist scraped content, contact anyone, bid, apply, or claim profitability.
-  router.get('/opportunities/scout', async (_req, res) => {
+  router.get('/opportunities/scout', requireAgentRole, async (_req, res) => {
     try {
       const [remoteResult, samRecords] = await Promise.all([
         fetch('https://remoteok.com/api', {
