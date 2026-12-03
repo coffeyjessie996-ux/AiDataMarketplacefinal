@@ -35,3 +35,8 @@ CREATE UNIQUE INDEX "BrokerCommissionReceipt_externalReference_key" ON "BrokerCo
 CREATE INDEX "BrokerCommissionReceipt_status_receivedAt_idx" ON "BrokerCommissionReceipt"("status", "receivedAt");
 CREATE INDEX "BrokerCommissionReceipt_introductionActivityId_createdAt_idx" ON "BrokerCommissionReceipt"("introductionActivityId", "createdAt");
 CREATE INDEX "BrokerCommissionReceiptEvent_receiptId_createdAt_idx" ON "BrokerCommissionReceiptEvent"("receiptId", "createdAt");
+
+-- These tables are accessed only by the authenticated server-side Prisma client.
+-- Block direct access through Supabase's exposed Data API roles by default.
+ALTER TABLE "BrokerCommissionReceipt" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "BrokerCommissionReceiptEvent" ENABLE ROW LEVEL SECURITY;
