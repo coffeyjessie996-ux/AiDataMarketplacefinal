@@ -183,11 +183,12 @@ export function createDropshippingRouter(prisma: PrismaClient, auth: express.Req
       const supplier = await prisma.dropshipSupplier.findUnique({ where: { id: parsed.data.supplierId } });
       if (!supplier) return res.status(404).json({ error: 'Select an existing supplier first.' });
       const economics = calculateEconomics(parsed.data);
+      const { variableCosts, ...storedEconomics } = economics;
       const product = await prisma.dropshipProductCandidate.create({
         data: {
           ...parsed.data,
           demandEvidenceUrl: parsed.data.demandEvidenceUrl || null,
-          ...economics,
+          ...storedEconomics,
           rightsStatus: supplier.resaleRightsStatus,
           reviewStatus: 'REVIEW_REQUIRED',
         },
