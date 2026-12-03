@@ -9,6 +9,7 @@ type Deal = {
   status: string; requestedAt: string; buyerOptedIn: boolean; supplierAttested: boolean;
   decisionAt: string | null; decisionNote: string | null; buyerContactSharingAllowed: boolean; supplierContactSharingAllowed: boolean;
   buyerContactEmail: string | null; supplierContactEmail: string | null;
+  dealTracking: { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string } | null;
 };
 type Queue = { ok: boolean; counts: { pending: number; approved: number; declined: number }; deals: Deal[]; updatedAt: string; note: string };
 
@@ -22,6 +23,7 @@ export default function DealControlCenterPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [stageDrafts, setStageDrafts] = useState<Record<string, { stage: string; expectedValue: string; commission: string; note: string }>>({});
 
   const headers = () => {
     const token = localStorage.getItem('auth_token');
@@ -54,6 +56,40 @@ export default function DealControlCenterPage() {
       setNotice(data.note || 'Review saved.');
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not review this request.'); }
+    finally { setBusy(''); }
+  }
+
+
+  function stageDraft(deal: Deal) {
+    return stageDrafts[deal.id] ?? {
+      stage: deal.dealTracking?.stage || 'INTRODUCTION_APPROVED',
+      expectedValue: deal.dealTracking?.expectedValueCents == null ? '' : (deal.dealTracking.expectedValueCents / 100).toFixed(2),
+      commission: deal.dealTracking?.commissionPercent == null ? '' : String(deal.dealTracking.commissionPercent),
+      note: deal.dealTracking?.note || '',
+    };
+  }
+
+  async function saveStage(deal: Deal) {
+    const draft = stageDraft(deal);
+    const expected = draft.expectedValue.trim() === '' ? null : Math.round(Number(draft.expectedValue) * 100);
+    const commission = draft.commission.trim() === '' ? null : Number(draft.commission);
+    if (expected !== null && (!Number.isSafeInteger(expected) || expected < 0)) {
+      setError('Enter a valid non-negative expected deal value.'); return;
+    }
+    if (commission !== null && (!Number.isFinite(commission) || commission < 0 || commission > 50)) {
+      setError('Commission estimate must be between 0 and 50%.'); return;
+    }
+    setBusy(deal.id); setError(''); setNotice('');
+    try {
+      const response = await fetch(API + '/agents/broker/admin/deals/' + encodeURIComponent(deal.id) + '/stage', {
+        method: 'PATCH', headers: headers(),
+        body: JSON.stringify({ stage: draft.stage, expectedValueCents: expected, commissionPercent: commission, note: draft.note }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not save deal tracking.');
+      setNotice(data.note || 'Deal tracking saved.');
+      await load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save deal tracking.'); }
     finally { setBusy(''); }
   }
 
@@ -115,7 +151,19 @@ export default function DealControlCenterPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><strong>{deal.requestTitle}</strong><span style={{ color: deal.status === 'DECLINED' ? '#ff9eae' : '#82e0ad', fontSize: 12 }}>{deal.status.replaceAll('_', ' ')}</span></div>
             <p style={small}>{deal.buyerName} ↔ {deal.supplierCompany} · Reviewed {deal.decisionAt ? date(deal.decisionAt) : 'date not recorded'}</p>
             {deal.decisionNote && <p style={small}>Note: {deal.decisionNote}</p>}
-            {deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && deal.buyerContactEmail && deal.supplierContactEmail && <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #2c604e' }}>
+            
+            {deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && <div style={{ marginTop: 14, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #30445e' }}>
+              <strong style={{ fontSize: 13 }}>Deal stage & commission forecast</strong>
+              <p style={small}>Forecasts help manage the pipeline. They are not earned commissions or actual revenue.</p>
+              {(() => { const draft = stageDraft(deal); return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, marginTop: 10 }}>
+                <label style={small}>Stage<select value={draft.stage} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, stage: event.target.value } }))} style={fieldStyle}><option value="INTRODUCTION_APPROVED">Introduction approved</option><option value="DISCOVERY">Discovery</option><option value="NEGOTIATION">Negotiation</option><option value="CONTRACTED">Contracted</option><option value="FULFILLED">Fulfilled</option><option value="WON">Won</option><option value="LOST">Lost</option></select></label>
+                <label style={small}>Expected deal value ($)<input inputMode="decimal" value={draft.expectedValue} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, expectedValue: event.target.value } }))} placeholder="Not set" style={fieldStyle}/></label>
+                <label style={small}>Commission estimate (%)<input inputMode="decimal" value={draft.commission} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, commission: event.target.value } }))} placeholder="Not set" style={fieldStyle}/></label>
+              </div>; })()}
+              {deal.dealTracking?.expectedValueCents != null && deal.dealTracking.commissionPercent != null && <p style={{ color: '#a9e7d0', fontSize: 12, marginTop: 9 }}>Latest forecast: {(deal.dealTracking.expectedValueCents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} deal × {deal.dealTracking.commissionPercent}% commission = {((deal.dealTracking.expectedValueCents * deal.dealTracking.commissionPercent / 100) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} estimated commission</p>}
+              <button disabled={Boolean(busy)} onClick={() => void saveStage(deal)} style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: '#17385f', color: '#e5edf8', border: '1px solid #42658b' }}>{busy === deal.id ? 'Saving…' : 'Save deal stage & forecast'}</button>
+            </div>}
+{deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && deal.buyerContactEmail && deal.supplierContactEmail && <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #2c604e' }}>
               <strong style={{ color: '#bdf5d8', fontSize: 12 }}>Private contact handoff · mutual consent recorded</strong>
               <p style={small}>Buyer: {deal.buyerContactEmail}</p>
               <p style={small}>Supplier: {deal.supplierContactEmail}</p>
@@ -130,7 +178,7 @@ export default function DealControlCenterPage() {
 }
 
 const panel: React.CSSProperties = { background: '#111d2e', border: '1px solid #293d57', borderRadius: 12, padding: 18 };
-const muted: React.CSSProperties = { color: '#90a4bf', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, margin: '0 0 5px' };
+const fieldStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 5, padding: 8, borderRadius: 7, background: '#101d30', color: '#e5edf8', border: '1px solid #30445e' };\nconst muted: React.CSSProperties = { color: '#90a4bf', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, margin: '0 0 5px' };
 const small: React.CSSProperties = { color: '#91a5c0', fontSize: 12, lineHeight: 1.5 };
 function Metric({ label, value }: { label: string; value: number }) {
   return <article style={{ ...panel, padding: 16 }}><p style={muted}>{label}</p><strong style={{ fontSize: 30 }}>{moneyLabel(value)}</strong></article>;
