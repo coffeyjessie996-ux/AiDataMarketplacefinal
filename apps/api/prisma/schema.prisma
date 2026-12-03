@@ -254,6 +254,15 @@ model BrokerCommissionReceiptEvent {
 }
 
 
+model ApiRateLimitBucket {
+  key       String   @id
+  hits      Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}
+
 model OpportunityScoutScan {
   id             String   @id @default(cuid())
   scanDay        DateTime @unique @db.Date
