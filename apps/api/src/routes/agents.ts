@@ -539,6 +539,82 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     next();
   };
 
+  // Demand-first radar ranks internal buyer demand against authorized supplier offers.
+  // It exposes no personal contact fields and treats budget/asking-price differences as unverified signals.
+  router.get('/broker/admin/radar', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const [requests, offers] = await Promise.all([
+        prisma.buyerDemandEvent.findMany({
+          where: { status: 'BROKER_REQUEST_OPEN', contactConsentAt: { not: null } },
+          orderBy: { createdAt: 'desc' }, take: 250,
+          select: { id: true, query: true, category: true, companyName: true, message: true, interest: true, createdAt: true },
+        }),
+        prisma.lead.findMany({
+          where: { source: 'PROJECT_EVERYTHING_SUPPLY' },
+          orderBy: { createdAt: 'desc' }, take: 250,
+          select: { id: true, companyName: true, description: true, website: true, notes: true, createdAt: true },
+        }),
+      ]);
+      const safeOffers = offers.flatMap((offer) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(offer.notes ?? '{}'); } catch { return []; }
+        if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) return [];
+        const askingPrice = Number(meta.askingPriceCents ?? 0);
+        return [{
+          id: offer.id, title: String(meta.title ?? offer.companyName), category: String(meta.category ?? 'Uncategorized'),
+          company: offer.companyName, description: offer.description ?? '', location: String(meta.location ?? ''),
+          askingPriceCents: Number.isSafeInteger(askingPrice) && askingPrice > 0 ? askingPrice : null,
+          website: offer.website, createdAt: offer.createdAt,
+          authority: 'self_attested_not_independently_verified',
+        }];
+      });
+      const rows = requests.map((request) => {
+        let meta: Record<string, unknown> = {};
+        try { meta = JSON.parse(request.interest ?? '{}'); } catch { meta = {}; }
+        const budget = Number(meta.budgetCents ?? 0);
+        const buyerTerms = new Set((request.query + ' ' + (request.message ?? '')).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+        const ranked = safeOffers.map((offer) => {
+          const supplierTerms = new Set((offer.title + ' ' + offer.description).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+          const overlap = [...buyerTerms].filter((word) => supplierTerms.has(word)).length;
+          const termScore = buyerTerms.size ? Math.round(Math.min(1, overlap / Math.max(3, buyerTerms.size)) * 55) : 0;
+          const categoryMatch = String(request.category ?? '').trim().toLowerCase() === offer.category.trim().toLowerCase();
+          const location = String(meta.location ?? '').trim().toLowerCase();
+          const locationMatch = Boolean(location && offer.location && location === offer.location.trim().toLowerCase());
+          const priceFit = budget > 0 && offer.askingPriceCents !== null && offer.askingPriceCents <= budget;
+          const score = Math.min(100, termScore + (categoryMatch ? 30 : 0) + (locationMatch ? 10 : 0) + (priceFit ? 5 : 0));
+          const spreadSignalCents = budget > 0 && offer.askingPriceCents !== null ? budget - offer.askingPriceCents : null;
+          return {
+            offer: { id: offer.id, title: offer.title, category: offer.category, company: offer.company,
+              description: offer.description, location: offer.location, askingPriceCents: offer.askingPriceCents,
+              website: offer.website, authority: offer.authority },
+            score, categoryMatch, locationMatch, priceFit, spreadSignalCents,
+          };
+        }).filter((item) => item.score >= 20).sort((a, b) => b.score - a.score).slice(0, 5);
+        return {
+          id: request.id, title: request.query, category: request.category ?? 'Uncategorized',
+          buyerCompany: request.companyName ?? 'Buyer not listed', description: request.message ?? '',
+          budgetCents: Number.isSafeInteger(budget) && budget > 0 ? budget : null,
+          createdAt: request.createdAt.toISOString(), candidateCount: ranked.length, candidates: ranked,
+        };
+      }).sort((a, b) => b.candidateCount - a.candidateCount || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const matchCount = rows.reduce((total, row) => total + row.candidateCount, 0);
+      const positiveSpreadSignals = rows.reduce((total, row) => total + row.candidates.filter((item) => item.spreadSignalCents !== null && item.spreadSignalCents > 0).length, 0);
+      return res.json({
+        ok: true, summary: {
+          openBuyerRequests: requests.length, authorizedOffers: safeOffers.length,
+          buyerRequestsWithCandidates: rows.filter((row) => row.candidateCount > 0).length,
+          candidatePairs: matchCount, positiveBudgetSpreadSignals: positiveSpreadSignals,
+        },
+        opportunities: rows,
+        note: 'Internal opt-in demand and self-attested supplier offers only. Match scores are directional. Budget-minus-asking-price is not profit, margin, available cash, or a confirmed commission. Supplier authority and rights require independent review before any introduction.',
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Broker opportunity radar failed', error);
+      return res.status(500).json({ error: 'Unable to calculate the opportunity radar.' });
+    }
+  });
+
   router.get('/broker/admin/deals', requireBrokerAdmin, async (_req, res) => {
     try {
       const activities = await prisma.leadActivity.findMany({
