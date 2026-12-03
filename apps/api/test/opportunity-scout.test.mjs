@@ -16,7 +16,7 @@ test('scout never invents economics or describes priority as a probability', () 
 });
 test('repeat signals are limited to multiple listings in the current scan', () => {
   assert.match(service, /persistence over time not yet established/);
-  assert.match(route, /item\\.observationCount >= 3 && daysObserved >= 7/);
+  assert.match(route, /item\.observationCount >= 3 && daysObserved >= 7/);
   assert.match(route, /not confirmed repeat demand/);
 });
 test('API restricts source links to allowlisted public domains and performs no external actions', () => {
@@ -29,7 +29,7 @@ test('dashboard shows source rights, acquisition effort and economics caveat', (
   assert.match(page, /Source and rights register/);
   assert.match(page, /Acquisition effort/);
   assert.match(page, /Economics: not established/);
-  assert.match(page, /not endorsed or certified by the U\\.S\\. Department of Health and Human Services/);
+  assert.match(page, /not endorsed or certified by the U\.S\. Department of Health and Human Services/);
   assert.match(page, /Review source terms/);
 });
 
