@@ -382,7 +382,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         return [{ id: offer.id, title: String(meta.title ?? offer.companyName), category: String(meta.category ?? ''),
           companyName: offer.companyName, description: offer.description ?? '', location: String(meta.location ?? ''),
           askingPriceCents: Number(meta.askingPriceCents ?? 0) || null, website: offer.website,
-          createdAt: offer.createdAt.toISOString(), isOwner: offer.ownerId === user.id }];
+          createdAt: offer.createdAt.toISOString(), isOwner: offer.ownerId === user.id, verification: 'self_attested_not_independently_verified' }];
       });
       const safeRequests = requests.map((item) => {
         let meta: Record<string, unknown> = {};
