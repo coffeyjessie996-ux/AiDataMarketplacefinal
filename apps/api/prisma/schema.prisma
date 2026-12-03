@@ -256,6 +256,7 @@ model BrokerCommissionReceiptEvent {
 
 model OpportunityScoutScan {
   id             String   @id @default(cuid())
+  scanDay        DateTime @unique @db.Date
   status         String   @default("RUNNING")
   sourceCount    Int      @default(0)
   recordsFetched Int      @default(0)
