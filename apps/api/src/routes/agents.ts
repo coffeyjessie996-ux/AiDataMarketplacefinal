@@ -957,74 +957,73 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   // It does not persist scraped content, contact anyone, bid, apply, or claim profitability.
   router.get('/opportunities/scout', requireAgentRole, async (_req, res) => {
     try {
-      const [remoteResult, samRecords] = await Promise.all([
-        fetch('https://remoteok.com/api', {
-          headers: { accept: 'application/json', 'user-agent': 'AI-Data-Marketplace/1.0 opportunity-discovery' },
-          signal: AbortSignal.timeout(12000),
-        }).then(async (response) => {
-          if (!response.ok) throw new Error(`Remote OK returned HTTP ${response.status}`);
-          return response.json() as Promise<Array<Record<string, unknown>>>;
-        }).catch((error) => ({ scoutSourceError: error instanceof Error ? error.message : 'Remote OK unavailable' })),
-        prisma.supplierResearchRecord.findMany({
-          where: { source: 'sam.gov_opportunities' },
-          orderBy: { retrievedAt: 'desc' }, take: 100,
-          select: { sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true },
-        }),
-      ]);
-      const inputs: Array<{
-        id: string; source: string; title: string; company: string; description: string;
-        url: string; postedAt: string | null; compensation: string; type: string;
-      }> = [];
-      const remotePayload = Array.isArray(remoteResult) ? remoteResult : [];
-      for (const row of remotePayload.slice(1)) {
-        const title = typeof row.position === 'string' ? row.position.trim() : '';
-        if (!title) continue;
-        const url = typeof row.url === 'string' ? row.url : '';
-        let parsed: URL;
-        try { parsed = new URL(url); } catch { continue; }
-        if (parsed.protocol !== 'https:' || !['remoteok.com', 'www.remoteok.com'].includes(parsed.hostname)) continue;
-        const description = typeof row.description === 'string'
-          ? row.description.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').slice(0, 600) : '';
-        const salary = [row.salary_min, row.salary_max].filter((value) => typeof value === 'number' && value > 0);
-        inputs.push({
-          id: `remoteok:${String(row.id ?? url)}`, source: 'Remote OK', title,
-          company: typeof row.company === 'string' ? row.company.slice(0, 160) : 'Company not listed',
-          description, url, postedAt: typeof row.date === 'string' ? row.date : null,
-          compensation: salary.length ? salary.map((value) => `${Number(value).toLocaleString('en-US')}`).join('–') : 'Not disclosed',
-          type: 'remote-role',
+      const scan = await prisma.opportunityScoutScan.findFirst({
+        where: { status: 'COMPLETED' },
+        orderBy: { startedAt: 'desc' },
+        include: { items: { include: { item: true }, orderBy: { observedAt: 'desc' } } },
+      });
+      if (!scan) {
+        return res.json({
+          ok: true, summary: { listings: 0, categories: 0, multipleListingCategories: 0 },
+          groups: [], sources: [
+            { name: 'Remote OK', rights: 'internal research only', note: 'Public listing metadata is retained for internal lead triage only; verify current source terms.' },
+            { name: 'SAM.gov', rights: 'official API notices; internal research', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
+            { name: 'Grants.gov', rights: 'official public notices; internal research', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov.' },
+          ],
+          note: 'No completed scan is stored yet. The first scheduled scan will populate this dashboard.',
+          updatedAt: null, scanId: null,
         });
       }
-      for (const record of samRecords) {
-        const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
-          ? record.payload as Record<string, unknown> : {};
-        const title = String(payload.title ?? payload.noticeTitle ?? 'Federal solicitation').slice(0, 220);
-        let parsed: URL;
-        try { parsed = new URL(record.sourceUrl); } catch { continue; }
-        if (parsed.protocol !== 'https:' || !['sam.gov', 'www.sam.gov'].includes(parsed.hostname)) continue;
-        inputs.push({
-          id: `sam.gov:${record.sourceRecordId}`, source: 'SAM.gov', title,
-          company: typeof payload.department === 'string' ? payload.department : 'U.S. federal agency',
-          description: `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. NAICS: ${String(payload.naicsCode ?? 'not stated')}. Set-aside: ${String(payload.setAside ?? 'not stated')}. Response deadline: ${String(payload.responseDeadline ?? 'check official notice')}.`,
-          url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
-          compensation: 'Contract value varies; see solicitation', type: 'government-solicitation',
-        });
-      }
-      const groups = summarizeScoutItems(inputs);
+      const now = Date.now();
+      const rows = scan.items.map(({ item }) => {
+        const daysObserved = Math.max(0, (item.lastSeenAt.getTime() - item.firstSeenAt.getTime()) / 86400000);
+        const recurring = item.observationCount >= 3 && daysObserved >= 7;
+        return {
+          id: item.sourceKey, source: item.source, title: item.title, company: item.company,
+          description: item.description, url: item.sourceUrl,
+          postedAt: item.postedAt?.toISOString() ?? null, compensation: item.compensation,
+          monetizationRoute: item.monetizationRoute, acquisitionEffort: item.acquisitionEffort,
+          signalScore: item.signalScore, category: item.category,
+          firstSeenAt: item.firstSeenAt.toISOString(), lastSeenAt: item.lastSeenAt.toISOString(),
+          observationCount: item.observationCount, recurringObservation: recurring,
+          recurrenceLabel: recurring
+            ? 'Seen in 3+ scans across at least 7 days; still not proof of recurring buyer demand'
+            : `Seen in ${item.observationCount} scan(s); persistence threshold not yet met`,
+          rightsStatus: item.rightsStatus,
+          economics: { status: 'not_established', note: 'No verified buyer price, delivery cost, fees, taxes, or supplier quote are available; profit and margin cannot be estimated yet.' },
+        };
+      });
+      const grouped = new Map<string, typeof rows>();
+      for (const row of rows) grouped.set(row.category, [...(grouped.get(row.category) ?? []), row]);
+      const groups = [...grouped.entries()].map(([category, listings]) => ({
+        category, listingCount: listings.length,
+        repeatSignal: listings.some((item) => item.recurringObservation)
+          ? 'Some listings persisted across multiple dated scans; this is not confirmed repeat demand'
+          : 'No listing has yet met the multi-scan persistence threshold',
+        acquisitionEffort: listings[0].acquisitionEffort,
+        averagePriorityScore: Math.round(listings.reduce((sum, item) => sum + item.signalScore, 0) / listings.length),
+        listings: listings.sort((a, b) => b.signalScore - a.signalScore).slice(0, 12),
+      })).sort((a, b) => b.averagePriorityScore - a.averagePriorityScore);
       return res.json({
-        ok: true, summary: {
-          listings: inputs.length, categories: groups.length,
+        ok: true, scanId: scan.id,
+        summary: {
+          listings: rows.length, categories: groups.length,
           multipleListingCategories: groups.filter((group) => group.listingCount > 1).length,
-        }, groups,
+          recurringObservedListings: rows.filter((item) => item.recurringObservation).length,
+        },
+        groups,
         sources: [
-          { name: 'Remote OK', rights: 'internal discovery only; verify current source terms before reuse', note: 'Public job listings are shown as leads with links to the original posting. No listing content is licensed for resale by this scout.' },
-          { name: 'SAM.gov', rights: 'internal_research_only', note: 'Previously collected API notices only. Confirm API authorization, eligibility, deadline, and solicitation terms at SAM.gov. No resale or scraping.' },
+          { name: 'Remote OK', rights: 'internal research only', note: 'Listing metadata is used only for internal lead triage and links to the original posting; no resale rights are asserted.' },
+          { name: 'SAM.gov', rights: 'official API notices; internal research', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
+          { name: 'Grants.gov', rights: 'official public notices; internal research', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov.' },
         ],
-        note: 'Priority scores are heuristic triage, not win probabilities. Multiple listings in one scan do not prove recurring demand over time. Compensation may be absent or stale. No profit, margin, revenue, contract, or supplier capacity is established. No applications, bids, messages, or payments are sent.',
-        updatedAt: new Date().toISOString(),
+        note: 'A listing is labeled persistent only after appearing in at least 3 dated scans spanning 7 or more days. This measures listing persistence, not repeat buyer demand, awards, contract wins, revenue or profit. No applications, bids, messages, or payments are sent.',
+        updatedAt: scan.completedAt?.toISOString() ?? scan.startedAt.toISOString(),
+        scanStartedAt: scan.startedAt.toISOString(),
       });
     } catch (error) {
-      console.error('Opportunity Scout failed', error);
-      return res.status(502).json({ error: 'Opportunity Scout could not retrieve its public sources. Try again later.' });
+      console.error('Opportunity Scout history read failed', error);
+      return res.status(500).json({ error: 'Unable to load saved Opportunity Scout history.' });
     }
   });
 
