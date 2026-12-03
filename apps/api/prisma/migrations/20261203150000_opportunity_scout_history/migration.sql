@@ -1,6 +1,7 @@
 -- Durable daily Opportunity Scout observations. Existing marketplace records are untouched.
 CREATE TABLE "OpportunityScoutScan" (
   "id" TEXT NOT NULL,
+  "scanDay" DATE NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'RUNNING',
   "sourceCount" INTEGER NOT NULL DEFAULT 0,
   "recordsFetched" INTEGER NOT NULL DEFAULT 0,
@@ -44,6 +45,7 @@ CREATE TABLE "OpportunityScoutScanItem" (
     FOREIGN KEY ("itemId") REFERENCES "OpportunityScoutItem"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "OpportunityScoutItem_sourceKey_key" ON "OpportunityScoutItem"("sourceKey");
+CREATE UNIQUE INDEX "OpportunityScoutScan_scanDay_key" ON "OpportunityScoutScan"("scanDay");
 CREATE INDEX "OpportunityScoutScan_startedAt_idx" ON "OpportunityScoutScan"("startedAt");
 CREATE INDEX "OpportunityScoutScan_status_startedAt_idx" ON "OpportunityScoutScan"("status", "startedAt");
 CREATE UNIQUE INDEX "OpportunityScoutScanItem_scanId_itemId_key" ON "OpportunityScoutScanItem"("scanId", "itemId");
