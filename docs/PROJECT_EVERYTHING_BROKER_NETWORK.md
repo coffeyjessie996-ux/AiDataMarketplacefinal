@@ -132,3 +132,14 @@ The authenticated seller/admin `/opportunity-scout` dashboard and `GET /agents/o
 The dashboard distinguishes multiple listings observed in one scan from recurring demand over time. A recurring-demand claim requires repeated observations across dated scans and independent buyer evidence; this first version does not yet retain scan history. It also shows acquisition effort and suggested monetization routes while leaving economics as not established until actual buyer pricing, supplier/delivery costs, fees, taxes, and fulfillment capacity are known.
 
 Remote OK and SAM.gov are internal discovery sources only in this implementation. Listings link to their original sources; no scraped content is licensed for resale. SAM.gov records are previously collected API notices only, not a fresh API harvest. Source terms, eligibility, deadlines, and rights must be checked before action. The scout never applies, bids, emails, contacts, publishes listings, or moves money. No production database migration or external automation is required for this dashboard.
+
+
+### Dated scan history and scheduled discovery
+
+Opportunity Scout now records a dated scan snapshot and normalized listing observations in additive Prisma tables. Each item tracks its first and latest observation timestamps and the number of completed scans in which it appeared. The daily Vercel Cron runs at 02:15 UTC, after the existing SAM.gov and Grants.gov collection jobs, and samples:
+- Remote OK public job metadata (capped at 250 listings per scan; internal research only; links point to the original listing).
+- Up to 400 previously collected SAM.gov and Grants.gov public notices (the collectors remain the source of those official API records).
+
+A listing is called persistent only after it has appeared in at least three scans spanning seven or more days. This is strictly a listing-persistence signal, not repeat buyer demand, contract win probability, awarded funding, or revenue. Failed scans are recorded as failed and do not replace the last completed scan displayed in the dashboard. Repeated observations update the existing normalized record; scan-to-item relations preserve dated evidence.
+
+The scan is authenticated with the existing `CRON_SECRET`. It does not send messages, apply for jobs, submit bids, publish products, create sales leads, or move money. Source metadata remains internal research only; no source content is offered for resale. The additive migration is committed on the feature branch but must be reviewed and applied through the normal release process before the production cron can persist data.
