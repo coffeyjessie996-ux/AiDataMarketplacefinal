@@ -24,6 +24,8 @@ export default function BrokerExchangePage() {
   const [board, setBoard] = useState<Board | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [introBusy, setIntroBusy] = useState('');
+  const [introNotice, setIntroNotice] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [request, setRequest] = useState({ title: '', category: 'Data & research', companyName: '', description: '', location: '', budget: '', timing: '', allowIntroductions: false });
@@ -69,6 +71,23 @@ export default function BrokerExchangePage() {
     finally { setSaving(false); }
   }
 
+
+  async function requestIntroduction(requestId: string, offerId: string) {
+    setIntroBusy(offerId); setIntroNotice(''); setError('');
+    try {
+      const auth = token();
+      if (!auth) throw new Error('Sign in before requesting an introduction.');
+      const response = await fetch(API + '/agents/broker/introduction-requests', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, offerId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Could not request this introduction.');
+      setIntroNotice(body.note || 'Introduction request sent for review.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not request this introduction.'); }
+    finally { setIntroBusy(''); }
+  }
+
   const field = (name: string, value: string, onChange: (value: string) => void, placeholder: string, required = false, type = 'text') => (
     <label style={labelStyle}>{name}{required ? ' *' : ''}
       <input required={required} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} style={inputStyle} />
@@ -107,7 +126,7 @@ export default function BrokerExchangePage() {
         </section>
 
         {error && <p role="alert" style={{ background: '#451d27', color: '#ffd1d8', padding: 12, borderRadius: 9 }}>{error}</p>}
-        {notice && <p role="status" style={{ background: '#123a31', color: '#c5f7df', padding: 12, borderRadius: 9 }}>{notice}</p>}
+        {notice && <p role="status" style={{ background: '#123a31', color: '#c5f7df', padding: 12, borderRadius: 9 }}>{notice}</p>}{introNotice && <p role="status" style={{ background: '#123a31', color: '#c5f7df', padding: 12, borderRadius: 9 }}>{introNotice}</p>}
 
         <section style={{ ...panelStyle, marginBottom: 20 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
@@ -174,6 +193,7 @@ export default function BrokerExchangePage() {
                     {match.candidates.map(({ offer: candidate, score }) => <div key={candidate.id} style={{ marginTop: 8, fontSize: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{candidate.title}</b><span style={{ color: '#8ee4b6' }}>{score}% fit</span></div>
                       <span style={{ color: '#91a5c0' }}>{candidate.companyName} · {candidate.location || 'Location not listed'}</span>
+                      {request.isOwner && <button type="button" disabled={Boolean(introBusy)} onClick={() => void requestIntroduction(request.id, candidate.id)} style={{ display: 'block', marginTop: 6, padding: '7px 10px', borderRadius: 7, border: '1px solid #42658b', background: '#17385f', color: 'white', fontSize: 11, fontWeight: 700 }}>{introBusy === candidate.id ? 'Submitting…' : 'Request introduction for review'}</button>}
                     </div>)}
                   </div> : null}
                 </article>;
