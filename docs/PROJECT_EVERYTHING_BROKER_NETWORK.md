@@ -116,3 +116,10 @@ Receipt lifecycle:
 Only introductions at `CONTRACTED`, `FULFILLED`, or `WON` may receive a commission receipt. External references are unique to prevent duplicate recording. Verification and reversal use conditional database updates to prevent concurrent double-clearing or double-reversal.
 
 This is a manual reconciliation ledger, not a Stripe webhook integration or bank connection. The app cannot independently see an external bank account or partner remittance. The administrator must check the source record outside the app and describe that check. The migration is additive and must be reviewed and applied through the normal production database migration process only after approval; it has not been run against production.
+
+
+## Demand-first Deal Radar
+
+The administrator-only `/deal-radar` view compares open buyer requests that explicitly opted into introductions with supplier offers carrying self-attested authority, rights, and introduction-consent metadata. It ranks candidate pairs using description overlap, category match, location match, and whether an asking price fits the buyer's stated budget.
+
+The radar returns aggregate counts, buyer request summaries, and up to five candidate suppliers per request. It does not expose buyer or supplier email addresses. The displayed budget-minus-asking-price value is only a screening signal; it is not profit, margin, cash, a confirmed commission, or evidence of supplier availability. Supplier claims remain self-attested until a human independently checks them. The endpoint is read-only and administrator-only.
