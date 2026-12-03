@@ -150,6 +150,7 @@ export default function DashboardPage() {
           <a className="nav-item" href="/agents">🧾 Collection activity</a>
           <a className="nav-item" href="/pipeline">📈 Lead &amp; sales pipeline</a>
           {user?.role === 'admin' && <a className="nav-item" href="/operations">🩺 Operations health</a>}
+          {user?.role === 'admin' && <a className="nav-item" href="/dropshipping">📦 Dropshipping control room</a>}
         </div>
 
         <div className="nav-group">
