@@ -123,3 +123,12 @@ This is a manual reconciliation ledger, not a Stripe webhook integration or bank
 The administrator-only `/deal-radar` view compares open buyer requests that explicitly opted into introductions with supplier offers carrying self-attested authority, rights, and introduction-consent metadata. It ranks candidate pairs using description overlap, category match, location match, and whether an asking price fits the buyer's stated budget.
 
 The radar returns aggregate counts, buyer request summaries, and up to five candidate suppliers per request. It does not expose buyer or supplier email addresses. The displayed budget-minus-asking-price value is only a screening signal; it is not profit, margin, cash, a confirmed commission, or evidence of supplier availability. Supplier claims remain self-attested until a human independently checks them. The endpoint is read-only and administrator-only.
+
+
+## Opportunity Scout
+
+The authenticated seller/admin `/opportunity-scout` dashboard and `GET /agents/opportunities/scout` endpoint group publicly discoverable Remote OK job listings and previously collected SAM.gov API notices into opportunity themes. The deterministic score is a triage heuristic based on category relevance and the presence of compensation/date evidence; it is not a win probability, demand forecast, or expected revenue.
+
+The dashboard distinguishes multiple listings observed in one scan from recurring demand over time. A recurring-demand claim requires repeated observations across dated scans and independent buyer evidence; this first version does not yet retain scan history. It also shows acquisition effort and suggested monetization routes while leaving economics as not established until actual buyer pricing, supplier/delivery costs, fees, taxes, and fulfillment capacity are known.
+
+Remote OK and SAM.gov are internal discovery sources only in this implementation. Listings link to their original sources; no scraped content is licensed for resale. SAM.gov records are previously collected API notices only, not a fresh API harvest. Source terms, eligibility, deadlines, and rights must be checked before action. The scout never applies, bids, emails, contacts, publishes listings, or moves money. No production database migration or external automation is required for this dashboard.
