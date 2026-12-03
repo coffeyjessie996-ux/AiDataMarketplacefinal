@@ -477,5 +477,56 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+
+  router.post('/broker/introduction-requests', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+    const offerId = typeof req.body?.offerId === 'string' ? req.body.offerId.trim() : '';
+    if (!requestId || !offerId) return res.status(400).json({ error: 'A buyer request and supplier offer are required.' });
+    try {
+      const [buyerRequest, supplierOffer] = await Promise.all([
+        prisma.buyerDemandEvent.findUnique({ where: { id: requestId } }),
+        prisma.lead.findUnique({ where: { id: offerId }, select: { id: true, ownerId: true, notes: true, companyName: true } }),
+      ]);
+      if (!buyerRequest || buyerRequest.status !== 'BROKER_REQUEST_OPEN' || !buyerRequest.contactConsentAt) {
+        return res.status(404).json({ error: 'This buyer request is not open for introductions.' });
+      }
+      if (!supplierOffer || supplierOffer.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'This supplier offer is not available.' });
+      }
+      let meta: Record<string, unknown> = {};
+      try { meta = JSON.parse(supplierOffer.notes ?? '{}'); } catch { meta = {}; }
+      if (meta.ownerAuthorized !== true || meta.rightsConfirmed !== true || !meta.introConsentAt) {
+        return res.status(409).json({ error: 'Supplier authority, rights, or introduction consent is missing.' });
+      }
+      const isBuyer = buyerRequest.buyerEmail === user.email;
+      const isSupplier = supplierOffer.ownerId === user.id;
+      if (!isBuyer && !isSupplier && user.role !== 'admin') return res.status(403).json({ error: 'Only a participating buyer, supplier, or administrator can request this introduction.' });
+      if (isBuyer && isSupplier) return res.status(400).json({ error: 'A user cannot broker an introduction between their own request and offer.' });
+      const marker = JSON.stringify({ requestId, offerId });
+      const existing = await prisma.leadActivity.findFirst({
+        where: { leadId: supplierOffer.id, type: 'BROKER_INTRODUCTION_REQUESTED', description: { contains: marker } },
+        select: { id: true },
+      });
+      if (existing) return res.status(409).json({ error: 'An introduction review is already pending for this match.' });
+      const event = {
+        requestId, offerId, requesterUserId: user.id, requestTitle: buyerRequest.query,
+        supplierName: supplierOffer.companyName, status: 'PENDING_HUMAN_REVIEW',
+        createdAt: new Date().toISOString(),
+      };
+      await prisma.leadActivity.create({
+        data: { leadId: supplierOffer.id, type: 'BROKER_INTRODUCTION_REQUESTED', description: JSON.stringify(event) },
+      });
+      return res.status(202).json({
+        ok: true, status: 'PENDING_HUMAN_REVIEW',
+        note: 'Introduction request recorded for human review. No contact details were shared and no message was sent.',
+      });
+    } catch (error) {
+      console.error('Broker introduction request failed', error);
+      return res.status(500).json({ error: 'Could not record the introduction request.' });
+    }
+  });
+
   return router;
 }
