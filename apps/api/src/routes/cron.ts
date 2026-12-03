@@ -483,7 +483,7 @@ export function createCronRouter(prisma: PrismaClient) {
         }).then(async (response) => {
           if (!response.ok) throw new Error(`Remote OK returned HTTP ${response.status}`);
           return response.json() as Promise<Array<Record<string, unknown>>>;
-        }),
+        }).catch((error) => ({ scoutSourceError: error instanceof Error ? error.message : 'Remote OK unavailable' })),
         prisma.supplierResearchRecord.findMany({
           where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities'] } },
           orderBy: { retrievedAt: 'desc' }, take: 400,
@@ -491,8 +491,10 @@ export function createCronRouter(prisma: PrismaClient) {
         }),
       ]);
 
+      const remoteAvailable = Array.isArray(remoteResult);
+      const sourceWarnings = remoteAvailable ? [] : ['Remote OK was unavailable; this scan continues with saved SAM.gov and Grants.gov notices.'];
       const inputs: ScoutInput[] = [];
-      for (const row of (Array.isArray(remoteResult) ? remoteResult.slice(1, 251) : [])) {
+      for (const row of (remoteAvailable ? remoteResult.slice(1, 251) : [])) {
         const title = typeof row.position === 'string' ? row.position.trim() : '';
         if (!title) continue;
         const url = typeof row.url === 'string' ? row.url : '';
@@ -534,7 +536,7 @@ export function createCronRouter(prisma: PrismaClient) {
         });
       }
 
-      const result = await persistOpportunityScoutScan(prisma, inputs, 3);
+      const result = await persistOpportunityScoutScan(prisma, inputs, remoteAvailable ? 3 : 2);
       if (result.alreadyCompleted) {
         await finishAgentTask(prisma, taskId, 'COMPLETED', {
           message: 'Opportunity Scout already completed its snapshot for this UTC day; duplicate run skipped.',
@@ -543,11 +545,12 @@ export function createCronRouter(prisma: PrismaClient) {
         return res.json({ ok: true, skipped: true, ...result, note: 'A completed snapshot already exists for this UTC day. No duplicate observations were added.' });
       }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
-        message: `Opportunity Scout saved ${result.saved} dated observations from ${result.sourceCount} source families.`,
+        message: `Opportunity Scout saved ${result.saved} dated observations from ${result.sourceCount} available source families. ${sourceWarnings.join(' ')}`,
         recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
       });
       return res.json({
         ok: true, ...result, startedAt: startedAt.toISOString(), completedAt: new Date().toISOString(),
+        sourceWarnings,
         note: 'This is a dated observation snapshot. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only; verify current source terms and each official notice before acting.',
       });
     } catch (error) {
