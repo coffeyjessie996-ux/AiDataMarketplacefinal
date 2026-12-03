@@ -56,3 +56,13 @@ test('deal control center UI does not expose contact fields or claim revenue', (
   assert.match(adminPage, /Only cleared receipts belong in actual revenue reporting/);
   assert.doesNotMatch(adminPage, /buyerEmail|supplierEmail|send_message|sendEmail/i);
 });
+
+test('approved broker introductions support staged deal tracking without booking forecast as revenue', () => {
+  assert.match(route, /router\.patch\('\/broker\/admin\/deals\/:activityId\/stage', requireBrokerAdmin/);
+  assert.match(route, /Only approved introductions can enter deal tracking/);
+  assert.match(route, /estimatedCommissionCents/);
+  assert.match(route, /Forecast commission is not actual revenue/);
+  assert.match(adminPage, /Deal stage & commission forecast/);
+  assert.match(adminPage, /Save deal stage & forecast/);
+  assert.match(adminPage, /not actual revenue/);
+});
