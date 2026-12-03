@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
+import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -461,6 +462,91 @@ export function createCronRouter(prisma: PrismaClient) {
       await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Grants.gov collection failed before completion.' });
       console.error('Scheduled Grants.gov refresh failed', error);
       return res.status(502).json({ error: 'Scheduled Grants.gov opportunity refresh failed.' });
+    }
+  });
+
+
+  // Daily opportunity history snapshot. Public source metadata is retained only for internal
+  // lead triage; this job never contacts employers, bids, applies, publishes or processes money.
+  router.get('/opportunities/scout', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled research is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled research request.' });
+
+    const taskId = await startAgentTask(prisma, 'Opportunity Scout', 'Capture dated public opportunity observations');
+    const startedAt = new Date();
+    try {
+      const [remoteResult, researchRecords] = await Promise.all([
+        fetch('https://remoteok.com/api', {
+          headers: { accept: 'application/json', 'user-agent': 'AI-Data-Marketplace/1.0 opportunity-discovery' },
+          signal: AbortSignal.timeout(15000),
+        }).then(async (response) => {
+          if (!response.ok) throw new Error(`Remote OK returned HTTP ${response.status}`);
+          return response.json() as Promise<Array<Record<string, unknown>>>;
+        }),
+        prisma.supplierResearchRecord.findMany({
+          where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities'] } },
+          orderBy: { retrievedAt: 'desc' }, take: 400,
+          select: { source: true, sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true },
+        }),
+      ]);
+
+      const inputs: ScoutInput[] = [];
+      for (const row of (Array.isArray(remoteResult) ? remoteResult.slice(1, 251) : [])) {
+        const title = typeof row.position === 'string' ? row.position.trim() : '';
+        if (!title) continue;
+        const url = typeof row.url === 'string' ? row.url : '';
+        let parsed: URL;
+        try { parsed = new URL(url); } catch { continue; }
+        if (parsed.protocol !== 'https:' || !['remoteok.com', 'www.remoteok.com'].includes(parsed.hostname)) continue;
+        const rawDescription = typeof row.description === 'string' ? row.description : '';
+        const description = rawDescription.replace(/<(script|style)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
+          .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+          .replace(/\\s+/g, ' ').trim().slice(0, 1200);
+        const salary = [row.salary_min, row.salary_max].filter((value) => typeof value === 'number' && value > 0);
+        inputs.push({
+          id: String(row.id ?? url), source: 'Remote OK', title: title.slice(0, 220),
+          company: typeof row.company === 'string' ? row.company.slice(0, 160) : 'Company not listed',
+          description, url, postedAt: typeof row.date === 'string' ? row.date : null,
+          compensation: salary.length ? salary.map((value) => String(Number(value))).join('–') : 'Not disclosed',
+          type: 'remote-role',
+        });
+      }
+
+      for (const record of researchRecords) {
+        const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+          ? record.payload as Record<string, unknown> : {};
+        let parsed: URL;
+        try { parsed = new URL(record.sourceUrl); } catch { continue; }
+        const isSam = record.source === 'sam.gov_opportunities';
+        const allowedHosts = isSam ? ['sam.gov', 'www.sam.gov'] : ['grants.gov', 'www.grants.gov'];
+        if (parsed.protocol !== 'https:' || !allowedHosts.includes(parsed.hostname)) continue;
+        const title = String(payload.title ?? payload.noticeTitle ?? 'Public opportunity').slice(0, 220);
+        const company = String(payload.department ?? payload.agencyName ?? 'U.S. public agency').slice(0, 160);
+        const description = isSam
+          ? `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. NAICS: ${String(payload.naicsCode ?? 'not stated')}. Set-aside: ${String(payload.setAside ?? 'not stated')}. Response deadline: ${String(payload.responseDeadline ?? 'check official notice')}.`
+          : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
+        inputs.push({
+          id: record.sourceRecordId, source: isSam ? 'SAM.gov' : 'Grants.gov', title, company,
+          description, url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
+          compensation: isSam ? 'Contract value varies; see solicitation' : 'Grant amount varies; see notice',
+          type: isSam ? 'government-solicitation' : 'grant-opportunity',
+        });
+      }
+
+      const result = await persistOpportunityScoutScan(prisma, inputs, 3);
+      await finishAgentTask(prisma, taskId, 'COMPLETED', {
+        message: `Opportunity Scout saved ${result.saved} dated observations from ${result.sourceCount} source families.`,
+        recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
+      });
+      return res.json({
+        ok: true, ...result, startedAt: startedAt.toISOString(), completedAt: new Date().toISOString(),
+        note: 'This is a dated observation snapshot. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only; verify current source terms and each official notice before acting.',
+      });
+    } catch (error) {
+      console.error('Scheduled Opportunity Scout scan failed', error);
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Opportunity Scout scan failed; no success is recorded.' });
+      return res.status(502).json({ error: 'Opportunity Scout scan failed. The previous completed scan remains available.' });
     }
   });
 
