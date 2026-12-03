@@ -182,7 +182,7 @@ export default function BrokerExchangePage() {
             <div style={panelStyle}>
               <h3 style={{ marginTop: 0 }}>Authorized supply</h3>
               {board?.offers.length ? board.offers.map(item => <article key={item.id} style={{ borderTop: '1px solid #2b3d57', padding: '13px 0' }}>
-                <div style={{ color: '#8ee4b6', fontSize: 11, fontWeight: 800 }}>{item.category}</div>
+                <div style={{ color: '#8ee4b6', fontSize: 11, fontWeight: 800 }}>{item.category} · SELF-ATTESTED</div>
                 <strong>{item.title}</strong>
                 <p style={{ color: '#b3c3d8', fontSize: 13, lineHeight: 1.5 }}>{item.description}</p>
                 <div style={{ color: '#91a5c0', fontSize: 12 }}>{item.companyName} · {item.location || 'Location not listed'} · {money(item.askingPriceCents)}</div>
