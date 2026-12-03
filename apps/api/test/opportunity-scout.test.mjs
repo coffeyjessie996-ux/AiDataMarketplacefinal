@@ -24,6 +24,8 @@ test('API restricts source links to allowlisted public domains and performs no e
   assert.match(route, /remoteok\.com/);
   assert.match(route, /sam\.gov/);
   assert.match(route, /No applications, bids, messages, or payments are sent/);
+  assert.match(route, /Remote OK was unavailable/);
+  assert.match(route, /remoteAvailable \? 3 : 2/);
 });
 test('dashboard shows source rights, acquisition effort and economics caveat', () => {
   assert.match(page, /Source and rights register/);
