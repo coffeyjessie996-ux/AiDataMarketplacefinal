@@ -551,7 +551,7 @@ export function createCronRouter(prisma: PrismaClient) {
       return res.json({
         ok: true, ...result, startedAt: startedAt.toISOString(), completedAt: new Date().toISOString(),
         sourceWarnings,
-        note: 'This is a dated observation snapshot. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only; verify current source terms and each official notice before acting.',
+        note: 'This is a dated observation snapshot. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only; verify current source terms and each official notice before acting. No applications, bids, messages, or payments are sent.',
       });
     } catch (error) {
       console.error('Scheduled Opportunity Scout scan failed', error);
