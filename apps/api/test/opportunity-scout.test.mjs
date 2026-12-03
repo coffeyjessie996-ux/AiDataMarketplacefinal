@@ -28,6 +28,8 @@ test('dashboard shows source rights, acquisition effort and economics caveat', (
   assert.match(page, /Source and rights register/);
   assert.match(page, /Acquisition effort/);
   assert.match(page, /Economics: not established/);
+  assert.match(page, /not endorsed or certified by the U\\.S\\. Department of Health and Human Services/);
+  assert.match(page, /Review source terms/);
 });
 
 test('dated scan history, recurrence threshold, and scheduled cron are implemented', () => {
