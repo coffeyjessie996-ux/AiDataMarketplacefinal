@@ -535,6 +535,13 @@ export function createCronRouter(prisma: PrismaClient) {
       }
 
       const result = await persistOpportunityScoutScan(prisma, inputs, 3);
+      if (result.alreadyCompleted) {
+        await finishAgentTask(prisma, taskId, 'COMPLETED', {
+          message: 'Opportunity Scout already completed its snapshot for this UTC day; duplicate run skipped.',
+          recordsFetched: 0, recordsSaved: 0, recordsFailed: 0,
+        });
+        return res.json({ ok: true, skipped: true, ...result, note: 'A completed snapshot already exists for this UTC day. No duplicate observations were added.' });
+      }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
         message: `Opportunity Scout saved ${result.saved} dated observations from ${result.sourceCount} source families.`,
         recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
