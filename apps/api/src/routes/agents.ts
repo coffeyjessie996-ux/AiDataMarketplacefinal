@@ -831,15 +831,16 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
       if (receipt.status !== 'PENDING_VERIFICATION') return res.status(409).json({ error: 'Only pending receipts can be verified.' });
       const now = new Date();
-      await prisma.$transaction([
-        prisma.brokerCommissionReceipt.update({
-          where: { id: receiptId },
+      await prisma.$transaction(async (tx) => {
+        const changed = await tx.brokerCommissionReceipt.updateMany({
+          where: { id: receiptId, status: 'PENDING_VERIFICATION' },
           data: { status: 'CLEARED', verifiedByUserId: user.id, verifiedAt: now },
-        }),
-        prisma.brokerCommissionReceiptEvent.create({
+        });
+        if (changed.count !== 1) throw new Error('Receipt state changed before verification completed.');
+        await tx.brokerCommissionReceiptEvent.create({
           data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_CLEARED', note },
-        }),
-      ]);
+        });
+      });
       return res.json({ ok: true, status: 'CLEARED', note: 'Receipt cleared and now included in verified commission revenue.' });
     } catch (error) {
       console.error('Broker commission receipt verification failed', error);
@@ -857,10 +858,16 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const receipt = await prisma.brokerCommissionReceipt.findUnique({ where: { id: receiptId } });
       if (!receipt) return res.status(404).json({ error: 'Receipt not found.' });
       if (receipt.status !== 'CLEARED') return res.status(409).json({ error: 'Only cleared receipts can be reversed.' });
-      await prisma.$transaction([
-        prisma.brokerCommissionReceipt.update({ where: { id: receiptId }, data: { status: 'REVERSED', reversalReason: reason } }),
-        prisma.brokerCommissionReceiptEvent.create({ data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_REVERSED', note: reason } }),
-      ]);
+      await prisma.$transaction(async (tx) => {
+        const changed = await tx.brokerCommissionReceipt.updateMany({
+          where: { id: receiptId, status: 'CLEARED' },
+          data: { status: 'REVERSED', reversalReason: reason },
+        });
+        if (changed.count !== 1) throw new Error('Receipt state changed before reversal completed.');
+        await tx.brokerCommissionReceiptEvent.create({
+          data: { receiptId, actorUserId: user.id, eventType: 'RECEIPT_REVERSED', note: reason },
+        });
+      });
       return res.json({ ok: true, status: 'REVERSED', note: 'Receipt reversed and removed from verified commission revenue. The audit history is retained.' });
     } catch (error) {
       console.error('Broker commission receipt reversal failed', error);
