@@ -1011,9 +1011,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         },
         groups,
         sources: [
-          { name: 'Remote OK', rights: 'internal research only', note: 'Listing metadata is used only for internal lead triage and links to the original posting; no resale rights are asserted.' },
-          { name: 'SAM.gov', rights: 'official API notices; internal research', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
-          { name: 'Grants.gov', rights: 'official public notices; internal research', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov.' },
+          { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Listing metadata is used only for internal lead triage. Each item identifies Remote OK as the source and links to the original posting; no resale rights are asserted.' },
+          { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
+          { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
         ],
         note: 'A listing is labeled persistent only after appearing in at least 3 dated scans spanning 7 or more days. This measures listing persistence, not repeat buyer demand, awards, contract wins, revenue or profit. No applications, bids, messages, or payments are sent.',
         updatedAt: scan.completedAt?.toISOString() ?? scan.startedAt.toISOString(),
