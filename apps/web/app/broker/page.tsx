@@ -28,8 +28,8 @@ export default function BrokerExchangePage() {
   const [introNotice, setIntroNotice] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [request, setRequest] = useState({ title: '', category: 'Data & research', companyName: '', description: '', location: '', budget: '', timing: '', allowIntroductions: false });
-  const [offer, setOffer] = useState({ title: '', category: 'Data & research', companyName: '', description: '', location: '', website: '', askingPrice: '', ownerAuthorized: false, rightsConfirmed: false, allowIntroductions: false });
+  const [request, setRequest] = useState({ title: '', category: 'Data & research', companyName: '', description: '', location: '', budget: '', timing: '', allowIntroductions: false, allowContactSharing: false });
+  const [offer, setOffer] = useState({ title: '', category: 'Data & research', companyName: '', description: '', location: '', website: '', askingPrice: '', ownerAuthorized: false, rightsConfirmed: false, allowIntroductions: false, allowContactSharing: false });
 
   const token = () => typeof window === 'undefined' ? '' : localStorage.getItem('auth_token') || '';
 
@@ -64,8 +64,8 @@ export default function BrokerExchangePage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || 'Could not save this post.');
       setNotice(body.note || 'Saved successfully.');
-      if (mode === 'request') setRequest({ title: '', category: 'Data & research', companyName: '', description: '', location: '', budget: '', timing: '', allowIntroductions: false });
-      else setOffer({ title: '', category: 'Data & research', companyName: '', description: '', location: '', website: '', askingPrice: '', ownerAuthorized: false, rightsConfirmed: false, allowIntroductions: false });
+      if (mode === 'request') setRequest({ title: '', category: 'Data & research', companyName: '', description: '', location: '', budget: '', timing: '', allowIntroductions: false, allowContactSharing: false });
+      else setOffer({ title: '', category: 'Data & research', companyName: '', description: '', location: '', website: '', askingPrice: '', ownerAuthorized: false, rightsConfirmed: false, allowIntroductions: false, allowContactSharing: false });
       await loadBoard();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not save this post.'); }
     finally { setSaving(false); }
@@ -150,6 +150,7 @@ export default function BrokerExchangePage() {
               </div>
               {area('Describe the need', request.description, v => setRequest(p => ({ ...p, description: v })), 'Include quantity, specifications, quality requirements, and what a successful delivery looks like.')}
               {check(request.allowIntroductions, v => setRequest(p => ({ ...p, allowIntroductions: v })), 'I agree that this request may be shown to potential providers for matching. My name, email, and direct contact details will not be displayed publicly.')}
+               {check(request.allowContactSharing, v => setRequest(p => ({ ...p, allowContactSharing: v })), 'If an administrator approves a match, I consent to my email address being shared privately with that matched supplier so we can discuss the deal.')}
             </> : <>
               <h2 style={{ marginTop: 0 }}>List something you are authorized to provide</h2>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
@@ -168,6 +169,7 @@ export default function BrokerExchangePage() {
               {check(offer.ownerAuthorized, v => setOffer(p => ({ ...p, ownerAuthorized: v })), 'I own this offer or am authorized by its owner to offer it.')}
               {check(offer.rightsConfirmed, v => setOffer(p => ({ ...p, rightsConfirmed: v })), 'I have the legal rights and permissions to provide this product or service, and the information is accurate.')}
               {check(offer.allowIntroductions, v => setOffer(p => ({ ...p, allowIntroductions: v })), 'I consent to my offer being shown to potential buyers and to receiving introduction requests. My private contact details will not be displayed publicly.')}
+               {check(offer.allowContactSharing, v => setOffer(p => ({ ...p, allowContactSharing: v })), 'If an administrator approves a match, I consent to my business email being shared privately with that matched buyer.')}
             </>}
             <button disabled={saving} type="submit" style={{ marginTop: 8, padding: '12px 18px', border: 0, borderRadius: 8, background: saving ? '#43536c' : '#2672d9', color: 'white', fontWeight: 800, cursor: saving ? 'wait' : 'pointer' }}>{saving ? 'Saving…' : mode === 'request' ? 'Post buyer request' : 'Post supplier offer'}</button>
           </form>
