@@ -102,3 +102,17 @@ A pilot is not production-ready until it has:
 - documented rollback and operational monitoring.
 
 This document is the implementation specification, not a claim that these workflows are already deployed or that any deal/revenue exists.
+
+
+## Verified commission receipt ledger
+
+The admin-only `/commission-ledger` page records a commission only after an actual payment has been received. Each receipt stores the linked approved introduction, amount, currency, payment source, unique external transaction/remittance reference, evidence note, optional HTTPS evidence URL, received date, and verification history.
+
+Receipt lifecycle:
+- `PENDING_VERIFICATION`: logged by an administrator; excluded from revenue totals.
+- `CLEARED`: administrator records how the external bank, Stripe, check, or partner remittance evidence was independently checked; included in cleared commission revenue.
+- `REVERSED`: a previously cleared receipt is reversed with a required reason; excluded from cleared revenue while the original and reversal remain in the audit history.
+
+Only introductions at `CONTRACTED`, `FULFILLED`, or `WON` may receive a commission receipt. External references are unique to prevent duplicate recording. Verification and reversal use conditional database updates to prevent concurrent double-clearing or double-reversal.
+
+This is a manual reconciliation ledger, not a Stripe webhook integration or bank connection. The app cannot independently see an external bank account or partner remittance. The administrator must check the source record outside the app and describe that check. The migration is additive and must be reviewed and applied through the normal production database migration process only after approval; it has not been run against production.
