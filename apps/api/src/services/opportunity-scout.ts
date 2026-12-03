@@ -9,6 +9,7 @@ const themes: Array<{ category: string; terms: string[]; route: string; effort: 
   { category: 'Data engineering & analytics', terms: ['data analyst', 'data engineer', 'sql', 'etl', 'analytics'], route: 'Apply for a specialist contract', effort: 'high' },
   { category: 'Administrative support', terms: ['virtual assistant', 'transcription', 'administrative'], route: 'Apply for remote service work', effort: 'low' },
   { category: 'Government contracting', terms: ['solicitation', 'request for proposal', 'rfp', 'naics'], route: 'Check eligibility, registrations, set-aside and bid requirements', effort: 'high' },
+  { category: 'Grant funding opportunities', terms: ['grant opportunity', 'grants.gov', 'grant funding', 'assistance listing'], route: 'Check applicant eligibility, matching requirements, deadlines and allowable costs', effort: 'high' },
 ];
 export function classifyScoutItem(item: ScoutInput) {
   const text = `${item.title} ${item.description} ${item.company}`.toLowerCase();
