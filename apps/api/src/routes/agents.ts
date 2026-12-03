@@ -4,7 +4,6 @@ import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
-import { summarizeScoutItems } from '../services/opportunity-scout';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -974,7 +973,6 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           updatedAt: null, scanId: null,
         });
       }
-      const now = Date.now();
       const rows = scan.items.map(({ item }) => {
         const daysObserved = Math.max(0, (item.lastSeenAt.getTime() - item.firstSeenAt.getTime()) / 86400000);
         const recurring = item.observationCount >= 3 && daysObserved >= 7;
