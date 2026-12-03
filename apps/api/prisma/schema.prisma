@@ -215,6 +215,42 @@ model LeadActivity {
   createdAt   DateTime @default(now())
 
   @@index([leadId, createdAt])
+  brokerCommissionReceipts BrokerCommissionReceipt[]
+}
+
+model BrokerCommissionReceipt {
+  id                    String   @id @default(cuid())
+  introductionActivityId String
+  introduction          LeadActivity @relation(fields: [introductionActivityId], references: [id], onDelete: Restrict)
+  amountCents           Int
+  currency              String   @default("USD")
+  source                String
+  externalReference     String   @unique
+  evidenceUrl           String?
+  evidenceNote          String
+  status                String   @default("PENDING_VERIFICATION")
+  receivedAt            DateTime?
+  verifiedByUserId      String?
+  verifiedAt            DateTime?
+  reversalReason        String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  events                BrokerCommissionReceiptEvent[]
+
+  @@index([status, receivedAt])
+  @@index([introductionActivityId, createdAt])
+}
+
+model BrokerCommissionReceiptEvent {
+  id          String   @id @default(cuid())
+  receiptId   String
+  receipt     BrokerCommissionReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  actorUserId String
+  eventType   String
+  note        String
+  createdAt   DateTime @default(now())
+
+  @@index([receiptId, createdAt])
 }
 
 enum LeadStage {
