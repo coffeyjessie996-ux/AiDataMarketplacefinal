@@ -17,7 +17,7 @@ function authorized(requestHeader: string | undefined, secret: string): boolean 
 // Best-effort per-instance throttle for the serverless cron endpoint.
 // The bearer secret remains the primary access control; this limits repeated requests
 // handled by the same warm instance without relying on client-supplied identity headers.
-const samOpportunityRequestWindows = new Map<string, { startedAt: number; count: number }>();
+const cronRequestWindows = new Map<string, { startedAt: number; count: number }>();
 
 function safeSamResponseMessage(body: string, apiKey: string): string {
   return body
@@ -30,16 +30,16 @@ function safeSamResponseMessage(body: string, apiKey: string): string {
     .slice(0, 220);
 }
 
-function allowSamOpportunityRequest(key: string, now = Date.now()): boolean {
+function allowCronRequest(key: string, now = Date.now()): boolean {
   const windowMs = 15 * 60 * 1000;
   const maxRequests = 3;
-  for (const [entryKey, window] of samOpportunityRequestWindows) {
-    if (now - window.startedAt >= windowMs) samOpportunityRequestWindows.delete(entryKey);
+  for (const [entryKey, window] of cronRequestWindows) {
+    if (now - window.startedAt >= windowMs) cronRequestWindows.delete(entryKey);
   }
-  const current = samOpportunityRequestWindows.get(key);
+  const current = cronRequestWindows.get(key);
   if (!current || now - current.startedAt >= windowMs) {
-    if (samOpportunityRequestWindows.size >= 500) samOpportunityRequestWindows.clear();
-    samOpportunityRequestWindows.set(key, { startedAt: now, count: 1 });
+    if (cronRequestWindows.size >= 500) cronRequestWindows.clear();
+    cronRequestWindows.set(key, { startedAt: now, count: 1 });
     return true;
   }
   if (current.count >= maxRequests) return false;
@@ -198,7 +198,7 @@ export function createCronRouter(prisma: PrismaClient) {
         reason: 'SAM.gov opportunity collection is paused until API authorization and source-specific redistribution terms are reviewed.',
       });
     }
-    if (!allowSamOpportunityRequest(req.ip || 'unknown')) {
+    if (!allowCronRequest(req.ip || 'unknown')) {
       res.setHeader('Retry-After', '900');
       return res.status(429).json({ error: 'Too many SAM.gov research requests. Try again later.' });
     }
@@ -472,6 +472,10 @@ export function createCronRouter(prisma: PrismaClient) {
     const secret = process.env.CRON_SECRET;
     if (!secret) return res.status(503).json({ error: 'Scheduled research is not configured: CRON_SECRET is missing.' });
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled research request.' });
+    if (!allowCronRequest(`opportunity-scout:${req.ip || 'unknown'}`)) {
+      res.setHeader('Retry-After', '900');
+      return res.status(429).json({ error: 'Too many Opportunity Scout requests. Try again later.' });
+    }
 
     const taskId = await startAgentTask(prisma, 'Opportunity Scout', 'Capture dated public opportunity observations');
     const startedAt = new Date();
