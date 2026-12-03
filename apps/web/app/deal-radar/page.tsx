@@ -39,6 +39,7 @@ export default function DealRadarPage() {
     <div style={{ maxWidth: 1180, margin: '0 auto' }}>
       <nav style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          <a href="/opportunity-scout" style={{ color: "#93c5fd" }}>Opportunity Scout</a>
           <a href="/deal-control" style={{ color: '#93c5fd' }}>Deal Control</a>
           <a href="/broker" style={{ color: '#93c5fd' }}>Opportunity Exchange</a>
           <a href="/commission-ledger" style={{ color: '#93c5fd' }}>Commission Ledger</a>
