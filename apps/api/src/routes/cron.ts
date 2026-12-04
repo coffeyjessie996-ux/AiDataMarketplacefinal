@@ -565,7 +565,7 @@ export function createCronRouter(prisma: PrismaClient) {
 
     const taskId = await startAgentTask(prisma, 'SDR / Buyer Inquiry Intake', 'Import opted-in buyer inquiries into the sales pipeline');
     try {
-      const admin = await prisma.user.findFirst({ where: { role: 'admin', status: 'active' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      const admin = await prisma.user.findFirst({ where: { role: 'ADMIN', status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
       if (!admin) throw new Error('No active administrator is available to own buyer inquiry leads.');
       const inquiries = await prisma.buyerDemandEvent.findMany({
         where: { contactConsentAt: { not: null }, buyerEmail: { not: null } },
