@@ -143,7 +143,7 @@ export default function AgentWorkOrdersPage() {
 
       {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
       {notice && <p role="status" style={{ padding: 12, background: '#17263a', color: '#bfdbfe', borderRadius: 8 }}>{notice}</p>}
-      {checkoutUrl && <p style={{ padding: 12, background: '#101a2b', border: '1px solid #334155', borderRadius: 8, overflowWrap: 'anywhere' }}><a href={checkoutUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open hosted Stripe Checkout ↗</a> · <button type="button" onClick={() => { void navigator.clipboard?.writeText(checkoutUrl); }} style={secondary}>Copy payment link</button></p>
+      {checkoutUrl && <p style={{ padding: 12, background: '#101a2b', border: '1px solid #334155', borderRadius: 8, overflowWrap: 'anywhere' }}><a href={checkoutUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open hosted Stripe Checkout ↗</a> · <button type="button" onClick={() => { void navigator.clipboard?.writeText(checkoutUrl); }} style={secondary}>Copy payment link</button></p>}
       <section>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><h2>Work orders · {items.length}</h2><button type="button" onClick={() => void load()} style={secondary}>Refresh</button></div>
         {!items.length && <p style={{ color: '#94a3b8' }}>No work orders have been recorded. No demo buyers or sample revenue are preloaded.</p>}
