@@ -97,10 +97,11 @@ export function createAgentWorkOrdersRouter(
     const parsed = createInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Provide verified buyer demand, a scoped deliverable, source evidence, a quote and all three required rights/safety confirmations.', details: parsed.error.flatten() });
     const user = (req as AuthReq).user!;
+    const { rightsConfirmed, buyerPermissionConfirmed, noSensitiveDataConfirmed, ...workOrderFields } = parsed.data;
     try {
       const order = await prisma.agentWorkOrder.create({
         data: {
-          ...parsed.data,
+          ...workOrderFields,
           buyerWebsite: parsed.data.buyerWebsite || null,
           currency: 'USD',
           status: 'DISCOVERED',
