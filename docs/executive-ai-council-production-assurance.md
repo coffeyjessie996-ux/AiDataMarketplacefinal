@@ -54,6 +54,19 @@ The first read-only layer is implemented on a development branch:
 
 This is a governance and reporting foundation, not yet nine independently reasoning LLM agents. The CEO review currently uses deterministic rules. It does not claim professional credentials or certify uptime, Stripe settlement, legal compliance, or profitability.
 
+## Sales division and buyer qualification
+
+The sales division is connected to the existing pipeline without mixing buyers with supplier research or public job opportunities:
+
+- Six AI support roles: CRO / Sales Manager, Sales Development & Lead Qualifier, Account Executive / Discovery, AI Deal Closer, Revenue Operations, and Customer Success.
+- `GET /pipeline/buyer-demand` provides an administrator-only queue of buyer inquiries that contain a recorded contact-permission timestamp. Anonymous marketplace searches are shown only as an aggregate count.
+- `POST /pipeline/buyer-demand/:id/convert` imports an opted-in buyer inquiry into the existing lead pipeline using a stable source key to prevent duplicates. It requires contact permission and a valid email.
+- Buyer inquiry scoring is a deterministic 0–100 completeness / fit-triage rubric: contact permission (25), valid email (20), company (10), named buyer (5), selected product interest (15), specific message (10), category (5), and stated budget range (10). Tiers are A (80+), B (60–79), and C (below 60). This is not purchase probability.
+- Imported buyer leads use the existing NEW → QUALIFIED → CONTACTED → PROPOSAL → WON / LOST stages, follow-up dates, AI outreach drafts, and AI close plans. AI-generated content remains draft-only; humans review and approve every outbound message.
+- A pipeline stage marked WON is not revenue. Only a verified paid order is counted as a sale; processor settlement still requires reconciliation.
+
+No new database migration is required. Buyer contact details are restricted to administrators, and no outreach, stage changes, discounts, offers, or payment actions are automated.
+
 ## Remaining implementation sequence
 
 1. Validate API and frontend builds plus the database queries against the production schema without changing production.
