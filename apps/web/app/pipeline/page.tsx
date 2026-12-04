@@ -96,7 +96,6 @@ export default function PipelinePage() {
   }, [query]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void loadBuyerBoard(); }, [loadBuyerBoard]);
 
   const loadBuyerBoard = useCallback(async () => {
     setBuyerBoardBusy(true);
@@ -113,6 +112,8 @@ export default function PipelinePage() {
       setBuyerBoardBusy(false);
     }
   }, []);
+
+  useEffect(() => { void loadBuyerBoard(); }, [loadBuyerBoard]);
 
   const loadGmailStatus = useCallback(async () => {
     try {
