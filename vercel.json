@@ -50,6 +50,10 @@
     {
       "path": "/api/cron/executive/daily",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/sales/qualify-consented-inquiries",
+      "schedule": "*/30 * * * *"
     }
   ]
 }
