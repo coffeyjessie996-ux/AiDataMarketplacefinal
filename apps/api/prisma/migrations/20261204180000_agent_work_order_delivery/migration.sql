@@ -48,5 +48,3 @@ ALTER TABLE "AgentWorkOrderEvent" ADD CONSTRAINT "AgentWorkOrderEvent_workOrderI
 
 ALTER TABLE "AgentWorkOrder" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "AgentWorkOrderEvent" ENABLE ROW LEVEL SECURITY;
-REVOKE ALL PRIVILEGES ON TABLE "AgentWorkOrder" FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON TABLE "AgentWorkOrderEvent" FROM PUBLIC, anon, authenticated;
