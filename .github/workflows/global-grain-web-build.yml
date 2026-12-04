@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/web/**"
+      - "apps/api/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/global-grain-web-build.yml"
@@ -30,5 +31,9 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run API regression tests
+        run: pnpm --filter @ai-data-marketplace/api test
+      - name: Build API
+        run: pnpm --filter @ai-data-marketplace/api build
       - name: Build web application
         run: pnpm --filter @ai-data-marketplace/web build
