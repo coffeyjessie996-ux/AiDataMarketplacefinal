@@ -18,6 +18,18 @@ type Task = {
   completedAt: string | null;
 };
 
+
+type ExecutiveScorecard = {
+  updatedAt: string;
+  executiveSummary: { headline: string; priorities: Array<{ priority: string; owner: string; action: string; evidence: string }> };
+  finance: { paidOrders: number; paidOrderGrossCents: number; recordedOrderNetCents: number; activeSubscriptions: number; activeSubscriptionMonthlyEquivalentCents: number };
+  revenuePipeline: { leadsByStage: Record<string, number>; buyerDemandEventsByStatus: Record<string, number> };
+  productOperations: { publishedDatasets: number; listings: number; rightsReviewRecords: number };
+  production: { failedAgentTasksLast24Hours: number; currentlyRunningAgentTasks: number; applicationHealth: string; checkoutWebhookHealth: string };
+  independentAudit: { flags: string[]; conclusion: string };
+};
+type ExecutiveRole = { id: string; title: string; mandate: string; frameworks: string[]; authority: string };
+
 type ActivityResponse = {
   updatedAt: string;
   tasks: Task[];
@@ -46,6 +58,10 @@ export default function AgentActivityPage() {
   const [lastUpdated, setLastUpdated] = useState('');
   const [runningAgent, setRunningAgent] = useState('');
   const [runFeedback, setRunFeedback] = useState('');
+  const [executive, setExecutive] = useState<ExecutiveScorecard | null>(null);
+  const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>([]);
+  const [executiveBusy, setExecutiveBusy] = useState(false);
+  const [executiveFeedback, setExecutiveFeedback] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +74,17 @@ export default function AgentActivityPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not load activity feed.');
       setData(result as ActivityResponse);
+      const [scorecardResult, councilResult] = await Promise.allSettled([
+        fetch(`${API}/agents/executive/scorecard`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
+        fetch(`${API}/agents/executive/council`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
+      ]);
+      if (scorecardResult.status === 'fulfilled' && scorecardResult.value.ok) {
+        setExecutive(await scorecardResult.value.json() as ExecutiveScorecard);
+      }
+      if (councilResult.status === 'fulfilled' && councilResult.value.ok) {
+        const councilData = await councilResult.value.json();
+        setExecutiveCouncil(Array.isArray(councilData.executiveCouncil) ? councilData.executiveCouncil : Array.isArray(councilData.council) ? councilData.council : []);
+      }
       setLastUpdated(new Date().toLocaleTimeString());
       setError('');
     } catch (err) {
@@ -90,6 +117,33 @@ export default function AgentActivityPage() {
     }
   };
 
+
+
+  const runExecutiveReview = async () => {
+    setExecutiveBusy(true);
+    setExecutiveFeedback('Running the CEO and independent-auditor review…');
+    setError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(`${API}/agents/executive/review`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Executive review failed.');
+      const actions = Array.isArray(result.recommendations) ? result.recommendations.map((item: { priority: string; owner: string; action: string }) => `${item.priority} — ${item.owner}: ${item.action}`).join(' | ') : 'Review completed.';
+      setExecutiveFeedback(actions);
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Executive review failed.';
+      setExecutiveFeedback(`Review did not complete: ${message}`);
+      setError(message);
+    } finally {
+      setExecutiveBusy(false);
+    }
+  };
 
   const runResearchEnrichment = async () => {
     setRunningAgent('research_enrichment');
@@ -143,6 +197,48 @@ export default function AgentActivityPage() {
             View actual scheduled collector runs and public-record research triage tasks. This feed refreshes automatically every five seconds; it is not a claim that autonomous multi-agent sales or research teams are connected.
           </p>
         </header>
+
+
+        <section style={{ background: '#101a2b', border: '1px solid #2563eb', borderRadius: 12, padding: 18, marginBottom: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <p style={{ color: '#60a5fa', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>EXECUTIVE OVERSIGHT</p>
+              <h2 style={{ margin: 0 }}>AI Executive Council</h2>
+            </div>
+            <button disabled={executiveBusy || Boolean(runningAgent)} onClick={() => void runExecutiveReview()} style={{ padding: '10px 14px', border: 0, borderRadius: 7, background: executiveBusy ? '#475569' : '#1d4ed8', color: 'white', cursor: executiveBusy ? 'wait' : 'pointer' }}>{executiveBusy ? 'Reviewing production…' : 'Run CEO + Independent Audit'}</button>
+          </div>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Nine executive specialists apply established business frameworks to the live records available to this account. They are AI decision-support roles, not people holding MBA, CPA, legal, or engineering credentials. All reviews are read-only.</p>
+          {executive && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, margin: '14px 0' }}>
+            {[
+              ['Paid orders', executive.finance.paidOrders],
+              ['Recorded gross', `${(executive.finance.paidOrderGrossCents / 100).toFixed(2)}`],
+              ['Active subscriptions', executive.finance.activeSubscriptions],
+              ['Published products', executive.productOperations.publishedDatasets],
+              ['Qualified leads', executive.revenuePipeline.leadsByStage.QUALIFIED || 0],
+              ['Failed jobs · 24h', executive.production.failedAgentTasksLast24Hours],
+            ].map(([label, value]) => <div key={String(label)} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+              <div style={{ color: '#93a4bd', fontSize: 11 }}>{label}</div><strong style={{ fontSize: 21 }}>{value}</strong>
+            </div>)}
+          </div>}
+          {executive && <div style={{ background: '#17263a', borderRadius: 8, padding: 13, marginBottom: 12 }}>
+            <strong>CEO's current assessment</strong>
+            <p style={{ color: '#dbeafe', lineHeight: 1.5, marginBottom: 8 }}>{executive.executiveSummary.headline}</p>
+            {executive.executiveSummary.priorities.map((item, index) => <p key={index} style={{ color: '#cbd5e1', lineHeight: 1.45, fontSize: 13, margin: '7px 0' }}><strong>{item.priority} · {item.owner}:</strong> {item.action}<br /><span style={{ color: '#93a4bd' }}>Evidence: {item.evidence}</span></p>)}
+          </div>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 9 }}>
+            {executiveCouncil.map(role => <article key={role.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+              <strong style={{ fontSize: 13 }}>{role.title}</strong>
+              <p style={{ color: '#a8b6ca', fontSize: 12, lineHeight: 1.45, margin: '6px 0' }}>{role.mandate}</p>
+              <div style={{ color: '#93c5fd', fontSize: 10 }}>FRAMEWORKS: {role.frameworks.join(' · ')}</div>
+            </article>)}
+          </div>
+          {executive?.independentAudit.flags?.length ? <div style={{ marginTop: 12, padding: 12, border: '1px solid #854d0e', borderRadius: 8, background: '#29200f' }}>
+            <strong style={{ color: '#fbbf24', fontSize: 12 }}>INDEPENDENT AUDIT — LIMITATIONS</strong>
+            {executive.independentAudit.flags.map((flag, index) => <p key={index} style={{ color: '#e5d5b2', fontSize: 12, lineHeight: 1.45, margin: '5px 0' }}>• {flag}</p>)}
+          </div> : null}
+          {executiveFeedback && <p role="status" aria-live="polite" style={{ color: '#bfdbfe', background: '#17263a', padding: 11, borderRadius: 8, lineHeight: 1.45 }}>{executiveFeedback}</p>}
+          <p style={{ color: '#8291a7', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>Production uptime and Stripe settlement are not certified by database counts. No messages, publishing, purchases, deployments, or money movement are enabled.</p>
+        </section>
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <h2 style={{ marginTop: 0 }}>Run AI research enrichment</h2>
