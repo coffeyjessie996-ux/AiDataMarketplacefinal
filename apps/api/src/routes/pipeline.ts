@@ -10,6 +10,14 @@ const stageCloseProbability: Record<(typeof stages)[number], number> = {
   NEW: 5, QUALIFIED: 15, CONTACTED: 25, PROPOSAL: 50, WON: 100, LOST: 0,
 };
 
+const weatherProspects = [
+  { id: 'falcon-roofing-carolinas', companyName: 'Falcon Roofing of the Carolinas', city: 'Denver, NC', address: '4104 Cindy Ln, Denver, NC 28037', phone: '(704) 707-5523', category: 'Roofing & storm restoration', fitRationale: 'Public business listing describes emergency roofing and storm-related damage response, making localized severe-weather alerts a plausible operational fit.', caveat: 'No buyer intent or data budget is known. Verify the public phone and ask whether they use external weather intelligence.' },
+  { id: 'secure-roofing-restoration', companyName: 'Secure Roofing & Restoration, LLC', city: 'Denver, NC', address: '4009 Spindrift Cove Dr, Denver, NC 28037', phone: '(704) 385-5477', category: 'Roofing & restoration', fitRationale: 'Public business listing describes roofing, repairs and storm-damage work in the Lake Norman area.', caveat: 'No buyer intent or data budget is known. Verify the public phone and ask whether they use external weather intelligence.' },
+  { id: 'empire-roofing-denver', companyName: 'Empire Roofing', city: 'Denver, NC', address: '3380 Denver Dr, Unit A, Denver, NC 28037', phone: '(704) 966-4112', category: 'Roofing & insurance-claim services', fitRationale: 'Public business listing describes roofing and insurance-claim services around Lake Norman; weather alerts may support response planning.', caveat: 'No buyer intent or data budget is known. Verify the public phone and ask whether they use external weather intelligence.' },
+  { id: 'bolton-roofing', companyName: 'Bolton Roofing', city: 'Denver, NC', address: '7919 Natalie Commons Dr, Denver, NC 28037', phone: '(844) 968-7766', category: 'Roofing & storm-related property work', fitRationale: 'Public business listing describes a local roofing contractor serving Lake Norman and nearby communities.', caveat: 'No buyer intent or data budget is known. Verify the public phone and ask whether they use external weather intelligence.' },
+  { id: 'blackcat-solar', companyName: 'BlackCat Solar Inc', city: 'Mooresville, NC', address: '119 N Main St, Mooresville, NC 28115', phone: '(704) 775-6514', category: 'Solar energy', fitRationale: 'Public business listing identifies a solar installation company; weather forecasts may be relevant to installation scheduling and asset-performance analysis.', caveat: 'No buyer intent or data budget is known. Solar data needs and use of external weather feeds must be confirmed.' },
+] as const;
+
 const salesTeam = [
   { id: 'cro_sales_manager', title: 'Chief Revenue Officer / Sales Manager', mandate: 'Own buyer pipeline health, weekly conversion review, and evidence-based priorities.', authority: 'Can recommend priorities; cannot send messages, change deals, or offer discounts.' },
   { id: 'sdr_lead_qualifier', title: 'Sales Development & Lead Qualifier', mandate: 'Triage opted-in buyer inquiries, validate fit, identify missing qualification facts, and assign next steps.', authority: 'Read-only qualification; no unsolicited contact or enrichment.' },
@@ -105,6 +113,12 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         prisma.buyerDemandEvent.count({ where: { buyerEmail: null } }),
       ]);
       const eventIds = events.map((event) => event.id);
+      const weatherLeadIds = await prisma.lead.findMany({
+        where: { source: 'weather_business_research', sourceRecordId: { in: weatherProspects.map((item) => item.id) } },
+        select: { sourceRecordId: true },
+      });
+      const importedWeatherIds = new Set(weatherLeadIds.map((lead) => lead.sourceRecordId));
+
       const existingLeads = eventIds.length ? await prisma.lead.findMany({
         where: { source: 'buyer_inquiry', sourceRecordId: { in: eventIds } },
         select: { id: true, sourceRecordId: true, stage: true },
@@ -124,7 +138,7 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         anonymousSearches,
       };
       return res.json({
-        ok: true, updatedAt: new Date().toISOString(), salesTeam, counts, inquiries,
+        ok: true, updatedAt: new Date().toISOString(), salesTeam, counts, inquiries,\n        weatherProspects: weatherProspects.map((item) => ({ ...item, inPipeline: importedWeatherIds.has(item.id) })),
         process: ['Capture explicit buyer inquiry and contact permission', 'Score submitted evidence and identify qualification gaps',
           'Human reviews and imports an opted-in inquiry', 'Discovery confirms use case, requirements, timing, budget, and decision process',
           'Prepare a tailored proposal and mutual action plan', 'Human confirms agreement; only a verified paid order counts as a sale',
@@ -176,6 +190,43 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
     } catch (error) {
       console.error('Buyer inquiry conversion failed', error);
       return res.status(500).json({ error: 'Unable to add this buyer inquiry to the sales pipeline.' });
+    }
+  });
+
+  // Curated local weather-data prospect research. These are fit hypotheses, not buyer intent.
+  // Imports are admin-only, idempotent, and never trigger contact or a payment.
+  router.post('/weather-prospects/import', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id: unknown): id is string => typeof id === 'string') : [];
+    if (ids.length < 1 || ids.length > weatherProspects.length) return res.status(400).json({ error: 'Select one or more valid prospect IDs.' });
+    const selected = weatherProspects.filter((item) => ids.includes(item.id));
+    if (selected.length !== new Set(ids).size) return res.status(400).json({ error: 'One or more prospect IDs are not in the curated list.' });
+    try {
+      let imported = 0;
+      for (const prospect of selected) {
+        const sourceKey = `weather-prospect:${prospect.id}`;
+        const description = `${prospect.category}. Fit hypothesis: ${prospect.fitRationale} ${prospect.caveat}`.slice(0, 3000);
+        const notes = `Public listing contact details — verify before use. Phone: ${prospect.phone}. Address: ${prospect.address}. Research reviewed 2026-12-04. No consent or buyer intent recorded; do not send unsolicited messages.`;
+        const priority = calculateLeadPriority({ companyName: prospect.companyName, source: 'weather_business_research', description });
+        const existing = await prisma.lead.findUnique({ where: { sourceKey }, select: { id: true } });
+        await prisma.lead.upsert({
+          where: { sourceKey },
+          create: {
+            id: randomUUID(), ownerId: user.id, source: 'weather_business_research', sourceRecordId: prospect.id,
+            sourceKey, companyName: prospect.companyName, description, notes, score: priority.score,
+            activities: { create: { type: 'prospect_researched', description: 'Added from curated public business research. Fit hypothesis only; no buyer intent or contact permission recorded.' } },
+          },
+          update: { description, notes, score: priority.score },
+        });
+        if (!existing) imported++;
+      }
+      return res.status(200).json({ ok: true, selected: selected.length, newlyImported: imported, alreadyPresent: selected.length - imported,
+        note: 'Prospects added idempotently. These are research targets, not confirmed buyers. No email, call, offer, or payment was initiated.' });
+    } catch (error) {
+      console.error('Weather prospect import failed', error);
+      return res.status(500).json({ error: 'Unable to import weather prospects.' });
     }
   });
 
