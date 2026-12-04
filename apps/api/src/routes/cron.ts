@@ -566,9 +566,13 @@ export function createCronRouter(prisma: PrismaClient) {
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled executive review.' });
 
     const taskId = await startAgentTask(prisma, 'AI CEO / Chief of Staff', 'Daily production, buyer pipeline, revenue and risk operating review', 'ai_agent');
+    const salesTaskId = await startAgentTask(prisma, 'CRO / Revenue Operations', 'Daily buyer-demand and sales-pipeline evidence audit');
+    const productTaskId = await startAgentTask(prisma, 'Product & Rights Operations', 'Daily published-product, listing and rights-record audit');
+    const financeTaskId = await startAgentTask(prisma, 'Finance / Revenue Control', 'Daily paid-order and subscription-record reconciliation audit');
+    const reliabilityTaskId = await startAgentTask(prisma, 'COO / Production Reliability', 'Daily failed-job and stuck-run audit');
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     try {
-      const [publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobs, runningJobs, rightsReviews] = await Promise.all([
+      const [publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobs, runningJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions] = await Promise.all([
         prisma.dataset.count({ where: { status: 'PUBLISHED' } }),
         prisma.listing.count(),
         prisma.order.count({ where: { status: 'PAID' } }),
@@ -577,6 +581,10 @@ export function createCronRouter(prisma: PrismaClient) {
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
         prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
         prisma.datasetRightsReview.count(),
+        prisma.buyerDemandEvent.count({ where: { contactConsentAt: { not: null }, buyerEmail: { not: null } } }),
+        prisma.lead.count({ where: { source: 'buyer_inquiry', stage: 'QUALIFIED' } }),
+        prisma.lead.count({ where: { source: 'buyer_inquiry', nextFollowUpAt: { lte: new Date() }, stage: { notIn: ['WON', 'LOST'] } } }),
+        prisma.marketplaceSubscription.count({ where: { status: 'ACTIVE' } }),
       ]);
 
       const priorities: Array<{ owner: string; priority: string; task: string }> = [];
@@ -587,19 +595,34 @@ export function createCronRouter(prisma: PrismaClient) {
       if (publishedProducts > 0 && rightsReviews === 0) priorities.push({ owner: 'Risk / Rights Review', priority: 'HIGH', task: 'Review provenance and commercial reuse evidence before any further distribution.' });
       if (priorities.length === 0) priorities.push({ owner: 'CEO / Chief of Staff', priority: 'NORMAL', task: 'Continue daily monitoring and prioritize the largest verified conversion bottleneck.' });
 
-      const snapshot = { publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobsLast24Hours: failedJobs, currentlyRunningJobs: runningJobs, rightsReviews };
+      const snapshot = { publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobsLast24Hours: failedJobs, currentlyRunningJobs: runningJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions };
       const message = JSON.stringify({ snapshot, priorities, governance: 'READ_ONLY; no emails, bids, listings, payments or external commitments executed.' });
+      const teamRuns = [
+        { agent: 'CRO / Revenue Operations', taskId: salesTaskId, recordsFetched: contactableBuyerInquiries + qualifiedBuyerLeads + overdueBuyerFollowUps, message: `Contactable opted-in buyer inquiries: ${contactableBuyerInquiries}; qualified buyer-inquiry leads: ${qualifiedBuyerLeads}; overdue buyer follow-ups: ${overdueBuyerFollowUps}. No outreach or stage changes were made.` },
+        { agent: 'Product & Rights Operations', taskId: productTaskId, recordsFetched: publishedProducts + listings + rightsReviews, message: `Published products: ${publishedProducts}; marketplace listings: ${listings}; rights-review records: ${rightsReviews}. Listing publication and rights clearance were not changed or assumed.` },
+        { agent: 'Finance / Revenue Control', taskId: financeTaskId, recordsFetched: paidOrders + activeSubscriptions, message: `Recorded PAID orders: ${paidOrders}; active subscriptions: ${activeSubscriptions}. These database records are not processor settlement reconciliation or net cash confirmation.` },
+        { agent: 'COO / Production Reliability', taskId: reliabilityTaskId, recordsFetched: failedJobs + runningJobs, message: `Failed task runs in the last 24 hours: ${failedJobs}; currently running task records: ${runningJobs}. Runtime uptime and external monitoring are not measured by this audit.` },
+      ];
+      await Promise.all(teamRuns.map((run) => finishAgentTask(prisma, run.taskId, 'COMPLETED', {
+        message: run.message, recordsFetched: run.recordsFetched, recordsSaved: 0, recordsFailed: 0,
+      })));
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
         message: message.slice(0, 500),
-        recordsFetched: 8,
+        recordsFetched: 12,
         recordsSaved: 0,
         recordsFailed: 0,
       });
-      return res.json({ ok: true, generatedAt: new Date().toISOString(), agent: 'AI CEO / Chief of Staff', executionMode: 'scheduled_rules_based_operating_review', snapshot, priorities, note: 'This scheduled run measured production data and recorded priorities. Specialist work is not marked complete unless its own execution is logged; external actions remain approval-gated.' });
+      return res.json({ ok: true, generatedAt: new Date().toISOString(), agent: 'AI CEO / Chief of Staff', executionMode: 'scheduled_rules_based_operating_review', snapshot, teamRuns: teamRuns.map(({ agent, recordsFetched }) => ({ agent, status: 'COMPLETED', recordsFetched })), priorities, note: 'CEO and four specialist operating functions completed read-only, rules-based evidence audits. These are not autonomous AI judgment, buyer outreach, listing changes, payments, or professional certifications; external actions remain approval-gated.' });
     } catch (error) {
       console.error('Daily executive operating review failed', error);
-      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Daily executive review failed while reading production records.', recordsFailed: 1 });
-      return res.status(500).json({ error: 'Daily executive review failed; failure was recorded when task logging was available.' });
+      await Promise.all([
+        finishAgentTask(prisma, taskId, 'FAILED', { message: 'Daily executive review failed while reading production records.', recordsFailed: 1 }),
+        finishAgentTask(prisma, salesTaskId, 'FAILED', { message: 'Sales evidence audit failed during production data read.', recordsFailed: 1 }),
+        finishAgentTask(prisma, productTaskId, 'FAILED', { message: 'Product and rights audit failed during production data read.', recordsFailed: 1 }),
+        finishAgentTask(prisma, financeTaskId, 'FAILED', { message: 'Finance evidence audit failed during production data read.', recordsFailed: 1 }),
+        finishAgentTask(prisma, reliabilityTaskId, 'FAILED', { message: 'Production reliability audit failed during production data read.', recordsFailed: 1 }),
+      ]);
+      return res.status(500).json({ error: 'Daily executive and specialist operating reviews failed; failures were recorded when task logging was available.' });
     }
   });
 
