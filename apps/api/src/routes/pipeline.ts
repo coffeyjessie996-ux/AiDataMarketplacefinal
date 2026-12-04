@@ -50,11 +50,11 @@ function scoreBuyerInquiry(input: {
 
 function calculateLeadPriority(input: {
   companyName?: string | null; source?: string | null; awardAmount?: unknown;
-  description?: string | null; contactName?: string | null; email?: string | null; website?: string | null;
+  description?: string | null; contactName?: string | null; email?: string | null; website?: string | null; score?: number;
 }) {
   const description = input.description || '';
-  if (input.source === 'buyer_inquiry' && Number.isInteger((input as { score?: number }).score)) {
-    const score = Math.max(0, Math.min(100, Number((input as { score?: number }).score)));
+  if (input.source === 'buyer_inquiry' && Number.isInteger(input.score)) {
+    const score = Math.max(0, Math.min(100, Number(input.score)));
     return { score, priorityReasons: ['Opted-in buyer inquiry', 'Buyer-fit score based on submitted information'], priorityBlockers: [] };
   }
   const checks = [
