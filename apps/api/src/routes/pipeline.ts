@@ -43,6 +43,8 @@ function scoreBuyerInquiry(input: {
   interest: string | null; message: string | null; category: string | null; contactConsentAt: Date | null;
 }) {
   const validEmail = Boolean(input.buyerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.buyerEmail));
+  const normalizedCompanyName = (input.companyName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const internalOrTestRecord = ['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName);
   const budgetKnown = Boolean(input.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message));
   const checks = [
     { label: 'Explicit contact permission recorded', points: 25, complete: Boolean(input.contactConsentAt) },
@@ -59,11 +61,13 @@ function scoreBuyerInquiry(input: {
   const tier = score >= 80 ? 'A' : score >= 60 ? 'B' : 'C';
   return {
     score, tier,
-    qualificationStatus: input.contactConsentAt && validEmail && score >= 60 ? 'READY_FOR_HUMAN_REVIEW' : 'NEEDS_QUALIFICATION',
+    qualificationStatus: internalOrTestRecord ? 'INTERNAL_OR_TEST_RECORD'
+      : input.contactConsentAt && validEmail && score >= 60 ? 'READY_FOR_HUMAN_REVIEW' : 'NEEDS_QUALIFICATION',
     factors: checks.filter((item) => item.complete).map((item) => item.label),
-    gaps: checks.filter((item) => !item.complete).map((item) => item.label),
-    contactPermitted: Boolean(input.contactConsentAt && validEmail),
-    scoringNote: 'Deterministic lead-fit and record-completeness score, not a probability of purchase or revenue forecast.',
+    gaps: internalOrTestRecord ? ['Internal marketplace account; not an independent buyer'] : checks.filter((item) => !item.complete).map((item) => item.label),
+    contactPermitted: Boolean(!internalOrTestRecord && input.contactConsentAt && validEmail),
+    scoringNote: internalOrTestRecord ? 'Internal/self-referential inquiry; excluded from buyer pipeline and sales forecasting.'
+      : 'Deterministic lead-fit and record-completeness score, not a probability of purchase or revenue forecast.',
   };
 }
 
