@@ -641,7 +641,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         where: { type: 'BROKER_DEAL_STAGE_UPDATED' }, orderBy: { createdAt: 'desc' }, take: 500,
         select: { description: true, createdAt: true },
       });
-      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string }>();
+      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; evidenceReference: string | null; updatedAt: string }>();
       for (const stageEvent of stageEvents) {
         try {
           const stageData = JSON.parse(stageEvent.description) as Record<string, unknown>;
