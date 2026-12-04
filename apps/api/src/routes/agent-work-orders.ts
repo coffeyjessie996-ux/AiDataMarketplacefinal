@@ -242,6 +242,7 @@ export function createAgentWorkOrdersRouter(
   });
 
   router.post('/:id/checkout', async (req, res) => {
+    if (process.env.STRIPE_CHECKOUT_ENABLED !== 'true') return res.status(503).json({ error: 'Stripe Checkout is disabled until the production payment and delivery gates are cleared.' });
     if (req.body?.approved !== true) return res.status(400).json({ error: 'Explicit human approval is required before creating a customer payment link.' });
     const stripe = stripeFactory();
     if (!stripe) return res.status(503).json({ error: 'Stripe is not configured for this environment.' });
