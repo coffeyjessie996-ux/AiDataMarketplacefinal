@@ -9,6 +9,19 @@ type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
 type AgentJob = (typeof agentJobs)[number];
 
+const executiveCouncil = [
+  { id: 'ceo_chief_of_staff', title: 'AI CEO / Chief of Staff', mandate: 'Set evidence-based priorities, coordinate executive reviews, and resolve conflicting recommendations.', frameworks: ['balanced scorecard', 'OKRs', 'scenario planning'], authority: 'Read-only synthesis; cannot override approval gates.' },
+  { id: 'cfo', title: 'Chief Financial Officer', mandate: 'Reconcile paid orders, refunds, fees, costs, and contribution margin; separate actuals from forecasts.', frameworks: ['cash-flow analysis', 'unit economics', 'contribution margin', 'scenario analysis'], authority: 'Read-only financial reporting; cannot move money or alter prices.' },
+  { id: 'coo', title: 'Chief Operating Officer', mandate: 'Monitor production reliability, job execution, incidents, release readiness, and operational bottlenecks.', frameworks: ['SOPs', 'service-level objectives', 'root-cause analysis', 'capacity planning'], authority: 'Read-only operations review; cannot deploy or change production.' },
+  { id: 'cro', title: 'Chief Revenue Officer', mandate: 'Prioritize qualified buyer demand, pipeline conversion, sales-cycle health, and buyer feedback.', frameworks: ['customer discovery', 'pipeline management', 'MEDDIC qualification', 'conversion analysis'], authority: 'Draft recommendations only; cannot contact prospects or change deal stages.' },
+  { id: 'cmo', title: 'Chief Marketing Officer', mandate: 'Evaluate positioning, acquisition channels, product messaging, and measurable acquisition efficiency.', frameworks: ['STP', 'positioning', 'funnel analysis', 'CAC/LTV'], authority: 'Draft recommendations only; no public posting or ad spend.' },
+  { id: 'chief_product_data', title: 'Chief Product & Data Officer', mandate: 'Evaluate buyer value, data quality, freshness, geographic coverage, provenance, and product-market fit.', frameworks: ['jobs-to-be-done', 'RICE prioritization', 'data quality dimensions', 'product-market fit'], authority: 'Read-only product review; cannot publish listings.' },
+  { id: 'chief_risk_compliance', title: 'Chief Risk, Rights & Compliance Officer', mandate: 'Identify source-rights, privacy, terms, marketing-consent, and product-claims risks.', frameworks: ['risk register', 'control testing', 'data provenance', 'privacy-by-design'], authority: 'May flag a hold; only a human can clear legal or rights holds.' },
+  { id: 'chief_technology_security', title: 'Chief Technology & Security Officer', mandate: 'Review application security, access controls, secrets hygiene, dependency risk, backups, and deployment integrity.', frameworks: ['threat modeling', 'least privilege', 'secure SDLC', 'incident response'], authority: 'Read-only technical review; cannot alter secrets or deploy.' },
+  { id: 'independent_auditor', title: 'Independent Audit / Red Team', mandate: 'Challenge executive conclusions, identify missing evidence, double counting, contradictions, and unsafe assumptions.', frameworks: ['three lines of defense', 'evidence sampling', 'adversarial review', 'control assurance'], authority: 'Can mark a recommendation BLOCKED for human review; cannot execute actions.' },
+] as const;
+
+
 export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHandler) {
   const router = express.Router();
   router.use(auth);
@@ -28,6 +41,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       { id: 'data_rights_audit', name: 'Data Production & Rights Agent', purpose: 'Checks datasets, listings, and source tags against the source-rights register.', actions: 'Read-only compliance audit; cannot publish or price data.' },
       { id: 'buyer_pipeline_audit', name: 'Buyer & Sales Support Agent', purpose: 'Summarizes buyer inquiries and sales-pipeline stages for human follow-up.', actions: 'Read-only pipeline analysis; cannot send messages or change deal stages.' },
     ],
+    executiveCouncil,
+    governance: { externalActionsEnabled: false, paymentExecutionEnabled: false, productionDeploymentEnabled: false, operatingMode: 'read_only' },
     executionMode: 'manual_on_demand',
     externalActionsEnabled: false,
     paymentExecutionEnabled: false,
@@ -1159,6 +1174,201 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         return res.status(503).json({ error: 'Opportunity Scout history tables are not installed in this environment yet. The dashboard becomes available after the approved database migration is applied.' });
       }
       return res.status(500).json({ error: 'Unable to load saved Opportunity Scout history.' });
+    }
+  });
+
+
+  // Executive council directory: these are AI decision-support roles, not human credentials.
+  router.get('/executive/council', requireAgentRole, (_req, res) => res.json({
+    council: executiveCouncil,
+    governance: {
+      operatingMode: 'read_only',
+      externalActionsEnabled: false,
+      paymentExecutionEnabled: false,
+      productionDeploymentEnabled: false,
+      professionalCredentialClaim: false,
+      rule: 'Agents apply documented business frameworks; they do not claim MBA, CPA, legal, or engineering licensure.',
+    },
+    cadence: {
+      daily: ['production and job health', 'buyer signals and pipeline', 'paid orders and refunds', 'rights and product-quality exceptions'],
+      weekly: ['actual receipts and contribution margin', 'conversion and retention', 'customer acquisition efficiency', 'top risks and next priorities'],
+    },
+  }));
+
+  // Evidence-based executive scorecard. Missing telemetry is reported as unknown, never healthy.
+  router.get('/executive/scorecard', requireAgentRole, async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    const isAdmin = user.role === 'admin';
+    const datasetScope = isAdmin ? {} : { sellerId: user.id };
+    const leadScope = isAdmin ? {} : { ownerId: user.id };
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    try {
+      const [
+        publishedDatasets, listings, rightsReviews, orderGroups, activeSubscriptions,
+        leadGroups, demandGroups, recentTaskGroups, recentFailedTasks, runningTasks,
+      ] = await Promise.all([
+        prisma.dataset.count({ where: { ...datasetScope, status: 'PUBLISHED' } }),
+        prisma.listing.count({ where: { dataset: datasetScope } }),
+        prisma.datasetRightsReview.count({ where: { dataset: datasetScope } }),
+        prisma.order.groupBy({ by: ['status'], where: { dataset: datasetScope }, _count: { _all: true }, _sum: { totalCents: true } }),
+        prisma.marketplaceSubscription.findMany({
+          where: { dataset: datasetScope, status: 'ACTIVE' },
+          select: { unitAmountCents: true, billingInterval: true },
+        }),
+        prisma.lead.groupBy({ by: ['stage'], where: leadScope, _count: { _all: true } }),
+        prisma.buyerDemandEvent.groupBy({ by: ['status'], _count: { _all: true } }),
+        prisma.agentTaskRun.groupBy({ by: ['status'], where: { startedAt: { gte: since } }, _count: { _all: true } }),
+        prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
+        prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
+      ]);
+
+      const orderByStatus = Object.fromEntries(orderGroups.map((item) => [item.status, {
+        count: item._count._all, amountCents: item._sum.totalCents ?? 0,
+      }]));
+      const paid = orderByStatus.PAID ?? { count: 0, amountCents: 0 };
+      const refunded = orderByStatus.REFUNDED ?? { count: 0, amountCents: 0 };
+      const leadByStage = Object.fromEntries(leadGroups.map((item) => [item.stage, item._count._all]));
+      const demandByStatus = Object.fromEntries(demandGroups.map((item) => [item.status, item._count._all]));
+      const tasks24h = Object.fromEntries(recentTaskGroups.map((item) => [item.status, item._count._all]));
+      const monthlyEquivalentCents = activeSubscriptions.reduce((total, item) => {
+        if (item.billingInterval === 'month') return total + item.unitAmountCents;
+        if (item.billingInterval === 'year') return total + Math.round(item.unitAmountCents / 12);
+        return total;
+      }, 0);
+
+      const priorities: Array<{ priority: string; owner: string; action: string; evidence: string }> = [];
+      if (paid.count === 0) priorities.push({
+        priority: 'CRITICAL', owner: 'CRO + Product', action: 'Secure the first independent buyer and verify a real paid order end-to-end.',
+        evidence: 'No PAID orders are currently recorded in the scoped marketplace data.',
+      });
+      if ((leadByStage.QUALIFIED ?? 0) === 0) priorities.push({
+        priority: 'HIGH', owner: 'CRO', action: 'Turn research into genuinely qualified buyer conversations; do not count supplier records as buyers.',
+        evidence: 'No QUALIFIED pipeline leads are currently recorded in this scope.',
+      });
+      if (recentFailedTasks > 0) priorities.push({
+        priority: 'HIGH', owner: 'COO + CTO', action: 'Review failed production jobs, identify root causes, and verify corrective actions.',
+        evidence: recentFailedTasks + ' failed agent task(s) in the last 24 hours.',
+      });
+      if (publishedDatasets > 0 && rightsReviews === 0) priorities.push({
+        priority: 'HIGH', owner: 'Risk & Product', action: 'Review source provenance and commercial rights evidence for published products.',
+        evidence: 'Published products exist but no linked DatasetRightsReview records are visible in this scope.',
+      });
+      if (priorities.length === 0) priorities.push({
+        priority: 'NORMAL', owner: 'CEO / Chief of Staff', action: 'Maintain the daily evidence review and prioritize the largest verified conversion bottleneck.',
+        evidence: 'No trigger condition above was detected; this is not a certification of production health.',
+      });
+
+      const auditFlags = [
+        ...(paid.count === 0 ? ['No confirmed paid orders; pipeline and demand signals are not revenue.'] : []),
+        ...(activeSubscriptions.length > 0 ? ['Active subscription amounts are recurring run-rate estimates, not proof of cash collected this period.'] : []),
+        ...(rightsReviews > 0 ? ['A rights-review record is evidence of a review event, not by itself proof that every source is commercially cleared.'] : []),
+        'Application uptime, latency, checkout webhook delivery, and external monitoring are not measured by this database scorecard.',
+        'Forecast revenue, prospect value, and expected deal value are excluded from actual revenue.',
+      ];
+
+      return res.json({
+        ok: true,
+        updatedAt: new Date().toISOString(),
+        scope: isAdmin ? 'all_marketplace' : 'seller_owned_products_and_pipeline',
+        executiveSummary: {
+          status: 'EVIDENCE_REVIEW_REQUIRED',
+          headline: paid.count > 0
+            ? paid.count + ' paid order(s) are recorded; reconcile refunds and payment-provider settlement before reporting net cash.'
+            : 'Customer acquisition is the immediate priority: no paid orders are recorded in this scope.',
+          priorities,
+        },
+        finance: {
+          paidOrders: paid.count, paidOrderGrossCents: paid.amountCents,
+          refundedOrders: refunded.count, refundedOrderAmountCents: refunded.amountCents,
+          recordedOrderNetCents: paid.amountCents - refunded.amountCents,
+          activeSubscriptions: activeSubscriptions.length,
+          activeSubscriptionMonthlyEquivalentCents: monthlyEquivalentCents,
+          note: 'Order totals are database records and must be reconciled to successful Stripe payment events, fees, disputes, and settlement. Subscription monthly equivalent is run-rate only, not cash collected.',
+        },
+        revenuePipeline: {
+          leadsByStage: leadByStage,
+          buyerDemandEventsByStatus: demandByStatus,
+          note: 'Leads, supplier research, demand events, and checkout attempts are not sales or revenue.',
+        },
+        productOperations: { publishedDatasets, listings, rightsReviewRecords: rightsReviews },
+        production: {
+          agentTasksLast24HoursByStatus: tasks24h,
+          failedAgentTasksLast24Hours: recentFailedTasks,
+          currentlyRunningAgentTasks: runningTasks,
+          applicationHealth: 'NOT_MEASURED',
+          checkoutWebhookHealth: 'NOT_MEASURED',
+          note: 'Database job counts do not prove application uptime or payment-webhook health.',
+        },
+        independentAudit: { flags: auditFlags, conclusion: 'No production-health certification or legal clearance is issued by this report.' },
+        governance: { externalActionsEnabled: false, paymentsEnabled: false, deploymentsEnabled: false },
+      });
+    } catch (error) {
+      console.error('Executive scorecard failed', error);
+      return res.status(500).json({ error: 'Unable to build the executive scorecard from current production records.' });
+    }
+  });
+
+  // CEO review is a deterministic, auditable read-only report over the scorecard.
+  router.post('/executive/review', requireAgentRole, async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [paidOrders, failedTasks, qualifiedLeads, activeSubscriptions] = await Promise.all([
+        prisma.order.count({ where: user.role === 'admin' ? { status: 'PAID' } : { status: 'PAID', dataset: { sellerId: user.id } } }),
+        prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
+        prisma.lead.count({ where: user.role === 'admin' ? { stage: 'QUALIFIED' } : { ownerId: user.id, stage: 'QUALIFIED' } }),
+        prisma.marketplaceSubscription.count({ where: user.role === 'admin' ? { status: 'ACTIVE' } : { status: 'ACTIVE', dataset: { sellerId: user.id } } }),
+      ]);
+      const recommendations: Array<{ owner: string; priority: string; action: string }> = [];
+      if (paidOrders === 0) recommendations.push({
+        owner: 'CRO', priority: 'CRITICAL',
+        action: 'Acquire and convert the first independent buyer; verify the payment webhook and provider settlement before recognizing revenue.',
+      });
+      if (qualifiedLeads === 0) recommendations.push({
+        owner: 'CRO', priority: 'HIGH',
+        action: 'Qualify buyer intent, budget, use case, and decision process; separate buyers from supplier leads.',
+      });
+      if (failedTasks > 0) recommendations.push({
+        owner: 'COO / CTO', priority: 'HIGH',
+        action: 'Investigate failed jobs, document root causes, and verify fixes.',
+      });
+      if (recommendations.length === 0) recommendations.push({
+        owner: 'CEO / Chief of Staff', priority: 'NORMAL',
+        action: 'Continue daily evidence reviews and remove the largest measured conversion or reliability bottleneck.',
+      });
+      const auditFinding = [
+        'Rules-based review only; it is not a professional certification.',
+        'Database PAID status must be reconciled to Stripe settlement, fees, refunds, and disputes.',
+        'Active subscriptions are not proof of cash collected in this reporting period.',
+        'Application uptime, latency, checkout webhook delivery, and legal clearance are not certified by this review.',
+      ];
+      const report = {
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        chair: 'AI CEO / Chief of Staff',
+        independentAuditor: 'Independent Audit / Red-Team Agent',
+        snapshot: { paidOrders, qualifiedLeads, activeSubscriptions, failedAgentTasksLast24Hours: failedTasks },
+        recommendations,
+        auditFinding,
+        authority: 'READ_ONLY_NO_EXTERNAL_ACTIONS',
+      };
+      const task = await prisma.agentTaskRun.create({
+        data: {
+          agentName: 'AI CEO / Chief of Staff + Independent Auditor',
+          agentType: 'executive_council',
+          taskName: 'Daily executive production and revenue review',
+          status: 'COMPLETED',
+          message: JSON.stringify({ recommendations, auditFinding }).slice(0, 500),
+          recordsFetched: 4, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
+        },
+        select: { id: true, startedAt: true },
+      });
+      return res.json({ ...report, taskId: task.id, note: 'Read-only executive review recorded. No outreach, listing changes, deployments, purchases, or payments were executed.' });
+    } catch (error) {
+      console.error('Executive review failed', error);
+      return res.status(500).json({ error: 'Executive review could not be completed.' });
     }
   });
 
