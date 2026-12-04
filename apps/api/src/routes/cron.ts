@@ -667,7 +667,60 @@ export function createCronRouter(prisma: PrismaClient) {
       if (priorities.length === 0) priorities.push({ owner: 'CEO / Chief of Staff', priority: 'NORMAL', task: 'Continue daily monitoring and prioritize the largest verified conversion bottleneck.' });
 
       const snapshot = { publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobsLast24Hours: failedJobs, currentlyRunningJobs: runningJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions };
-      const message = JSON.stringify({ snapshot, priorities, governance: 'READ_ONLY; no emails, bids, listings, payments or external commitments executed.' });
+      let executiveAnalysis: { executiveSummary: string; prioritizedActions: Array<{ owner: string; priority: string; action: string; evidence: string; successMetric: string }>; keyRisks: string[]; assumptions: string[] } | null = null;
+      let executiveAnalysisMethod: 'gemini' | 'rules_fallback' = 'rules_fallback';
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (geminiKey) {
+        try {
+          const model = process.env.GEMINI_EXECUTIVE_MODEL || process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash-lite';
+          const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+            method: 'POST',
+            headers: { 'x-goog-api-key': geminiKey, 'content-type': 'application/json' },
+            signal: AbortSignal.timeout(20000),
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: [
+                'You are a board-level CEO, CFO, COO, CRO, and risk officer for a lean data marketplace.',
+                'Analyze only the supplied production metrics. Never invent customers, revenue, buyer intent, rights clearance, or task execution.',
+                'Keep supplier research, public job opportunities, and genuine buyer demand separate.',
+                'Prioritize the first verified paid order, recurring revenue, lawful data rights, and production reliability.',
+                'Do not recommend unsolicited outreach, external contact, bids, discounts, listings, payments, or commitments without owner approval.',
+                'Return only JSON with executiveSummary (string), prioritizedActions (array of up to 5 objects with owner, priority, action, evidence, successMetric), keyRisks (string array), and assumptions (string array).',
+              ].join(' ') }] },
+              contents: [{ role: 'user', parts: [{ text: JSON.stringify({ snapshot, currentRuleBasedPriorities: priorities }) }] }],
+              generationConfig: { temperature: 0.2, maxOutputTokens: 1200, responseMimeType: 'application/json' },
+            }),
+          });
+          if (response.ok) {
+            const payload = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+            const raw = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim() || '';
+            const parsed = JSON.parse(raw) as Record<string, unknown>;
+            const actions = Array.isArray(parsed.prioritizedActions) ? parsed.prioritizedActions
+              .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+              .slice(0, 5)
+              .map((item) => ({
+                owner: typeof item.owner === 'string' ? item.owner.slice(0, 100) : 'Executive Council',
+                priority: typeof item.priority === 'string' ? item.priority.slice(0, 20) : 'HIGH',
+                action: typeof item.action === 'string' ? item.action.slice(0, 500) : 'Review the verified production bottleneck.',
+                evidence: typeof item.evidence === 'string' ? item.evidence.slice(0, 500) : 'Production snapshot supplied to the executive review.',
+                successMetric: typeof item.successMetric === 'string' ? item.successMetric.slice(0, 200) : 'A measurable, verified production outcome.',
+              })) : [];
+            if (typeof parsed.executiveSummary === 'string' && actions.length > 0) {
+              executiveAnalysis = {
+                executiveSummary: parsed.executiveSummary.slice(0, 1200),
+                prioritizedActions: actions,
+                keyRisks: Array.isArray(parsed.keyRisks) ? parsed.keyRisks.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => item.slice(0, 300)) : [],
+                assumptions: Array.isArray(parsed.assumptions) ? parsed.assumptions.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => item.slice(0, 300)) : [],
+              };
+              executiveAnalysisMethod = 'gemini';
+            }
+          } else {
+            console.warn('Gemini executive review unavailable; rules-based priorities retained.', { status: response.status });
+          }
+        } catch (error) {
+          console.warn('Gemini executive review failed; rules-based priorities retained.', error instanceof Error ? error.name : 'Unknown error');
+        }
+      }
+      const message = JSON.stringify({ snapshot, priorities, executiveAnalysis, executiveAnalysisMethod, governance: 'READ_ONLY; no emails, bids, listings, payments or external commitments executed.' });
       const teamRuns = [
         { agent: 'CRO / Revenue Operations', taskId: salesTaskId, recordsFetched: contactableBuyerInquiries + qualifiedBuyerLeads + overdueBuyerFollowUps, message: `External contactable opted-in buyer inquiries: ${contactableBuyerInquiries}; qualified external buyer-inquiry leads: ${qualifiedBuyerLeads}; overdue external buyer follow-ups: ${overdueBuyerFollowUps}. Internal marketplace inquiries are excluded. No outreach or stage changes were made.` },
         { agent: 'Product & Rights Operations', taskId: productTaskId, recordsFetched: publishedProducts + listings + rightsReviews, message: `Published products: ${publishedProducts}; marketplace listings: ${listings}; rights-review records: ${rightsReviews}. Listing publication and rights clearance were not changed or assumed.` },
@@ -683,7 +736,7 @@ export function createCronRouter(prisma: PrismaClient) {
         recordsSaved: 0,
         recordsFailed: 0,
       });
-      return res.json({ ok: true, generatedAt: new Date().toISOString(), agent: 'AI CEO / Chief of Staff', executionMode: 'scheduled_rules_based_operating_review', snapshot, teamRuns: teamRuns.map(({ agent, recordsFetched }) => ({ agent, status: 'COMPLETED', recordsFetched })), priorities, note: 'CEO and four specialist operating functions completed read-only, rules-based evidence audits. These are not autonomous AI judgment, buyer outreach, listing changes, payments, or professional certifications; external actions remain approval-gated.' });
+      return res.json({ ok: true, generatedAt: new Date().toISOString(), agent: 'AI CEO / Chief of Staff', executionMode: executiveAnalysisMethod === 'gemini' ? 'gemini_ai_assisted_operating_review' : 'rules_based_fallback_operating_review', executiveAnalysisMethod, executiveAnalysis, snapshot, teamRuns: teamRuns.map(({ agent, recordsFetched }) => ({ agent, status: 'COMPLETED', recordsFetched })), priorities, note: 'CEO review uses Gemini when configured and otherwise falls back to deterministic rules. Four specialist functions completed read-only evidence audits; no external outreach, listing changes, payments, or professional certifications are executed.' });
     } catch (error) {
       console.error('Daily executive operating review failed', error);
       await Promise.all([
