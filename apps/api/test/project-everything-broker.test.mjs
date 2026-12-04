@@ -62,7 +62,37 @@ test('approved broker introductions support staged deal tracking without booking
   assert.match(route, /Only approved introductions can enter deal tracking/);
   assert.match(route, /estimatedCommissionCents/);
   assert.match(route, /Forecast commission is not actual revenue/);
-  assert.match(adminPage, /Deal stage & commission forecast/);
+  assert.match(adminPage, /Deal stage, evidence & commission forecast/);
   assert.match(adminPage, /Save deal stage & forecast/);
   assert.match(adminPage, /actual revenue/);
+});
+
+
+test('deal milestones require evidence notes and enforce contracted-to-fulfilled-to-won progression', () => {
+  assert.match(route, /evidenceRequiredStages\.includes\(stage\) && note\.length < 30/);
+  assert.match(route, /evidenceRequiredStages\.includes\(stage\) && evidenceReference\.length < 6/);
+  assert.match(route, /Evidence links must use HTTPS/);
+  assert.match(adminPage, /Evidence record reference/);
+  assert.match(route, /evidenceReference: evidenceReference \|\| null/);
+  assert.match(route, /A deal must be recorded as CONTRACTED before it can be marked FULFILLED/);
+  assert.match(route, /A deal must be recorded as FULFILLED before it can be marked WON/);
+  assert.match(route, /A WON deal is terminal/);
+  assert.match(adminPage, /Milestone evidence note/);
+  assert.match(adminPage, /delivery\/acceptance evidence/);
+  assert.match(adminPage, /signed record is retained/);
+});
+
+
+test('approved deals support internal responsibilities with explicit owner and due date', () => {
+  assert.match(route, /router\.post\('\/broker\/admin\/deals\/:activityId\/actions', requireBrokerAdmin/);
+  assert.match(route, /router\.patch\('\/broker\/admin\/deals\/:activityId\/actions\/:actionId', requireBrokerAdmin/);
+  assert.match(route, /\['BUYER', 'SUPPLIER', 'BROKER'\]\.includes\(assignedTo\)/);
+  assert.match(route, /Only approved introductions can have deal action items/);
+  assert.match(route, /BROKER_DEAL_ACTION_UPDATED/);
+  assert.match(route, /Completion requires a note of at least 30 characters and an evidence reference/);
+  assert.match(route, /Completed action items are immutable/);
+  assert.match(adminPage, /Deal responsibilities & fulfillment checklist/);
+  assert.match(adminPage, /Assigning a party does not notify them/);
+  assert.match(adminPage, /Complete with evidence/);
+  assert.match(adminPage, /Add internal task/);
 });

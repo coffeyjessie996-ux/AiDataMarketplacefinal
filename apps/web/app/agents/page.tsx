@@ -128,6 +128,7 @@ export default function AgentActivityPage() {
         <nav style={{ display: 'flex', justifyContent: 'space-between', gap: 16, marginBottom: 28, flexWrap: 'wrap' }}>
           <a href="/dashboard" style={{ color: '#93c5fd', textDecoration: 'none' }}>← Dashboard</a>
           <div style={{ display: 'flex', gap: 16 }}>
+            <a href="/global-grain" style={{ color: '#93c5fd', textDecoration: 'none' }}>Global Grain of Sand</a>
             <a href="/data-bank" style={{ color: '#93c5fd', textDecoration: 'none' }}>AI Data Bank</a>
             <a href="/pipeline" style={{ color: '#93c5fd', textDecoration: 'none' }}>Sales pipeline</a>
             <a href="/broker" style={{ color: '#93c5fd', textDecoration: 'none' }}>Opportunity Exchange</a>

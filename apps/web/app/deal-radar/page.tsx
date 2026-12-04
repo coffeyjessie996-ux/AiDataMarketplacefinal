@@ -83,6 +83,7 @@ export default function DealRadarPage() {
                 {candidate.priceFit && <Tag>Budget fit</Tag>}
                 {candidate.offer.website && <a href={candidate.offer.website} target="_blank" rel="noreferrer" style={{ color: '#93c5fd', fontSize: 12 }}>Supplier website ↗</a>}
               </div>
+              <DealEconomics budgetCents={item.budgetCents} supplierAskCents={candidate.offer.askingPriceCents} />
             </div>)}
           </div>}
         </article>)}
@@ -96,4 +97,75 @@ function Metric({ label, value }: { label: string; value: number }) {
 }
 function Tag({ children }: { children: React.ReactNode }) {
   return <span style={{ fontSize: 11, color: '#b6e6db', background: '#123a31', padding: '4px 8px', borderRadius: 20 }}>{children}</span>;
+}
+
+
+type CostField = 'salePrice' | 'supplierCost' | 'fulfillment' | 'shipping' | 'marketing' | 'fixedPaymentFee' | 'platformFeePct' | 'paymentFeePct' | 'refundReservePct' | 'taxReservePct' | 'brokerCommissionPct';
+const economicsFields: { key: CostField; label: string; unit: string; step: string }[] = [
+  { key: 'salePrice', label: 'Proposed buyer price', unit: '$', step: '0.01' },
+  { key: 'supplierCost', label: 'Supplier cost / ask', unit: '$', step: '0.01' },
+  { key: 'fulfillment', label: 'Fulfillment / labor', unit: '$', step: '0.01' },
+  { key: 'shipping', label: 'Shipping / logistics', unit: '$', step: '0.01' },
+  { key: 'marketing', label: 'Acquisition / marketing', unit: '$', step: '0.01' },
+  { key: 'fixedPaymentFee', label: 'Fixed payment fee', unit: '$', step: '0.01' },
+  { key: 'platformFeePct', label: 'Platform fee', unit: '%', step: '0.01' },
+  { key: 'paymentFeePct', label: 'Payment fee', unit: '%', step: '0.01' },
+  { key: 'refundReservePct', label: 'Refund / dispute reserve', unit: '%', step: '0.01' },
+  { key: 'taxReservePct', label: 'Tax reserve', unit: '%', step: '0.01' },
+  { key: 'brokerCommissionPct', label: 'Broker commission', unit: '%', step: '0.01' },
+];
+function DealEconomics({ budgetCents, supplierAskCents }: { budgetCents: number | null; supplierAskCents: number | null }) {
+  const [values, setValues] = useState<Partial<Record<CostField, string>>>({
+    supplierCost: supplierAskCents == null ? '' : (supplierAskCents / 100).toFixed(2),
+  });
+  const [open, setOpen] = useState(false);
+  const update = (key: CostField, value: string) => setValues(previous => ({ ...previous, [key]: value }));
+  const parsed = economicsFields.map(field => {
+    const raw = values[field.key];
+    return raw !== undefined && raw.trim() !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0 ? Number(raw) : null;
+  });
+  const complete = parsed.every(value => value !== null);
+  const [sale, supplier, fulfillment, shipping, marketing, fixedFee, platformPct, paymentPct, refundPct, taxPct, commissionPct] = parsed;
+  const validRates = [platformPct, paymentPct, refundPct, taxPct, commissionPct].every(value => value !== null && value <= 100);
+  const result = complete && validRates
+    ? (() => {
+        const gross = sale! - supplier! - fulfillment! - shipping! - marketing!;
+        const platformFee = sale! * platformPct! / 100;
+        const paymentFee = sale! * paymentPct! / 100 + fixedFee!;
+        const reserves = sale! * (refundPct! + taxPct!) / 100;
+        const commission = Math.max(0, gross - platformFee - paymentFee - reserves) * commissionPct! / 100;
+        const net = gross - platformFee - paymentFee - reserves - commission;
+        return { gross, platformFee, paymentFee, reserves, commission, net, margin: sale! > 0 ? net / sale! * 100 : null };
+      })()
+    : null;
+  const fmt = (amount: number) => amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 5, padding: '9px 10px', borderRadius: 8, border: '1px solid #34445d', background: '#0b1423', color: '#edf4ff' };
+  return <section style={{ marginTop: 13, border: '1px solid #36506e', borderRadius: 10, padding: 12 }}>
+    <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 8, background: 'transparent', border: 0, color: '#bfdbfe', padding: 0, textAlign: 'left', fontWeight: 750 }}>
+      <span>Deal economics calculator · scenario only</span><span>{open ? '−' : '+'}</span>
+    </button>
+    {open && <>
+      <p style={{ ...muted, margin: '9px 0 12px' }}>Enter a proposed transaction price and every cost/rate. Blank means unknown—not zero. Supplier ask is prefilled only when recorded. This calculator does not save, quote, contact anyone, or create a deal.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 9 }}>
+        {economicsFields.map(field => <label key={field.key} style={{ color: '#d7e3f4', fontSize: 11 }}>
+          {field.label} ({field.unit})
+          <input type="number" min="0" max={field.unit === '%' ? 100 : undefined} step={field.step} value={values[field.key] ?? ''} onChange={event => update(field.key, event.target.value)} placeholder="Enter known amount" style={fieldStyle} />
+        </label>)}
+      </div>
+      {budgetCents !== null && values.salePrice !== undefined && values.salePrice.trim() !== '' && Number(values.salePrice) * 100 > budgetCents && <p role="alert" style={{ color: '#fbbf24', fontSize: 12 }}>Warning: proposed buyer price exceeds the recorded buyer budget.</p>}
+      {!complete && <p style={{ ...muted, marginBottom: 0 }}>Complete all 11 fields to calculate. Enter 0 when a cost or rate is confirmed to be zero.</p>}
+      {complete && !validRates && <p role="alert" style={{ color: '#fca5a5', fontSize: 12 }}>Percentage rates must be between 0 and 100.</p>}
+      {result && <div style={{ marginTop: 12, background: '#0b1423', borderRadius: 9, padding: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 10 }}>
+          <div><span style={muted}>Gross spread before fees</span><strong style={{ display: 'block' }}>{fmt(result.gross)}</strong></div>
+          <div><span style={muted}>Platform + payment fees</span><strong style={{ display: 'block' }}>{fmt(result.platformFee + result.paymentFee)}</strong></div>
+          <div><span style={muted}>Reserves</span><strong style={{ display: 'block' }}>{fmt(result.reserves)}</strong></div>
+          <div><span style={muted}>Broker commission</span><strong style={{ display: 'block' }}>{fmt(result.commission)}</strong></div>
+          <div><span style={muted}>Estimated net contribution</span><strong style={{ display: 'block', color: result.net >= 0 ? '#86efac' : '#fca5a5' }}>{fmt(result.net)}</strong></div>
+          <div><span style={muted}>Estimated net margin</span><strong style={{ display: 'block' }}>{result.margin === null ? '—' : result.margin.toFixed(2) + '%'}</strong></div>
+        </div>
+        <p style={{ ...muted, marginBottom: 0 }}>Formula: proposed sale price less supplier cost, fulfillment, shipping, marketing, platform/payment fees, refund/tax reserves, and broker commission. Commission is modeled as a share of positive contribution after fees and reserves. Values are user-entered estimates, not verified costs or earnings.</p>
+      </div>}
+    </>}
+  </section>;
 }

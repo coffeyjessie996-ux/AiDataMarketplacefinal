@@ -641,7 +641,23 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         where: { type: 'BROKER_DEAL_STAGE_UPDATED' }, orderBy: { createdAt: 'desc' }, take: 500,
         select: { description: true, createdAt: true },
       });
-      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string }>();
+      const actionEvents = await prisma.leadActivity.findMany({
+        where: { type: 'BROKER_DEAL_ACTION_UPDATED' }, orderBy: { createdAt: 'desc' }, take: 1000,
+        select: { description: true, createdAt: true },
+      });
+      const latestActionsByIntro = new Map<string, Map<string, Record<string, unknown>>>();
+      for (const actionEvent of actionEvents) {
+        try {
+          const action = JSON.parse(actionEvent.description) as Record<string, unknown>;
+          const introId = String(action.introductionActivityId ?? '');
+          const actionId = String(action.actionId ?? '');
+          if (!introId || !actionId) continue;
+          if (!latestActionsByIntro.has(introId)) latestActionsByIntro.set(introId, new Map());
+          const actionMap = latestActionsByIntro.get(introId)!;
+          if (!actionMap.has(actionId)) actionMap.set(actionId, { ...action, updatedAt: actionEvent.createdAt.toISOString() });
+        } catch { /* Ignore malformed legacy action rows. */ }
+      }
+      const latestStageByIntro = new Map<string, { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; evidenceReference: string | null; updatedAt: string }>();
       for (const stageEvent of stageEvents) {
         try {
           const stageData = JSON.parse(stageEvent.description) as Record<string, unknown>;
@@ -652,6 +668,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
             expectedValueCents: Number.isInteger(stageData.expectedValueCents) ? Number(stageData.expectedValueCents) : null,
             commissionPercent: typeof stageData.commissionPercent === 'number' ? stageData.commissionPercent : null,
             note: typeof stageData.note === 'string' ? stageData.note : null,
+            evidenceReference: typeof stageData.evidenceReference === 'string' ? stageData.evidenceReference : null,
             updatedAt: stageEvent.createdAt.toISOString(),
           });
         } catch { /* Ignore malformed legacy activity rows. */ }
@@ -680,6 +697,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           decisionAt: typeof event.decisionAt === 'string' ? event.decisionAt : null,
           decisionNote: typeof event.decisionNote === 'string' ? event.decisionNote : null,
           dealTracking: latestStageByIntro.get(activity.id) ?? null,
+          actionItems: [...(latestActionsByIntro.get(activity.id)?.values() ?? [])],
         };
       });
       const counts = {
@@ -745,6 +763,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     const expectedValueCents = req.body?.expectedValueCents;
     const commissionPercent = req.body?.commissionPercent;
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const evidenceReference = typeof req.body?.evidenceReference === 'string' ? req.body.evidenceReference.trim().slice(0, 500) : '';
     const allowedStages = ['INTRODUCTION_APPROVED', 'DISCOVERY', 'NEGOTIATION', 'CONTRACTED', 'FULFILLED', 'WON', 'LOST'];
     if (!activityId || !allowedStages.includes(stage)) return res.status(400).json({ error: 'Choose a valid deal stage.' });
     if (expectedValueCents !== null && expectedValueCents !== undefined &&
@@ -768,13 +787,41 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       if (event.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
         return res.status(409).json({ error: 'Only approved introductions can enter deal tracking.' });
       }
+      const priorStageEvents = await prisma.leadActivity.findMany({
+        where: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED' },
+        orderBy: { createdAt: 'desc' }, take: 100, select: { description: true },
+      });
+      const latestStage = priorStageEvents.map((item) => {
+        try { return JSON.parse(item.description) as Record<string, unknown>; } catch { return {}; }
+      }).find((item) => item.introductionActivityId === activityId);
+      const currentStage = typeof latestStage?.stage === 'string' ? latestStage.stage : 'INTRODUCTION_APPROVED';
+      const evidenceRequiredStages = ['CONTRACTED', 'FULFILLED', 'WON'];
+      if (evidenceRequiredStages.includes(stage) && note.length < 30) {
+        return res.status(400).json({ error: 'Add at least 30 characters describing the agreement or fulfillment evidence before recording this milestone.' });
+      }
+      if (evidenceRequiredStages.includes(stage) && evidenceReference.length < 6) {
+        return res.status(400).json({ error: 'Add a document URL or internal evidence-record reference for this milestone.' });
+      }
+      if (evidenceReference.startsWith('http://') || evidenceReference.startsWith('https://')) {
+        try { const evidenceUrl = new URL(evidenceReference); if (evidenceUrl.protocol !== 'https:') throw new Error('HTTPS required'); }
+        catch { return res.status(400).json({ error: 'Evidence links must use HTTPS. Internal record references are also accepted.' }); }
+      }
+      if (stage === 'FULFILLED' && !['CONTRACTED', 'FULFILLED'].includes(currentStage)) {
+        return res.status(409).json({ error: 'A deal must be recorded as CONTRACTED before it can be marked FULFILLED.' });
+      }
+      if (stage === 'WON' && !['FULFILLED', 'WON'].includes(currentStage)) {
+        return res.status(409).json({ error: 'A deal must be recorded as FULFILLED before it can be marked WON.' });
+      }
+      if (currentStage === 'WON' && stage !== 'WON') {
+        return res.status(409).json({ error: 'A WON deal is terminal; use the commission ledger for receipt verification or reversal.' });
+      }
       const forecast = expectedValueCents == null || commissionPercent == null
         ? null : Math.round(expectedValueCents * commissionPercent / 100);
       await prisma.leadActivity.create({
         data: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED', description: JSON.stringify({
           introductionActivityId: activityId, requestId: event.requestId, offerId: event.offerId,
           stage, expectedValueCents: expectedValueCents ?? null, commissionPercent: commissionPercent ?? null,
-          estimatedCommissionCents: forecast, note, updatedAt: new Date().toISOString(),
+          estimatedCommissionCents: forecast, note, evidenceReference: evidenceReference || null, updatedAt: new Date().toISOString(),
         }) },
       });
       return res.json({ ok: true, stage, expectedValueCents: expectedValueCents ?? null,
@@ -787,6 +834,91 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   });
 
 
+
+  router.post('/broker/admin/deals/:activityId/actions', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
+    const details = typeof req.body?.details === 'string' ? req.body.details.trim().slice(0, 500) : '';
+    const assignedTo = req.body?.assignedTo;
+    const dueAt = typeof req.body?.dueAt === 'string' ? req.body.dueAt : '';
+    if (!activityId || title.length < 4 || !['BUYER', 'SUPPLIER', 'BROKER'].includes(assignedTo) ||
+        !dueAt || !Number.isFinite(Date.parse(dueAt))) {
+      return res.status(400).json({ error: 'Provide a task title, responsible party, and valid due date.' });
+    }
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { id: true, source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Broker introduction not found.' });
+      }
+      let event: Record<string, unknown>;
+      try { event = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (event.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can have deal action items.' });
+      }
+      const actionId = randomUUID();
+      const now = new Date().toISOString();
+      const action = { introductionActivityId: activityId, actionId, title, details, assignedTo,
+        dueAt: new Date(dueAt).toISOString(), status: 'OPEN', completionNote: null, evidenceReference: null, createdAt: now };
+      await prisma.leadActivity.create({ data: { leadId: intro.leadId, type: 'BROKER_DEAL_ACTION_UPDATED', description: JSON.stringify(action) } });
+      return res.status(201).json({ ok: true, action, note: 'Internal deal task created. No message was sent and no party was notified.' });
+    } catch (error) {
+      console.error('Broker deal action creation failed', error);
+      return res.status(500).json({ error: 'Could not create deal action item.' });
+    }
+  });
+
+  router.patch('/broker/admin/deals/:activityId/actions/:actionId', requireBrokerAdmin, async (req, res) => {
+    const activityId = typeof req.params.activityId === 'string' ? req.params.activityId : '';
+    const actionId = typeof req.params.actionId === 'string' ? req.params.actionId : '';
+    const status = req.body?.status;
+    const completionNote = typeof req.body?.completionNote === 'string' ? req.body.completionNote.trim().slice(0, 500) : '';
+    const evidenceReference = typeof req.body?.evidenceReference === 'string' ? req.body.evidenceReference.trim().slice(0, 500) : '';
+    if (!activityId || !actionId || !['OPEN', 'BLOCKED', 'COMPLETED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a valid deal task and status.' });
+    }
+    if (status === 'COMPLETED' && (completionNote.length < 30 || evidenceReference.length < 6)) {
+      return res.status(400).json({ error: 'Completion requires a note of at least 30 characters and an evidence reference.' });
+    }
+    if (evidenceReference.startsWith('http://') || evidenceReference.startsWith('https://')) {
+      try { const evidenceUrl = new URL(evidenceReference); if (evidenceUrl.protocol !== 'https:') throw new Error('HTTPS required'); }
+      catch { return res.status(400).json({ error: 'Evidence links must use HTTPS. Internal record references are also accepted.' }); }
+    }
+    try {
+      const intro = await prisma.leadActivity.findUnique({
+        where: { id: activityId }, include: { lead: { select: { id: true, source: true } } },
+      });
+      if (!intro || intro.type !== 'BROKER_INTRODUCTION_REQUESTED' || intro.lead.source !== 'PROJECT_EVERYTHING_SUPPLY') {
+        return res.status(404).json({ error: 'Broker introduction not found.' });
+      }
+      let introEvent: Record<string, unknown>;
+      try { introEvent = JSON.parse(intro.description) as Record<string, unknown>; }
+      catch { return res.status(409).json({ error: 'Introduction record is invalid.' }); }
+      if (introEvent.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
+        return res.status(409).json({ error: 'Only approved introductions can update deal action items.' });
+      }
+      const priorEvents = await prisma.leadActivity.findMany({
+        where: { leadId: intro.leadId, type: 'BROKER_DEAL_ACTION_UPDATED' },
+        orderBy: { createdAt: 'desc' }, take: 1000, select: { description: true },
+      });
+      const current = priorEvents.map((row) => {
+        try { return JSON.parse(row.description) as Record<string, unknown>; } catch { return {}; }
+      }).find((row) => row.introductionActivityId === activityId && row.actionId === actionId);
+      if (!current) return res.status(404).json({ error: 'Deal action item not found.' });
+      if (current.status === 'COMPLETED' && status !== 'COMPLETED') {
+        return res.status(409).json({ error: 'Completed action items are immutable; create a follow-up task if more work is needed.' });
+      }
+      const updated = { ...current, status, completionNote: status === 'COMPLETED' ? completionNote : null,
+        evidenceReference: status === 'COMPLETED' ? evidenceReference : null, updatedAt: new Date().toISOString() };
+      await prisma.leadActivity.create({ data: { leadId: intro.leadId, type: 'BROKER_DEAL_ACTION_UPDATED', description: JSON.stringify(updated) } });
+      return res.json({ ok: true, action: updated, note: 'Deal task update saved. This is an internal record only; no party was notified.' });
+    } catch (error) {
+      console.error('Broker deal action update failed', error);
+      return res.status(500).json({ error: 'Could not update deal action item.' });
+    }
+  });
 
   // Verified commission ledger: pending evidence is never counted as revenue.
   router.get('/broker/admin/ledger', requireBrokerAdmin, async (_req, res) => {
