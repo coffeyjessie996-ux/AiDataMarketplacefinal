@@ -1,0 +1,180 @@
+'use client';
+
+import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from 'react';
+
+const API = process.env.NEXT_PUBLIC_API_URL || '/api';
+type EventItem = { id: string; eventType: string; note: string; createdAt: string };
+type WorkOrder = {
+  id: string; buyerName: string; buyerEmail: string; opportunityUrl: string; demandEvidence: string;
+  serviceType: string; title: string; scope: string; sourceEvidence: string; quoteAmountCents: number;
+  currency: string; status: string; deliverableMarkdown: string; qaReport: string; paidAt: string | null;
+  events: EventItem[];
+};
+type Draft = {
+  buyerName: string; buyerEmail: string; buyerWebsite: string; opportunityUrl: string; demandEvidence: string;
+  serviceType: string; title: string; scope: string; sourceEvidence: string; quoteAmount: string;
+  rightsConfirmed: boolean; buyerPermissionConfirmed: boolean; noSensitiveDataConfirmed: boolean;
+};
+const emptyDraft: Draft = {
+  buyerName: '', buyerEmail: '', buyerWebsite: '', opportunityUrl: '', demandEvidence: '',
+  serviceType: 'RESEARCH_BRIEF', title: '', scope: '', sourceEvidence: '', quoteAmount: '',
+  rightsConfirmed: false, buyerPermissionConfirmed: false, noSensitiveDataConfirmed: false,
+};
+const inputStyle: CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 6, padding: 10, borderRadius: 7, border: '1px solid #475569', background: '#0b1220', color: '#e5edf8' };
+const areaStyle: CSSProperties = { ...inputStyle, minHeight: 100, resize: 'vertical' };
+const primary: CSSProperties = { border: 0, borderRadius: 7, padding: '10px 14px', background: '#1d4ed8', color: 'white', fontWeight: 700, cursor: 'pointer' };
+const secondary: CSSProperties = { border: '1px solid #475569', borderRadius: 7, padding: '9px 12px', background: '#1e293b', color: '#e2e8f0', cursor: 'pointer' };
+const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+
+export default function AgentWorkOrdersPage() {
+  const [items, setItems] = useState<WorkOrder[]>([]);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [expanded, setExpanded] = useState('');
+  const [checkoutUrl, setCheckoutUrl] = useState('');
+
+  const authHeaders = () => {
+    const token = localStorage.getItem('auth_token');
+    if (!token) throw new Error('Sign in with an administrator account to manage work orders.');
+    return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  };
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch(`${API}/agent-work-orders`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load work orders.');
+      setItems(Array.isArray(data.workOrders) ? data.workOrders : []);
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load work orders.'); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy('create'); setError(''); setNotice('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders`, {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          buyerName: draft.buyerName, buyerEmail: draft.buyerEmail, buyerWebsite: draft.buyerWebsite,
+          opportunityUrl: draft.opportunityUrl, demandEvidence: draft.demandEvidence, serviceType: draft.serviceType,
+          title: draft.title, scope: draft.scope, sourceEvidence: draft.sourceEvidence,
+          quoteAmountCents: Math.round(Number(draft.quoteAmount) * 100),
+          rightsConfirmed: draft.rightsConfirmed, buyerPermissionConfirmed: draft.buyerPermissionConfirmed,
+          noSensitiveDataConfirmed: draft.noSensitiveDataConfirmed,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to save the opportunity.');
+      setDraft(emptyDraft); setNotice(data.message || 'Opportunity saved for review.'); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save opportunity.'); }
+    finally { setBusy(''); }
+  }
+
+  async function act(item: WorkOrder, action: 'qualify' | 'approve' | 'execute' | 'checkout') {
+    setBusy(item.id + action); setError(''); setNotice('');
+    try {
+      const suffix = action === 'qualify' ? '/review' : action === 'approve' ? '/approve' : action === 'execute' ? '/execute' : '/checkout';
+      const body = action === 'qualify' ? { status: 'QUALIFIED', note: 'Administrator reviewed the supplied buyer-demand evidence.' }
+        : action === 'approve' ? { approved: true, note: 'Human approved this scoped agent production run.' }
+        : action === 'checkout' ? { approved: true } : {};
+      const response = await fetch(`${API}/agent-work-orders/${item.id}${suffix}`, {
+        method: action === 'qualify' ? 'PATCH' : 'POST', headers: authHeaders(), body: JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Action could not be completed.');
+      if (action === 'checkout' && data.checkoutUrl) {
+        setCheckoutUrl(data.checkoutUrl);
+        setNotice('Hosted Stripe Checkout is ready. Copy or open the link yourself; it has not been sent to the buyer. Payment is not revenue until the signed Stripe webhook confirms settlement.');
+      } else setNotice(data.message || 'Work order updated.');
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Action could not be completed.'); }
+    finally { setBusy(''); }
+  }
+
+  function download(item: WorkOrder) {
+    const blob = new Blob([item.deliverableMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = `agent-deliverable-${item.id}.md`; a.click(); URL.revokeObjectURL(url);
+  }
+
+  return <main style={{ minHeight: '100vh', padding: '26px 16px', background: '#0b1220', color: '#e5edf8' }}>
+    <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+      <nav style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
+        <a href="/agents" style={{ color: '#93c5fd' }}>← AI Workforce</a>
+        <a href="/agents/opportunities" style={{ color: '#93c5fd' }}>Opportunity research</a>
+        <a href="/dashboard" style={{ color: '#93c5fd' }}>Dashboard</a>
+      </nav>
+      <header style={{ marginBottom: 22 }}>
+        <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>AI WORKFORCE · PRODUCTION PIPELINE</p>
+        <h1 style={{ fontSize: 'clamp(28px,5vw,42px)', margin: '8px 0' }}>Agent Service Delivery</h1>
+        <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 900 }}>Capture evidence-backed buyer demand, qualify it, approve an internal work order, run an AI production worker and independent quality review, then prepare Stripe Checkout. The AI does not bid, contact buyers, sign contracts or deliver externally.</p>
+      </header>
+
+      <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
+        <h2 style={{ marginTop: 0 }}>Register a real buyer opportunity</h2>
+        <p style={{ color: '#94a3b8', fontSize: 13 }}>Use an actual buyer request or procurement notice, a scoped deliverable and permitted source evidence. A proposed quote is not contracted revenue.</p>
+        <form onSubmit={create} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(245px,1fr))', gap: 12 }}>
+          <label>Buyer / organization<input required value={draft.buyerName} onChange={e => update('buyerName', e.target.value)} style={inputStyle} /></label>
+          <label>Buyer billing email<input required type="email" value={draft.buyerEmail} onChange={e => update('buyerEmail', e.target.value)} style={inputStyle} /></label>
+          <label>Buyer website (optional)<input value={draft.buyerWebsite} onChange={e => update('buyerWebsite', e.target.value)} style={inputStyle} /></label>
+          <label>Original request / RFP URL<input required type="url" value={draft.opportunityUrl} onChange={e => update('opportunityUrl', e.target.value)} style={inputStyle} /></label>
+          <label>Service category<select value={draft.serviceType} onChange={e => update('serviceType', e.target.value)} style={inputStyle}>
+            <option value="RESEARCH_BRIEF">Research brief</option><option value="DATA_CLEANUP">Data cleanup</option><option value="BUSINESS_CLASSIFICATION">Business classification</option><option value="WEATHER_IMPACT_BRIEF">Weather impact brief</option><option value="AI_RESPONSE_EVALUATION">AI response evaluation</option>
+          </select></label>
+          <label>Proposed quote (USD)<input required type="number" min="1" step="0.01" value={draft.quoteAmount} onChange={e => update('quoteAmount', e.target.value)} style={inputStyle} /></label>
+          <label style={{ gridColumn: '1 / -1' }}>Work-order title<input required minLength={5} value={draft.title} onChange={e => update('title', e.target.value)} style={inputStyle} /></label>
+          <label style={{ gridColumn: '1 / -1' }}>Evidence of actual buyer demand<textarea required minLength={30} value={draft.demandEvidence} onChange={e => update('demandEvidence', e.target.value)} style={areaStyle} placeholder="Paste the buyer's request, RFP excerpt or other verifiable evidence. Separate confirmed facts from assumptions." /></label>
+          <label style={{ gridColumn: '1 / -1' }}>Exact deliverable scope<textarea required minLength={40} value={draft.scope} onChange={e => update('scope', e.target.value)} style={areaStyle} placeholder="Specify deliverable, output format, acceptance criteria, deadline and any limits." /></label>
+          <label style={{ gridColumn: '1 / -1' }}>Source material for the production agent<textarea required minLength={50} value={draft.sourceEvidence} onChange={e => update('sourceEvidence', e.target.value)} style={{ ...areaStyle, minHeight: 150 }} placeholder="Paste public or otherwise authorized evidence and its source URLs. The agent uses only what is supplied here; it does not browse." /></label>
+          <div style={{ gridColumn: '1 / -1', background: '#17263a', borderRadius: 8, padding: 12, display: 'grid', gap: 9 }}>
+            <strong>Required confirmations</strong>
+            {([
+              ['rightsConfirmed', 'I have rights or permission to use all supplied source material.'],
+              ['buyerPermissionConfirmed', 'The buyer has authorized this processing, or this is an internal proposal draft using only public/non-confidential evidence.'],
+              ['noSensitiveDataConfirmed', 'The supplied material contains no sensitive personal data, credentials or confidential records.'],
+            ] as const).map(([key, label]) => <label key={key} style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 13, color: '#cbd5e1' }}><input type="checkbox" checked={draft[key]} onChange={e => update(key, e.target.checked)} />{label}</label>)}
+          </div>
+          <button type="submit" disabled={Boolean(busy)} style={primary}>{busy === 'create' ? 'Saving…' : 'Save opportunity for review'}</button>
+        </form>
+      </section>
+
+      {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
+      {notice && <p role="status" style={{ padding: 12, background: '#17263a', color: '#bfdbfe', borderRadius: 8 }}>{notice}</p>}
+      {checkoutUrl && <p style={{ padding: 12, background: '#101a2b', border: '1px solid #334155', borderRadius: 8, overflowWrap: 'anywhere' }}><a href={checkoutUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open hosted Stripe Checkout ↗</a> · <button type="button" onClick={() => { void navigator.clipboard?.writeText(checkoutUrl); }} style={secondary}>Copy payment link</button></p>}
+      <section>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><h2>Work orders · {items.length}</h2><button type="button" onClick={() => void load()} style={secondary}>Refresh</button></div>
+        {!items.length && <p style={{ color: '#94a3b8' }}>No work orders have been recorded. No demo buyers or sample revenue are preloaded.</p>}
+        <div style={{ display: 'grid', gap: 12 }}>
+          {items.map(item => <article key={item.id} style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 10, padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div><div style={{ color: '#93a4bd', fontSize: 11 }}>{item.serviceType.replaceAll('_', ' ')} · {item.buyerName}</div><h3 style={{ margin: '5px 0' }}>{item.title}</h3><div style={{ color: '#94a3b8', fontSize: 12 }}>{item.buyerEmail} · {money(item.quoteAmountCents)}</div></div>
+              <strong style={{ color: item.status === 'PAID' ? '#86efac' : item.status === 'QA_PASSED' ? '#93c5fd' : item.status.includes('FAILED') || item.status === 'BLOCKED' ? '#fca5a5' : '#fcd34d' }}>{item.status.replaceAll('_', ' ')}</strong>
+            </div>
+            <p style={{ color: '#cbd5e1', lineHeight: 1.5 }}>{item.scope}</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <a href={item.opportunityUrl} target="_blank" rel="noopener noreferrer" style={{ ...secondary, textDecoration: 'none' }}>Original demand evidence ↗</a>
+              <button type="button" onClick={() => setExpanded(expanded === item.id ? '' : item.id)} style={secondary}>{expanded === item.id ? 'Hide details' : 'Evidence & audit trail'}</button>
+              {item.status === 'DISCOVERED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'qualify')} style={primary}>Mark qualified</button>}
+              {['QUALIFIED', 'APPROVAL_REQUIRED'].includes(item.status) && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'approve')} style={primary}>Approve agent production</button>}
+              {item.status === 'APPROVED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'execute')} style={primary}>{busy === item.id + 'execute' ? 'Agents working…' : 'Run production + independent QA'}</button>}
+              {item.status === 'QA_PASSED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'checkout')} style={primary}>Create Stripe payment link</button>}
+              {item.deliverableMarkdown && <button type="button" onClick={() => download(item)} style={secondary}>Download deliverable</button>}
+            </div>
+            {expanded === item.id && <div style={{ marginTop: 14, borderTop: '1px solid #334155', paddingTop: 12 }}>
+              <h4>Demand evidence</h4><p style={{ whiteSpace: 'pre-wrap', color: '#cbd5e1' }}>{item.demandEvidence}</p>
+              <h4>Supplied source material</h4><pre style={{ whiteSpace: 'pre-wrap', color: '#cbd5e1', maxHeight: 220, overflow: 'auto' }}>{item.sourceEvidence}</pre>
+              {item.qaReport && <><h4>Independent QA report</h4><pre style={{ whiteSpace: 'pre-wrap', color: '#cbd5e1', fontSize: 12 }}>{item.qaReport}</pre></>}
+              {item.deliverableMarkdown && <><h4>Agent deliverable preview</h4><pre style={{ whiteSpace: 'pre-wrap', background: '#0b1220', borderRadius: 8, padding: 12, maxHeight: 420, overflow: 'auto' }}>{item.deliverableMarkdown}</pre></>}
+              <h4>Audit trail</h4>{item.events.map(ev => <p key={ev.id} style={{ color: '#94a3b8', fontSize: 12 }}>{new Date(ev.createdAt).toLocaleString()} · {ev.eventType}: {ev.note}</p>)}
+              {item.paidAt && <p style={{ color: '#86efac' }}>Stripe settlement confirmed: {new Date(item.paidAt).toLocaleString()}</p>}
+            </div>}
+          </article>)}
+        </div>
+      </section>
+      <p style={{ color: '#718096', fontSize: 12, lineHeight: 1.6, marginTop: 24 }}>Controls: administrator-only; no autonomous buyer outreach, bids, signatures, external delivery or money movement. Production uses supplied evidence only. Independent AI QA is a preliminary quality check, not a guarantee. Human review is still required. Payments count only after a verified Stripe webhook.</p>
+    </div>
+  </main>;
+}

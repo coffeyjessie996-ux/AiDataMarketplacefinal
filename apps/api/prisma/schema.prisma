@@ -580,6 +580,53 @@ model PartnerRevenueEvent {
 }
 
 
+model AgentWorkOrder {
+  id                         String   @id @default(cuid())
+  createdByUserId            String
+  buyerName                  String
+  buyerEmail                 String
+  buyerWebsite               String?
+  opportunityUrl             String
+  demandEvidence             String
+  serviceType                String
+  title                      String
+  scope                      String
+  sourceEvidence             String
+  quoteAmountCents           Int
+  currency                   String   @default("USD")
+  status                     String   @default("DISCOVERED")
+  rightsConfirmedAt          DateTime
+  buyerPermissionConfirmedAt DateTime
+  noSensitiveDataConfirmedAt DateTime
+  approvedByUserId           String?
+  approvedAt                 DateTime?
+  deliverableMarkdown        String   @default("")
+  sourceNotes                String   @default("[]")
+  limitations                String   @default("[]")
+  qaReport                   String   @default("{}")
+  stripeCheckoutSessionId    String?  @unique
+  paidAt                     DateTime?
+  events                     AgentWorkOrderEvent[]
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([createdByUserId, createdAt])
+  @@index([buyerEmail, createdAt])
+}
+
+model AgentWorkOrderEvent {
+  id          String   @id @default(cuid())
+  workOrderId String
+  workOrder   AgentWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  actorUserId String
+  eventType   String
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([workOrderId, createdAt])
+}
+
 model LabelingJob {
   id                       String   @id @default(cuid())
   customerId               String

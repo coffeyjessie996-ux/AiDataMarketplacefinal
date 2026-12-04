@@ -203,6 +203,7 @@ export default function AgentActivityPage() {
             <a href="/pipeline" style={{ color: '#93c5fd', textDecoration: 'none' }}>Sales pipeline</a>
             <a href="/broker" style={{ color: '#93c5fd', textDecoration: 'none' }}>Opportunity Exchange</a>
             <a href="/agents/opportunities" style={{ color: '#93c5fd', textDecoration: 'none' }}>Paid work opportunities</a>
+            <a href="/agents/work-orders" style={{ color: '#93c5fd', textDecoration: 'none' }}>Agent service delivery</a>
           </div>
         </nav>
 
