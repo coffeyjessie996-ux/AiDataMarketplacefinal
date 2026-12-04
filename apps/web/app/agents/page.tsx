@@ -230,7 +230,7 @@ export default function AgentActivityPage() {
               ['Recorded gross', `${(executive.finance.paidOrderGrossCents / 100).toFixed(2)}`],
               ['Active subscriptions', executive.finance.activeSubscriptions],
               ['Published products', executive.productOperations.publishedDatasets],
-              ['Qualified leads', executive.revenuePipeline.leadsByStage.QUALIFIED || 0],
+              ['Qualified buyer leads', executive.revenuePipeline.leadsByStage.QUALIFIED || 0],
               ['Failed jobs · 24h', executive.production.failedAgentTasksLast24Hours],
             ].map(([label, value]) => <div key={String(label)} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
               <div style={{ color: '#93a4bd', fontSize: 11 }}>{label}</div><strong style={{ fontSize: 21 }}>{value}</strong>
