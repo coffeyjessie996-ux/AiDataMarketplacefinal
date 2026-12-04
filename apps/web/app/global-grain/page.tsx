@@ -154,6 +154,8 @@ export default function GlobalGrainCommandCenter() {
           <a href="/broker" style={{ color: '#91baff' }}>Opportunity Exchange</a>
           <a href="/pipeline" style={{ color: '#91baff' }}>Sales pipeline</a>
           <a href="/operations" style={{ color: '#91baff' }}>Operations health</a>
+          <a href="/deal-radar" style={{ color: '#91baff' }}>Deal Radar · admin</a>
+          <a href="/commission-ledger" style={{ color: '#91baff' }}>Commission Ledger · admin</a>
         </nav>
 
         <header style={{ marginBottom: 22 }}>
