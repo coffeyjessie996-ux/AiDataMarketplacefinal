@@ -95,14 +95,16 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         recordsFetched = datasets.length;
         message = `Rights audit complete. ${datasets.length} datasets, ${listings} listings, ${published} published datasets, ${openAuctions} open auctions. Tagged sources: ${[...sourceNames].join(', ') || 'none'}. Approved sources: ${approved.join(', ') || 'none'}. Unresolved or unregistered sources: ${unresolved.join(', ') || 'none'}. No data was published or changed.`;
       } else {
-        const [leads, byStage, inquiries] = await Promise.all([
-          prisma.lead.count({ where: isAdmin ? {} : { ownerId: user.id } }),
-          prisma.lead.groupBy({ by: ['stage'], where: isAdmin ? {} : { ownerId: user.id }, _count: { _all: true } }),
+        const leadScope = isAdmin ? {} : { ownerId: user.id };
+        const [supplierAndOtherLeads, externalBuyerLeads, byBuyerStage, demandSearchEvents] = await Promise.all([
+          prisma.lead.count({ where: { ...leadScope, source: { not: 'buyer_inquiry' } } }),
+          prisma.lead.count({ where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
+          prisma.lead.groupBy({ by: ['stage'], where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }, _count: { _all: true } }),
           prisma.buyerDemandEvent.count({ where: { status: 'SEARCH' } }),
         ]);
-        recordsFetched = leads + inquiries;
-        const stages = byStage.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No pipeline leads';
-        message = `Buyer pipeline scan complete. ${leads} supplier leads; ${inquiries} buyer-demand events. Pipeline: ${stages}. Supplier leads are not confirmed buyers; inquiries are not orders. No outreach was sent.`;
+        recordsFetched = supplierAndOtherLeads + externalBuyerLeads + demandSearchEvents;
+        const stages = byBuyerStage.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No external buyer leads';
+        message = `Buyer pipeline scan complete. ${externalBuyerLeads} external buyer leads; ${supplierAndOtherLeads} supplier/other leads; ${demandSearchEvents} buyer-demand search events. External buyer pipeline: ${stages}. Internal marketplace inquiries are excluded. Search events are not orders. No outreach was sent.`;
       }
       await prisma.agentTaskRun.update({ where: { id: taskId }, data: {
         status: 'COMPLETED', message: message.slice(0, 500), recordsFetched, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
@@ -234,10 +236,23 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         source: 'database', updatedAt: new Date().toISOString(), tasks,
         summary: { running, completedToday, failedToday },
         researchAutomation: {
-          enabled: true, providerConfigured: Boolean(process.env.OPENAI_API_KEY),
-          providerStatus: process.env.OPENAI_API_KEY ? 'configured_not_live_verified' : 'rules_fallback_only',
+          enabled: true,
+          providerConfigured: Boolean(process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY),
+          configuredProviders: [
+            ...(process.env.OPENAI_API_KEY ? ['openai'] : []),
+            ...(process.env.GEMINI_API_KEY ? ['gemini'] : []),
+          ],
+          providerStatus: process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY ? 'configured_not_live_verified' : 'rules_fallback_only',
           autonomousAgentsConnected: false,
-          note: 'On-demand workforce agents currently run read-only internal audits. Scheduled research triage is a separate single-step job; no autonomous external sales or payment execution is enabled.',
+          scheduledOperatingCycle: [
+            { agentName: 'AI CEO / Chief of Staff', cadence: 'Daily at 03:00 UTC', scope: 'Gemini-assisted executive synthesis with deterministic fallback.' },
+            { agentName: 'CRO / Revenue Operations', cadence: 'Daily with CEO review', scope: 'Read-only buyer pipeline and follow-up evidence audit.' },
+            { agentName: 'Product & Rights Operations', cadence: 'Daily with CEO review', scope: 'Read-only product, listing and rights-record audit.' },
+            { agentName: 'Finance / Revenue Control', cadence: 'Daily with CEO review', scope: 'Read-only paid-order and subscription record audit.' },
+            { agentName: 'COO / Production Reliability', cadence: 'Daily with CEO review', scope: 'Read-only failed-job and running-task audit.' },
+            { agentName: 'SDR / Buyer Inquiry Intake', cadence: 'Every 30 minutes', scope: 'Idempotent internal CRM import of external inquiries with explicit contact permission and valid email; no messages sent.' },
+          ],
+          note: 'Gemini is configured for the scheduled CEO review; provider connectivity is not yet verified by a completed scheduled run. Specialist functions are scheduled evidence audits, not autonomous employees. Buyer intake only creates internal CRM records. No external outreach, listing changes, bids, or payments are executed.',
         },
         pollingIntervalMs: 5000,
       });
@@ -1216,7 +1231,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           where: { dataset: datasetScope, status: 'ACTIVE' },
           select: { unitAmountCents: true, billingInterval: true },
         }),
-        prisma.lead.groupBy({ by: ['stage'], where: leadScope, _count: { _all: true } }),
+        prisma.lead.groupBy({ by: ['stage'], where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }, _count: { _all: true } }),
         prisma.buyerDemandEvent.groupBy({ by: ['status'], _count: { _all: true } }),
         prisma.agentTaskRun.groupBy({ by: ['status'], where: { startedAt: { gte: since } }, _count: { _all: true } }),
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
@@ -1289,7 +1304,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         revenuePipeline: {
           leadsByStage: leadByStage,
           buyerDemandEventsByStatus: demandByStatus,
-          note: 'Leads, supplier research, demand events, and checkout attempts are not sales or revenue.',
+          note: 'leadsByStage contains only external buyer-inquiry leads. Supplier leads, internal marketplace inquiries, public job listings, search events, and checkout attempts are not sales or revenue.',
         },
         productOperations: { publishedDatasets, listings, rightsReviewRecords: rightsReviews },
         production: {
@@ -1318,7 +1333,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const [paidOrders, failedTasks, qualifiedLeads, activeSubscriptions] = await Promise.all([
         prisma.order.count({ where: user.role === 'admin' ? { status: 'PAID' } : { status: 'PAID', dataset: { sellerId: user.id } } }),
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
-        prisma.lead.count({ where: user.role === 'admin' ? { stage: 'QUALIFIED' } : { ownerId: user.id, stage: 'QUALIFIED' } }),
+        prisma.lead.count({ where: { ...(user.role === 'admin' ? {} : { ownerId: user.id }), source: 'buyer_inquiry', stage: 'QUALIFIED',
+          NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
         prisma.marketplaceSubscription.count({ where: user.role === 'admin' ? { status: 'ACTIVE' } : { status: 'ACTIVE', dataset: { sellerId: user.id } } }),
       ]);
       const recommendations: Array<{ owner: string; priority: string; action: string }> = [];
