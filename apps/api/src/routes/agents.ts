@@ -100,7 +100,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           prisma.lead.count({ where: { ...leadScope, source: { not: 'buyer_inquiry' } } }),
           prisma.lead.count({ where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
           prisma.lead.groupBy({ by: ['stage'], where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }, _count: { _all: true } }),
-          prisma.buyerDemandEvent.count({ where: { status: 'SEARCH' } }),
+          prisma.buyerDemandEvent.count({ where: { status: 'SEARCH', OR: [{ companyName: null }, { NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }] } }),
         ]);
         recordsFetched = supplierAndOtherLeads + externalBuyerLeads + demandSearchEvents;
         const stages = byBuyerStage.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No external buyer leads';
@@ -1221,7 +1221,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     try {
       const [
         publishedDatasets, listings, rightsReviews, orderGroups, activeSubscriptions,
-        leadGroups, demandGroups, recentTaskGroups, recentFailedTasks, runningTasks,
+        leadGroups, demandGroups, internalTestDemandEvents, recentTaskGroups, recentFailedTasks, runningTasks,
       ] = await Promise.all([
         prisma.dataset.count({ where: { ...datasetScope, status: 'PUBLISHED' } }),
         prisma.listing.count({ where: { dataset: datasetScope } }),
@@ -1232,7 +1232,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           select: { unitAmountCents: true, billingInterval: true },
         }),
         prisma.lead.groupBy({ by: ['stage'], where: { ...leadScope, source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }, _count: { _all: true } }),
-        prisma.buyerDemandEvent.groupBy({ by: ['status'], _count: { _all: true } }),
+        prisma.buyerDemandEvent.groupBy({ by: ['status'], where: { OR: [{ companyName: null }, { NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }] }, _count: { _all: true } }),
+        prisma.buyerDemandEvent.count({ where: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }),
         prisma.agentTaskRun.groupBy({ by: ['status'], where: { startedAt: { gte: since } }, _count: { _all: true } }),
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
         prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
@@ -1304,7 +1305,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         revenuePipeline: {
           leadsByStage: leadByStage,
           buyerDemandEventsByStatus: demandByStatus,
-          note: 'leadsByStage contains only external buyer-inquiry leads. Supplier leads, internal marketplace inquiries, public job listings, search events, and checkout attempts are not sales or revenue.',
+          internalTestDemandEvents,
+          note: 'leadsByStage and buyerDemandEventsByStatus exclude internal marketplace inquiries. Supplier leads, public job listings, search events, and checkout attempts are not sales or revenue.',
         },
         productOperations: { publishedDatasets, listings, rightsReviewRecords: rightsReviews },
         production: {
