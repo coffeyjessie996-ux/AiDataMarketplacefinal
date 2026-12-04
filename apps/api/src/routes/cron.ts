@@ -614,7 +614,7 @@ export function createCronRouter(prisma: PrismaClient) {
       }
       await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
         message: `Read ${inquiries.length} opted-in inquiries; created ${imported} external sales leads; skipped ${skipped} invalid emails and ${skippedInternal} internal/test records; failures ${failed}. No outreach or external contact was made.`,
-        recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed + skippedInternal,
+        recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed,
       });
       return res.json({ ok: true, agent: 'SDR / Buyer Inquiry Intake', executionMode: 'consent_gated_internal_crm_import',
         recordsFetched: inquiries.length, leadsCreated: imported, skippedInvalidEmail: skipped, skippedInternalTestRecords: skippedInternal, failed, externalContactMade: false });
