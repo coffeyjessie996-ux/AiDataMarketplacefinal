@@ -9,7 +9,7 @@ type Deal = {
   status: string; requestedAt: string; buyerOptedIn: boolean; supplierAttested: boolean;
   decisionAt: string | null; decisionNote: string | null; buyerContactSharingAllowed: boolean; supplierContactSharingAllowed: boolean;
   buyerContactEmail: string | null; supplierContactEmail: string | null;
-  dealTracking: { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; updatedAt: string } | null;
+  dealTracking: { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; evidenceReference: string | null; updatedAt: string } | null;
 };
 type Queue = { ok: boolean; counts: { pending: number; approved: number; declined: number }; deals: Deal[]; updatedAt: string; note: string };
 
@@ -66,6 +66,7 @@ export default function DealControlCenterPage() {
       expectedValue: deal.dealTracking?.expectedValueCents == null ? '' : (deal.dealTracking.expectedValueCents / 100).toFixed(2),
       commission: deal.dealTracking?.commissionPercent == null ? '' : String(deal.dealTracking.commissionPercent),
       note: deal.dealTracking?.note || '',
+      evidenceReference: deal.dealTracking?.evidenceReference || '',
     };
   }
 
@@ -82,11 +83,14 @@ export default function DealControlCenterPage() {
     if (['CONTRACTED', 'FULFILLED', 'WON'].includes(draft.stage) && draft.note.trim().length < 30) {
       setError('Add at least 30 characters describing the agreement or fulfillment evidence before saving this milestone.'); return;
     }
+    if (['CONTRACTED', 'FULFILLED', 'WON'].includes(draft.stage) && draft.evidenceReference.trim().length < 6) {
+      setError('Add a document URL or internal evidence-record reference for this milestone.'); return;
+    }
     setBusy(deal.id); setError(''); setNotice('');
     try {
       const response = await fetch(API + '/agents/broker/admin/deals/' + encodeURIComponent(deal.id) + '/stage', {
         method: 'PATCH', headers: headers(),
-        body: JSON.stringify({ stage: draft.stage, expectedValueCents: expected, commissionPercent: commission, note: draft.note }),
+        body: JSON.stringify({ stage: draft.stage, expectedValueCents: expected, commissionPercent: commission, note: draft.note, evidenceReference: draft.evidenceReference }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not save deal tracking.');
@@ -176,6 +180,7 @@ export default function DealControlCenterPage() {
                 <label style={small}>Expected deal value ($)<input inputMode="decimal" value={draft.expectedValue} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, expectedValue: event.target.value } }))} placeholder="Not set" style={fieldStyle}/></label>
                 <label style={small}>Commission estimate (%)<input inputMode="decimal" value={draft.commission} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, commission: event.target.value } }))} placeholder="Not set" style={fieldStyle}/></label>
                 <label style={{ ...small, gridColumn: '1 / -1' }}>Milestone evidence note {['CONTRACTED', 'FULFILLED', 'WON'].includes(draft.stage) ? '(required · at least 30 characters)' : '(optional internal note)'}<textarea value={draft.note} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, note: event.target.value } }))} maxLength={500} rows={3} placeholder={draft.stage === 'CONTRACTED' ? 'Identify agreement type, signing/confirmation date, and where the signed record is retained. Do not paste confidential contract terms.' : draft.stage === 'FULFILLED' ? 'Describe delivery completion, date, and buyer acceptance or other fulfillment evidence.' : draft.stage === 'WON' ? 'Describe the verified successful outcome and supporting record. Record actual commission receipts separately.' : 'Add internal progress notes or verification gaps.'} style={fieldStyle}/></label>
+                <label style={{ ...small, gridColumn: '1 / -1' }}>Evidence record reference {['CONTRACTED', 'FULFILLED', 'WON'].includes(draft.stage) ? '(required · HTTPS URL or internal record ID)' : '(optional)'}<input value={draft.evidenceReference} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, evidenceReference: event.target.value } }))} maxLength={500} placeholder="HTTPS document link or internal evidence ID" style={fieldStyle}/></label>
               </div>; })()}
               {deal.dealTracking?.expectedValueCents != null && deal.dealTracking.commissionPercent != null && <p style={{ color: '#a9e7d0', fontSize: 12, marginTop: 9 }}>Latest forecast: {(deal.dealTracking.expectedValueCents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} deal × {deal.dealTracking.commissionPercent}% commission = {((deal.dealTracking.expectedValueCents * deal.dealTracking.commissionPercent / 100) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} estimated commission</p>}
               <button disabled={Boolean(busy)} onClick={() => void saveStage(deal)} style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: '#17385f', color: '#e5edf8', border: '1px solid #42658b' }}>{busy === deal.id ? 'Saving…' : 'Save deal stage & forecast'}</button>
