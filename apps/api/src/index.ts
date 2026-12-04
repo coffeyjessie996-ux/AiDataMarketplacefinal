@@ -20,6 +20,7 @@ import { createAiResearchAgentRouter } from './routes/ai-research-agent';
 import { createOperationsRouter } from './routes/operations';
 import { createPartnerRevenueRouter } from './routes/partner-revenue';
 import { createLabelingRouter } from './routes/labeling';
+import { createAgentWorkOrdersRouter } from './routes/agent-work-orders';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
 import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/subscriptions';
@@ -228,6 +229,7 @@ app.use('/operations', createOperationsRouter(prisma, requireAuth));
 app.use('/dropshipping', createDropshippingRouter(prisma, requireAuth));
 app.use('/partner-revenue', createPartnerRevenueRouter(prisma, requireAuth));
 app.use('/labeling', createLabelingRouter(prisma, requireAuth));
+app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
 app.use('/subscriptions', createSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
@@ -1260,6 +1262,41 @@ app.post('/webhooks/stripe', async (req, res) => {
       return res.json({ received: true });
     }
     const session = event.data.object as Stripe.Checkout.Session;
+    const agentWorkOrderId = session.metadata?.agentWorkOrderId;
+    if (agentWorkOrderId && [
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'checkout.session.async_payment_failed',
+      'checkout.session.expired',
+    ].includes(event.type)) {
+      const workOrder = await prisma.agentWorkOrder.findUnique({ where: { id: agentWorkOrderId } });
+      if (!workOrder || session.mode !== 'payment' || session.client_reference_id !== agentWorkOrderId ||
+          session.id !== workOrder.stripeCheckoutSessionId) {
+        return res.status(400).json({ error: 'Stripe session does not match the agent work order.' });
+      }
+      if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+        if (session.payment_status !== 'paid') return res.status(200).json({ received: true, pendingPayment: true });
+        if (session.amount_total !== workOrder.quoteAmountCents ||
+            session.currency?.toLowerCase() !== workOrder.currency.toLowerCase()) {
+          console.error('Stripe session does not match agent work order amount', { workOrderId: agentWorkOrderId, eventId: event.id });
+          return res.status(400).json({ error: 'Stripe payment does not match the agent work order quote.' });
+        }
+        const updated = await prisma.agentWorkOrder.updateMany({
+          where: { id: agentWorkOrderId, status: 'INVOICED', paidAt: null },
+          data: { status: 'PAID', paidAt: new Date() },
+        });
+        if (updated.count > 0) {
+          await prisma.agentWorkOrderEvent.create({
+            data: { workOrderId: agentWorkOrderId, actorUserId: workOrder.createdByUserId, eventType: 'PAYMENT_CONFIRMED', note: `Stripe confirmed payment ${event.id}; amount ${session.amount_total} ${session.currency}.` },
+          });
+        }
+      } else {
+        await prisma.agentWorkOrderEvent.create({
+          data: { workOrderId: agentWorkOrderId, actorUserId: workOrder.createdByUserId, eventType: event.type === 'checkout.session.expired' ? 'CHECKOUT_EXPIRED' : 'PAYMENT_FAILED', note: `Stripe reported ${event.type}; no revenue was recognized.` },
+        });
+      }
+      return res.json({ received: true });
+    }
     if ([
       'checkout.session.completed',
       'checkout.session.async_payment_succeeded',
