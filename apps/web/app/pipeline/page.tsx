@@ -31,7 +31,7 @@ type Lead = {
 type BuyerInquiry = {
   id: string; buyerName: string | null; buyerEmail: string | null; companyName: string | null;
   interest: string | null; message: string | null; category: string | null; createdAt: string;
-  contactConsentAt: string | null; score: number; tier: 'A' | 'B' | 'C';
+  contactConsentAt: string | null; contactPermitted: boolean; score: number; tier: 'A' | 'B' | 'C';
   qualificationStatus: string; factors: string[]; gaps: string[];
   linkedLead: { id: string; stage: string } | null;
 };
@@ -44,7 +44,7 @@ type WeatherProspect = {
 type BuyerSalesBoard = {
   updatedAt: string;
   salesTeam: { id: string; title: string; mandate: string; authority: string }[];
-  counts: { optedInInquiries: number; readyForReview: number; tierA: number; tierB: number; tierC: number; anonymousSearches: number };
+  counts: { optedInInquiries: number; externalBuyerInquiries: number; internalTestRecords: number; needsQualification: number; readyForReview: number; tierA: number; tierB: number; tierC: number; anonymousSearches: number };
   inquiries: BuyerInquiry[];
   weatherProspects: WeatherProspect[];
   process: string[];
@@ -346,7 +346,10 @@ export default function PipelinePage() {
         <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>This is the buyer side of the business, separate from supplier research and public job leads. Only buyer inquiries with a recorded contact-permission timestamp appear with contact details. Scores measure submitted information and fit signals—not purchase probability.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 9, margin: '14px 0' }}>
           {[
-            ['Opted-in inquiries', buyerBoard.counts.optedInInquiries],
+            ['Consent records', buyerBoard.counts.optedInInquiries],
+            ['External buyers', buyerBoard.counts.externalBuyerInquiries],
+            ['Internal/test', buyerBoard.counts.internalTestRecords],
+            ['Needs qualification', buyerBoard.counts.needsQualification],
             ['Ready for review', buyerBoard.counts.readyForReview],
             ['Tier A', buyerBoard.counts.tierA],
             ['Tier B', buyerBoard.counts.tierB],
@@ -397,12 +400,14 @@ export default function PipelinePage() {
               </div>
               <p style={{ color: '#cbd5e1', fontSize: 13, margin: '8px 0' }}>Interest: {inquiry.interest || 'Not supplied'} · Category: {inquiry.category || 'Not supplied'}</p>
               {inquiry.message && <p style={{ color: '#a8b6ca', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{inquiry.message}</p>}
-              <div style={{ color: '#86efac', fontSize: 11 }}>Contact permission recorded: {new Date(inquiry.contactConsentAt || inquiry.createdAt).toLocaleDateString()}</div>
+              {inquiry.qualificationStatus === 'INTERNAL_OR_TEST_RECORD'
+                ? <div style={{ color: '#fbbf24', fontSize: 11 }}>Internal/self inquiry — excluded from buyer counts and must not be contacted.</div>
+                : <div style={{ color: inquiry.contactPermitted ? '#86efac' : '#fbbf24', fontSize: 11 }}>{inquiry.contactPermitted ? 'Contact permission recorded' : 'Not eligible for contact pipeline'}: {new Date(inquiry.contactConsentAt || inquiry.createdAt).toLocaleDateString()}</div>}
               <div style={{ color: '#93a4bd', fontSize: 11, marginTop: 6 }}>Scoring evidence: {inquiry.factors.join(' · ') || 'Limited submitted information'}</div>
               {inquiry.gaps.length > 0 && <div style={{ color: '#fbbf24', fontSize: 11, marginTop: 5 }}>Qualification gaps: {inquiry.gaps.join(' · ')}</div>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-                {inquiry.linkedLead ? <span style={{ color: '#86efac', fontSize: 12 }}>Already in pipeline · {inquiry.linkedLead.stage}</span> :
-                  <button onClick={() => void importBuyerInquiry(inquiry)} disabled={Boolean(buyerConvertBusy)} style={{ padding: '8px 11px', background: '#0f766e', color: 'white', border: 0, borderRadius: 6 }}>{buyerConvertBusy === inquiry.id ? 'Adding…' : 'Add to sales pipeline'}</button>}
+                {inquiry.linkedLead ? <span style={{ color: inquiry.contactPermitted ? '#86efac' : '#fbbf24', fontSize: 12 }}>{inquiry.contactPermitted ? 'Already in pipeline' : 'Internal/test record in CRM'} · {inquiry.linkedLead.stage}</span> :
+                  <button onClick={() => void importBuyerInquiry(inquiry)} disabled={Boolean(buyerConvertBusy) || !inquiry.contactPermitted} style={{ padding: '8px 11px', background: inquiry.contactPermitted ? '#0f766e' : '#475569', color: 'white', border: 0, borderRadius: 6 }}>{buyerConvertBusy === inquiry.id ? 'Adding…' : inquiry.contactPermitted ? 'Add to sales pipeline' : 'Not eligible for contact'}</button>}
                 <span style={{ color: '#93a4bd', fontSize: 11 }}>Submitted {new Date(inquiry.createdAt).toLocaleDateString()}</span>
               </div>
             </article>)}
