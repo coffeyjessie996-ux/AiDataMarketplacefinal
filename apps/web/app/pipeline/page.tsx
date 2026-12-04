@@ -35,11 +35,16 @@ type BuyerInquiry = {
   qualificationStatus: string; factors: string[]; gaps: string[];
   linkedLead: { id: string; stage: string } | null;
 };
+type WeatherProspect = {
+  id: string; companyName: string; city: string; address: string; phone: string;
+  category: string; fitRationale: string; caveat: string; inPipeline: boolean;
+};
 type BuyerSalesBoard = {
   updatedAt: string;
   salesTeam: { id: string; title: string; mandate: string; authority: string }[];
   counts: { optedInInquiries: number; readyForReview: number; tierA: number; tierB: number; tierC: number; anonymousSearches: number };
   inquiries: BuyerInquiry[];
+  weatherProspects: WeatherProspect[];
   process: string[];
 };
 
@@ -67,6 +72,8 @@ export default function PipelinePage() {
   const [buyerConvertBusy, setBuyerConvertBusy] = useState('');
   const [buyerBoardMessage, setBuyerBoardMessage] = useState('');
   const [buyerBoardError, setBuyerBoardError] = useState('');
+  const [weatherImportBusy, setWeatherImportBusy] = useState('');
+  const [weatherImportMessage, setWeatherImportMessage] = useState('');
 
   const headers = () => {
     const token = localStorage.getItem('auth_token');
@@ -176,6 +183,23 @@ export default function PipelinePage() {
       setBuyerBoardError(e instanceof Error ? e.message : 'Could not import buyer inquiry.');
     } finally {
       setBuyerConvertBusy('');
+    }
+  };
+
+  const importWeatherProspect = async (prospect: WeatherProspect) => {
+    setWeatherImportBusy(prospect.id); setWeatherImportMessage(''); setBuyerBoardError('');
+    try {
+      const response = await fetch(API + '/pipeline/weather-prospects/import', {
+        method: 'POST', headers: headers(), body: JSON.stringify({ ids: [prospect.id] }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not import prospect.');
+      setWeatherImportMessage(prospect.companyName + ': ' + (data.newlyImported ? 'added to pipeline' : 'already in pipeline') + '. No contact was made.');
+      await Promise.all([load(), loadBuyerBoard()]);
+    } catch (e) {
+      setBuyerBoardError(e instanceof Error ? e.message : 'Could not import weather prospect.');
+    } finally {
+      setWeatherImportBusy('');
     }
   };
 
@@ -342,6 +366,19 @@ export default function PipelinePage() {
         <ol style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.65, paddingLeft: 22 }}>
           {buyerBoard.process.map((step, index) => <li key={index}>{step}</li>)}
         </ol>
+        <h3 style={{ margin: '18px 0 8px' }}>Weather-data buyer prospecting · local research</h3>
+        <p style={{ color: '#b8c6d9', fontSize: 12, lineHeight: 1.5 }}>Public business listings suggest operational fit for localized storm alerts or weather-aware scheduling. These organizations have not expressed interest in buying. Contact details must be verified before use; no outreach is sent by importing a prospect.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 10 }}>
+          {buyerBoard.weatherProspects.map(prospect => <article key={prospect.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}><strong>{prospect.companyName}</strong><span style={{ color: '#93a4bd', fontSize: 10, whiteSpace: 'nowrap' }}>{prospect.city}</span></div>
+            <p style={{ color: '#93c5fd', fontSize: 11, margin: '6px 0' }}>{prospect.category}</p>
+            <p style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.45 }}>{prospect.fitRationale}</p>
+            <p style={{ color: '#fbbf24', fontSize: 11, lineHeight: 1.4 }}>{prospect.caveat}</p>
+            <div style={{ color: '#a8b6ca', fontSize: 11 }}>Public listing phone: {prospect.phone}</div><div style={{ color: '#8291a7', fontSize: 10, marginTop: 3 }}>{prospect.address}</div>
+            {prospect.inPipeline ? <span style={{ display: 'inline-block', marginTop: 10, color: '#86efac', fontSize: 12 }}>Already in pipeline</span> : <button onClick={() => void importWeatherProspect(prospect)} disabled={Boolean(weatherImportBusy)} style={{ marginTop: 10, padding: '8px 10px', background: '#0f766e', color: 'white', border: 0, borderRadius: 6 }}>{weatherImportBusy === prospect.id ? 'Adding…' : 'Add researched prospect'}</button>}
+          </article>)}
+        </div>
+        {weatherImportMessage && <p role="status" style={{ color: '#bbf7d0', fontSize: 12 }}>{weatherImportMessage}</p>}
         <h3 style={{ margin: '18px 0 8px' }}>Opted-in buyer inquiry queue ({buyerBoard.inquiries.length})</h3>
         {buyerBoard.inquiries.length === 0 ? <p style={{ color: '#94a3b8' }}>No consented buyer inquiries are currently available. Anonymous marketplace searches are counted separately and are not treated as contacts.</p> :
           <div style={{ display: 'grid', gap: 10 }}>
