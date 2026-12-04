@@ -45,7 +45,7 @@ This is an AI decision-support system, not a claim that the agents hold real MBA
 
 ## Implementation status
 
-The first read-only layer is implemented on a development branch:
+The first read-only layer is present in the production `main` codebase (verified against the deployed repository revision on 2026-12-04):
 
 - `GET /agents/executive/council` returns the nine executive role definitions and governance boundaries.
 - `GET /agents/executive/scorecard` returns seller-scoped or admin-wide database metrics for paid-order records, refunds, subscription run-rate, pipeline, demand events, listings, rights-review records, and agent job outcomes.
