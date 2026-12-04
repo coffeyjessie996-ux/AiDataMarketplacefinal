@@ -652,6 +652,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
             expectedValueCents: Number.isInteger(stageData.expectedValueCents) ? Number(stageData.expectedValueCents) : null,
             commissionPercent: typeof stageData.commissionPercent === 'number' ? stageData.commissionPercent : null,
             note: typeof stageData.note === 'string' ? stageData.note : null,
+            evidenceReference: typeof stageData.evidenceReference === 'string' ? stageData.evidenceReference : null,
             updatedAt: stageEvent.createdAt.toISOString(),
           });
         } catch { /* Ignore malformed legacy activity rows. */ }
@@ -745,6 +746,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     const expectedValueCents = req.body?.expectedValueCents;
     const commissionPercent = req.body?.commissionPercent;
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+    const evidenceReference = typeof req.body?.evidenceReference === 'string' ? req.body.evidenceReference.trim().slice(0, 500) : '';
     const allowedStages = ['INTRODUCTION_APPROVED', 'DISCOVERY', 'NEGOTIATION', 'CONTRACTED', 'FULFILLED', 'WON', 'LOST'];
     if (!activityId || !allowedStages.includes(stage)) return res.status(400).json({ error: 'Choose a valid deal stage.' });
     if (expectedValueCents !== null && expectedValueCents !== undefined &&
@@ -780,6 +782,13 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       if (evidenceRequiredStages.includes(stage) && note.length < 30) {
         return res.status(400).json({ error: 'Add at least 30 characters describing the agreement or fulfillment evidence before recording this milestone.' });
       }
+      if (evidenceRequiredStages.includes(stage) && evidenceReference.length < 6) {
+        return res.status(400).json({ error: 'Add a document URL or internal evidence-record reference for this milestone.' });
+      }
+      if (/^https?:\\/\\//i.test(evidenceReference)) {
+        try { const evidenceUrl = new URL(evidenceReference); if (evidenceUrl.protocol !== 'https:') throw new Error('HTTPS required'); }
+        catch { return res.status(400).json({ error: 'Evidence links must use HTTPS. Internal record references are also accepted.' }); }
+      }
       if (stage === 'FULFILLED' && !['CONTRACTED', 'FULFILLED'].includes(currentStage)) {
         return res.status(409).json({ error: 'A deal must be recorded as CONTRACTED before it can be marked FULFILLED.' });
       }
@@ -795,7 +804,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         data: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED', description: JSON.stringify({
           introductionActivityId: activityId, requestId: event.requestId, offerId: event.offerId,
           stage, expectedValueCents: expectedValueCents ?? null, commissionPercent: commissionPercent ?? null,
-          estimatedCommissionCents: forecast, note, updatedAt: new Date().toISOString(),
+          estimatedCommissionCents: forecast, note, evidenceReference: evidenceReference || null, updatedAt: new Date().toISOString(),
         }) },
       });
       return res.json({ ok: true, stage, expectedValueCents: expectedValueCents ?? null,
