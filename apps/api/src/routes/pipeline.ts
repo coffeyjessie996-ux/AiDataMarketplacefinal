@@ -10,11 +10,53 @@ const stageCloseProbability: Record<(typeof stages)[number], number> = {
   NEW: 5, QUALIFIED: 15, CONTACTED: 25, PROPOSAL: 50, WON: 100, LOST: 0,
 };
 
+const salesTeam = [
+  { id: 'cro_sales_manager', title: 'Chief Revenue Officer / Sales Manager', mandate: 'Own buyer pipeline health, weekly conversion review, and evidence-based priorities.', authority: 'Can recommend priorities; cannot send messages, change deals, or offer discounts.' },
+  { id: 'sdr_lead_qualifier', title: 'Sales Development & Lead Qualifier', mandate: 'Triage opted-in buyer inquiries, validate fit, identify missing qualification facts, and assign next steps.', authority: 'Read-only qualification; no unsolicited contact or enrichment.' },
+  { id: 'account_executive', title: 'Account Executive / Discovery', mandate: 'Prepare discovery questions about use case, data requirements, timing, budget, and decision process.', authority: 'Draft discovery plans only; human conducts buyer conversations.' },
+  { id: 'deal_closer', title: 'AI Deal Closer', mandate: 'Prepare proposal checklists, objection responses, mutual action plans, and respectful close plans from recorded evidence.', authority: 'Draft-only; cannot promise capabilities, negotiate, sign, or mark a deal won.' },
+  { id: 'revenue_operations', title: 'Revenue Operations & Forecasting', mandate: 'Maintain clean stages, scoring rationale, follow-up dates, duplicate control, and pipeline reporting.', authority: 'Can report and recommend; cannot count pipeline as revenue.' },
+  { id: 'customer_success', title: 'Customer Success & Retention', mandate: 'Identify onboarding needs, adoption risks, renewal signals, and customer feedback after a verified order.', authority: 'Recommendations only; no account or billing changes.' },
+] as const;
+
+function scoreBuyerInquiry(input: {
+  buyerName: string | null; buyerEmail: string | null; companyName: string | null;
+  interest: string | null; message: string | null; category: string | null; contactConsentAt: Date | null;
+}) {
+  const validEmail = Boolean(input.buyerEmail && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.buyerEmail));
+  const budgetKnown = Boolean(input.message && /budget interest:\\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message));
+  const checks = [
+    { label: 'Explicit contact permission recorded', points: 25, complete: Boolean(input.contactConsentAt) },
+    { label: 'Valid buyer email supplied', points: 20, complete: validEmail },
+    { label: 'Company supplied', points: 10, complete: Boolean(input.companyName?.trim()) },
+    { label: 'Named buyer supplied', points: 5, complete: Boolean(input.buyerName?.trim()) },
+    { label: 'Product interest selected', points: 15, complete: Boolean(input.interest?.trim()) },
+    { label: 'Specific buyer message supplied', points: 10, complete: Boolean(input.message?.trim() && input.message.trim().length >= 25) },
+    { label: 'Product category recorded', points: 5, complete: Boolean(input.category?.trim()) },
+    { label: 'Budget range indicated', points: 10, complete: budgetKnown },
+  ];
+  let score = checks.reduce((total, item) => total + (item.complete ? item.points : 0), 0);
+  if (!input.contactConsentAt) score = Math.min(score, 49);
+  const tier = score >= 80 ? 'A' : score >= 60 ? 'B' : 'C';
+  return {
+    score, tier,
+    qualificationStatus: input.contactConsentAt && validEmail && score >= 60 ? 'READY_FOR_HUMAN_REVIEW' : 'NEEDS_QUALIFICATION',
+    factors: checks.filter((item) => item.complete).map((item) => item.label),
+    gaps: checks.filter((item) => !item.complete).map((item) => item.label),
+    contactPermitted: Boolean(input.contactConsentAt && validEmail),
+    scoringNote: 'Deterministic lead-fit and record-completeness score, not a probability of purchase or revenue forecast.',
+  };
+}
+
 function calculateLeadPriority(input: {
   companyName?: string | null; source?: string | null; awardAmount?: unknown;
   description?: string | null; contactName?: string | null; email?: string | null; website?: string | null;
 }) {
   const description = input.description || '';
+  if (input.source === 'buyer_inquiry' && Number.isInteger((input as { score?: number }).score)) {
+    const score = Math.max(0, Math.min(100, Number((input as { score?: number }).score)));
+    return { score, priorityReasons: ['Opted-in buyer inquiry', 'Buyer-fit score based on submitted information'], priorityBlockers: [] };
+  }
   const checks = [
     { label: 'Company identified', points: 10, complete: Boolean(input.companyName?.trim()) },
     { label: 'Award amount available', points: 5, complete: input.awardAmount !== null && input.awardAmount !== undefined && Number.isFinite(Number(input.awardAmount)) },
@@ -44,6 +86,98 @@ function calculateLeadPriority(input: {
 export function createPipelineRouter(prisma: PrismaClient, auth: express.RequestHandler) {
   const router = express.Router();
   router.use(auth);
+
+
+  // Admin-only buyer queue. Anonymous marketplace searches are counted separately;
+  // only submitted inquiries with recorded contact permission enter the contactable queue.
+  router.get('/buyer-demand', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required for buyer contact records.' });
+    try {
+      const [events, anonymousSearches] = await Promise.all([
+        prisma.buyerDemandEvent.findMany({
+          where: { buyerEmail: { not: null }, contactConsentAt: { not: null } },
+          orderBy: { createdAt: 'desc' }, take: 100,
+          select: { id: true, query: true, category: true, buyerName: true, buyerEmail: true, companyName: true,
+            interest: true, message: true, status: true, contactConsentAt: true, createdAt: true },
+        }),
+        prisma.buyerDemandEvent.count({ where: { buyerEmail: null } }),
+      ]);
+      const eventIds = events.map((event) => event.id);
+      const existingLeads = eventIds.length ? await prisma.lead.findMany({
+        where: { source: 'buyer_inquiry', sourceRecordId: { in: eventIds } },
+        select: { id: true, sourceRecordId: true, stage: true },
+      }) : [];
+      const leadByEvent = new Map(existingLeads.map((lead) => [lead.sourceRecordId, lead]));
+      const inquiries = events.map((event) => ({
+        ...event,
+        ...scoreBuyerInquiry(event),
+        linkedLead: leadByEvent.get(event.id) ?? null,
+      }));
+      const counts = {
+        optedInInquiries: inquiries.length,
+        readyForReview: inquiries.filter((item) => item.qualificationStatus === 'READY_FOR_HUMAN_REVIEW').length,
+        tierA: inquiries.filter((item) => item.tier === 'A').length,
+        tierB: inquiries.filter((item) => item.tier === 'B').length,
+        tierC: inquiries.filter((item) => item.tier === 'C').length,
+        anonymousSearches,
+      };
+      return res.json({
+        ok: true, updatedAt: new Date().toISOString(), salesTeam, counts, inquiries,
+        process: ['Capture explicit buyer inquiry and contact permission', 'Score submitted evidence and identify qualification gaps',
+          'Human reviews and imports an opted-in inquiry', 'Discovery confirms use case, requirements, timing, budget, and decision process',
+          'Prepare a tailored proposal and mutual action plan', 'Human confirms agreement; only a verified paid order counts as a sale',
+          'Customer success reviews onboarding and renewal needs'],
+        governance: { automatedContact: false, automaticStageChanges: false, automaticDiscounts: false, paymentExecution: false },
+      });
+    } catch (error) {
+      console.error('Buyer sales queue failed', error);
+      return res.status(500).json({ error: 'Unable to load the buyer sales queue.' });
+    }
+  });
+
+  // Convert a consented inquiry into the existing sales pipeline. The stable source key
+  // makes repeated imports idempotent; no email, introduction, offer, or payment is sent.
+  router.post('/buyer-demand/:id/convert', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required.' });
+    try {
+      const inquiry = await prisma.buyerDemandEvent.findUnique({ where: { id: req.params.id } });
+      if (!inquiry) return res.status(404).json({ error: 'Buyer inquiry not found.' });
+      const score = scoreBuyerInquiry(inquiry);
+      if (!inquiry.contactConsentAt || !score.contactPermitted) {
+        return res.status(409).json({ error: 'A recorded buyer contact permission and valid email are required before adding this inquiry to the contactable sales pipeline.' });
+      }
+      const companyName = inquiry.companyName?.trim() || inquiry.buyerName?.trim() || 'Marketplace buyer inquiry';
+      const sourceKey = `buyer-inquiry:${inquiry.id}`;
+      const description = [
+        `Buyer interest: ${inquiry.interest || 'not specified'}`,
+        `Category: ${inquiry.category || 'not specified'}`,
+        inquiry.message ? `Buyer message: ${inquiry.message}` : '',
+        `Buyer intent score: ${score.score}/100 (tier ${score.tier})`,
+      ].filter(Boolean).join(' • ').slice(0, 3000);
+      const lead = await prisma.lead.upsert({
+        where: { sourceKey },
+        create: {
+          id: randomUUID(), ownerId: user.id, source: 'buyer_inquiry', sourceRecordId: inquiry.id, sourceKey,
+          companyName, contactName: inquiry.buyerName, email: inquiry.buyerEmail, description, score: score.score,
+          notes: 'Imported from a buyer inquiry with recorded contact permission. Human review required before outreach.',
+          activities: { create: { type: 'buyer_inquiry_imported', description: `Opted-in buyer inquiry imported. Score ${score.score}/100 (tier ${score.tier}). No outreach sent.` } },
+        },
+        update: { companyName, contactName: inquiry.buyerName, email: inquiry.buyerEmail, description, score: score.score },
+        select: { id: true, companyName: true, email: true, score: true, stage: true, source: true },
+      });
+      return res.status(201).json({
+        ok: true, lead, score,
+        note: 'Inquiry added to the sales pipeline. This is not a sale. No message was sent and no deal stage was changed.',
+      });
+    } catch (error) {
+      console.error('Buyer inquiry conversion failed', error);
+      return res.status(500).json({ error: 'Unable to add this buyer inquiry to the sales pipeline.' });
+    }
+  });
 
   router.get('/leads', async (req, res) => {
     const user = (req as AuthReq).user;
