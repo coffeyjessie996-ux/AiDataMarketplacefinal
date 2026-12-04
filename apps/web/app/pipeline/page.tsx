@@ -28,6 +28,21 @@ type Lead = {
   notes?: string | null; nextFollowUpAt?: string | null; updatedAt: string;
 };
 
+type BuyerInquiry = {
+  id: string; buyerName: string | null; buyerEmail: string | null; companyName: string | null;
+  interest: string | null; message: string | null; category: string | null; createdAt: string;
+  contactConsentAt: string | null; score: number; tier: 'A' | 'B' | 'C';
+  qualificationStatus: string; factors: string[]; gaps: string[];
+  linkedLead: { id: string; stage: string } | null;
+};
+type BuyerSalesBoard = {
+  updatedAt: string;
+  salesTeam: { id: string; title: string; mandate: string; authority: string }[];
+  counts: { optedInInquiries: number; readyForReview: number; tierA: number; tierB: number; tierC: number; anonymousSearches: number };
+  inquiries: BuyerInquiry[];
+  process: string[];
+};
+
 export default function PipelinePage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -47,6 +62,11 @@ export default function PipelinePage() {
   const [gmailBusy, setGmailBusy] = useState(false);
   const [sendApproval, setSendApproval] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
+  const [buyerBoard, setBuyerBoard] = useState<BuyerSalesBoard | null>(null);
+  const [buyerBoardBusy, setBuyerBoardBusy] = useState(false);
+  const [buyerConvertBusy, setBuyerConvertBusy] = useState('');
+  const [buyerBoardMessage, setBuyerBoardMessage] = useState('');
+  const [buyerBoardError, setBuyerBoardError] = useState('');
 
   const headers = () => {
     const token = localStorage.getItem('auth_token');
@@ -76,6 +96,20 @@ export default function PipelinePage() {
   }, [query]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadBuyerBoard(); }, [loadBuyerBoard]);
+
+  const loadBuyerBoard = useCallback(async () => {
+    setBuyerBoardError('');
+    try {
+      const response = await fetch(API + '/pipeline/buyer-demand', { headers: headers(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 403) { setBuyerBoard(null); return; }
+      if (!response.ok) throw new Error(data.error || 'Could not load buyer sales queue.');
+      setBuyerBoard(data as BuyerSalesBoard);
+    } catch (e) {
+      setBuyerBoardError(e instanceof Error ? e.message : 'Could not load buyer sales queue.');
+    }
+  }, []);
 
   const loadGmailStatus = useCallback(async () => {
     try {
@@ -122,6 +156,23 @@ export default function PipelinePage() {
       setCompanyName(''); setMessage('Lead added.'); await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not add lead.'); }
     finally { setBusy(false); }
+  };
+
+  const importBuyerInquiry = async (inquiry: BuyerInquiry) => {
+    setBuyerConvertBusy(inquiry.id); setBuyerBoardMessage(''); setBuyerBoardError('');
+    try {
+      const response = await fetch(`${API}/pipeline/buyer-demand/${inquiry.id}/convert`, {
+        method: 'POST', headers: headers(), body: '{}',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not add buyer inquiry to the sales pipeline.');
+      setBuyerBoardMessage(`${data.lead.companyName} added to the sales pipeline at NEW stage. No message was sent.`);
+      await Promise.all([load(), loadBuyerBoard()]);
+    } catch (e) {
+      setBuyerBoardError(e instanceof Error ? e.message : 'Could not import buyer inquiry.');
+    } finally {
+      setBuyerConvertBusy('');
+    }
   };
 
   const createAiDraft = async (lead: Lead) => {
@@ -256,6 +307,62 @@ export default function PipelinePage() {
           <p style={{ color: '#93a4bd', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>{revenue.revenueDefinition} {revenue.pipelineDefinition}</p>
         </> : <p style={{ color: '#93a4bd' }}>Loading live revenue and pipeline figures…</p>}
       </section>
+
+      {buyerBoard && <section aria-label="AI buyer sales team" style={{ background: '#101a2b', border: '1px solid #0f766e', borderRadius: 12, padding: 18, margin: '22px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <div><p style={{ color: '#5eead4', letterSpacing: 1.6, fontSize: 11, fontWeight: 700, margin: 0 }}>AI SALES DIVISION</p><h2 style={{ margin: '6px 0' }}>Buyer qualification &amp; deal closers</h2></div>
+          <button onClick={() => void loadBuyerBoard()} disabled={buyerBoardBusy} style={{ padding: '9px 12px', background: '#0f766e', color: 'white', border: 0, borderRadius: 7 }}>{buyerBoardBusy ? 'Refreshing…' : 'Refresh buyer queue'}</button>
+        </div>
+        <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>This is the buyer side of the business, separate from supplier research and public job leads. Only buyer inquiries with a recorded contact-permission timestamp appear with contact details. Scores measure submitted information and fit signals—not purchase probability.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 9, margin: '14px 0' }}>
+          {[
+            ['Opted-in inquiries', buyerBoard.counts.optedInInquiries],
+            ['Ready for review', buyerBoard.counts.readyForReview],
+            ['Tier A', buyerBoard.counts.tierA],
+            ['Tier B', buyerBoard.counts.tierB],
+            ['Tier C', buyerBoard.counts.tierC],
+            ['Anonymous searches', buyerBoard.counts.anonymousSearches],
+          ].map(([label, value]) => <div key={String(label)} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+            <div style={{ color: '#93a4bd', fontSize: 11 }}>{label}</div><strong style={{ fontSize: 22 }}>{value}</strong>
+          </div>)}
+        </div>
+        <h3 style={{ marginBottom: 8 }}>Sales team roles</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 9 }}>
+          {buyerBoard.salesTeam.map(role => <article key={role.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+            <strong style={{ fontSize: 13 }}>{role.title}</strong>
+            <p style={{ color: '#b8c6d9', fontSize: 12, lineHeight: 1.45 }}>{role.mandate}</p>
+            <p style={{ color: '#fbbf24', fontSize: 11, lineHeight: 1.4, marginBottom: 0 }}>Authority: {role.authority}</p>
+          </article>)}
+        </div>
+        <h3 style={{ margin: '18px 0 8px' }}>Buyer process</h3>
+        <ol style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.65, paddingLeft: 22 }}>
+          {buyerBoard.process.map((step, index) => <li key={index}>{step}</li>)}
+        </ol>
+        <h3 style={{ margin: '18px 0 8px' }}>Opted-in buyer inquiry queue ({buyerBoard.inquiries.length})</h3>
+        {buyerBoard.inquiries.length === 0 ? <p style={{ color: '#94a3b8' }}>No consented buyer inquiries are currently available. Anonymous marketplace searches are counted separately and are not treated as contacts.</p> :
+          <div style={{ display: 'grid', gap: 10 }}>
+            {buyerBoard.inquiries.map(inquiry => <article key={inquiry.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 9, padding: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+                <div><strong>{inquiry.companyName || 'Company not supplied'}</strong><div style={{ color: '#93a4bd', fontSize: 12, marginTop: 3 }}>{inquiry.buyerName || 'Buyer name not supplied'} · {inquiry.buyerEmail}</div></div>
+                <div style={{ textAlign: 'right' }}><strong style={{ fontSize: 22 }}>{inquiry.score}/100</strong><div style={{ color: inquiry.tier === 'A' ? '#86efac' : inquiry.tier === 'B' ? '#fbbf24' : '#93a4bd', fontSize: 11 }}>TIER {inquiry.tier} · {inquiry.qualificationStatus.replaceAll('_', ' ')}</div></div>
+              </div>
+              <p style={{ color: '#cbd5e1', fontSize: 13, margin: '8px 0' }}>Interest: {inquiry.interest || 'Not supplied'} · Category: {inquiry.category || 'Not supplied'}</p>
+              {inquiry.message && <p style={{ color: '#a8b6ca', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{inquiry.message}</p>}
+              <div style={{ color: '#86efac', fontSize: 11 }}>Contact permission recorded: {new Date(inquiry.contactConsentAt || inquiry.createdAt).toLocaleDateString()}</div>
+              <div style={{ color: '#93a4bd', fontSize: 11, marginTop: 6 }}>Scoring evidence: {inquiry.factors.join(' · ') || 'Limited submitted information'}</div>
+              {inquiry.gaps.length > 0 && <div style={{ color: '#fbbf24', fontSize: 11, marginTop: 5 }}>Qualification gaps: {inquiry.gaps.join(' · ')}</div>}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+                {inquiry.linkedLead ? <span style={{ color: '#86efac', fontSize: 12 }}>Already in pipeline · {inquiry.linkedLead.stage}</span> :
+                  <button onClick={() => void importBuyerInquiry(inquiry)} disabled={Boolean(buyerConvertBusy)} style={{ padding: '8px 11px', background: '#0f766e', color: 'white', border: 0, borderRadius: 6 }}>{buyerConvertBusy === inquiry.id ? 'Adding…' : 'Add to sales pipeline'}</button>}
+                <span style={{ color: '#93a4bd', fontSize: 11 }}>Submitted {new Date(inquiry.createdAt).toLocaleDateString()}</span>
+              </div>
+            </article>)}
+          </div>}
+        {buyerBoardMessage && <p role="status" style={{ color: '#bbf7d0', background: '#123329', borderRadius: 7, padding: 10 }}>{buyerBoardMessage}</p>}
+        {buyerBoardError && <p role="alert" style={{ color: '#fecaca', background: '#451a1a', borderRadius: 7, padding: 10 }}>{buyerBoardError}</p>}
+        <p style={{ color: '#8291a7', fontSize: 11, marginBottom: 0 }}>Scoring rubric: explicit contact permission 25, valid email 20, company 10, buyer name 5, selected interest 15, specific message 10, category 5, stated budget range 10. Tier A 80+, B 60–79, C below 60. This is a triage score only. No automatic outreach, stage changes, discounts, offers, or payments.</p>
+      </section>}
+      {buyerBoardError && !buyerBoard && <p role="alert" style={{ color: '#fecaca' }}>{buyerBoardError}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 10, margin: '22px 0' }}>
         {stages.map(stage => <div key={stage} style={{ background: '#111c2e', border: '1px solid #26364d', borderRadius: 10, padding: 14 }}>
           <div style={{ color: '#93a4bd', fontSize: 11 }}>{stage}</div><strong style={{ fontSize: 24 }}>{counts[stage] ?? 0}</strong>
