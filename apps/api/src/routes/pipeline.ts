@@ -58,6 +58,7 @@ function scoreBuyerInquiry(input: {
   ];
   let score = checks.reduce((total, item) => total + (item.complete ? item.points : 0), 0);
   if (!input.contactConsentAt) score = Math.min(score, 49);
+  if (internalOrTestRecord) score = 0;
   const tier = score >= 80 ? 'A' : score >= 60 ? 'B' : 'C';
   return {
     score, tier,
@@ -146,10 +147,13 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
       }));
       const counts = {
         optedInInquiries: inquiries.length,
+        externalBuyerInquiries: inquiries.filter((item) => item.contactPermitted).length,
+        internalTestRecords: inquiries.filter((item) => item.qualificationStatus === 'INTERNAL_OR_TEST_RECORD').length,
+        needsQualification: inquiries.filter((item) => item.qualificationStatus === 'NEEDS_QUALIFICATION').length,
         readyForReview: inquiries.filter((item) => item.qualificationStatus === 'READY_FOR_HUMAN_REVIEW').length,
-        tierA: inquiries.filter((item) => item.tier === 'A').length,
-        tierB: inquiries.filter((item) => item.tier === 'B').length,
-        tierC: inquiries.filter((item) => item.tier === 'C').length,
+        tierA: inquiries.filter((item) => item.contactPermitted && item.tier === 'A').length,
+        tierB: inquiries.filter((item) => item.contactPermitted && item.tier === 'B').length,
+        tierC: inquiries.filter((item) => item.contactPermitted && item.tier === 'C').length,
         anonymousSearches,
       };
       return res.json({
