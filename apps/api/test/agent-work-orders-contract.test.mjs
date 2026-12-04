@@ -27,7 +27,7 @@ test('agent execution cannot start before a human-approved work order', () => {
 });
 
 test('a separate quality review must pass before checkout can be created', () => {
-  assert.match(route, /Independent quality auditor/);
+  assert.match(route, /independent quality auditor/);
   assert.match(route, /verdict: z\.enum\(\['PASS', 'NEEDS_REVISION'\]\)/);
   assert.match(route, /order\.status !== 'QA_PASSED'/);
   assert.match(route, /STRIPE_CHECKOUT_ENABLED !== 'true'/);
