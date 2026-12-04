@@ -557,6 +557,71 @@ export function createCronRouter(prisma: PrismaClient) {
   });
 
 
+  // Consent-gated buyer inquiry intake: internal CRM only, never outbound contact.
+  router.get('/sales/qualify-consented-inquiries', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled buyer qualification is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled buyer qualification.' });
+
+    const taskId = await startAgentTask(prisma, 'SDR / Buyer Inquiry Intake', 'Import opted-in buyer inquiries into the sales pipeline');
+    try {
+      const admin = await prisma.user.findFirst({ where: { role: 'ADMIN', status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      if (!admin) throw new Error('No active administrator is available to own buyer inquiry leads.');
+      const inquiries = await prisma.buyerDemandEvent.findMany({
+        where: { contactConsentAt: { not: null }, buyerEmail: { not: null } },
+        orderBy: { createdAt: 'asc' }, take: 100,
+      });
+      let imported = 0;
+      let skipped = 0;
+      let failed = 0;
+      for (const inquiry of inquiries) {
+        const email = inquiry.buyerEmail?.trim() || '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skipped++; continue; }
+        try {
+          const budgetKnown = Boolean(inquiry.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(inquiry.message));
+          const score = (inquiry.contactConsentAt ? 25 : 0) + (email ? 20 : 0)
+            + (inquiry.companyName?.trim() ? 10 : 0) + (inquiry.buyerName?.trim() ? 5 : 0)
+            + (inquiry.interest?.trim() ? 15 : 0)
+            + (inquiry.message?.trim() && inquiry.message.trim().length >= 25 ? 10 : 0)
+            + (inquiry.category?.trim() ? 5 : 0) + (budgetKnown ? 10 : 0);
+          const companyName = inquiry.companyName?.trim() || inquiry.buyerName?.trim() || 'Marketplace buyer inquiry';
+          const sourceKey = \`buyer-inquiry:\${inquiry.id}\`;
+          const description = [
+            \`Buyer interest: \${inquiry.interest || 'not specified'}\`,
+            \`Category: \${inquiry.category || 'not specified'}\`,
+            inquiry.message ? \`Buyer message: \${inquiry.message}\` : '',
+            \`Buyer inquiry triage score: \${score}/100 (tier \${score >= 80 ? 'A' : score >= 60 ? 'B' : 'C'})\`,
+          ].filter(Boolean).join(' • ').slice(0, 3000);
+          const existing = await prisma.lead.findUnique({ where: { sourceKey }, select: { id: true } });
+          await prisma.lead.upsert({
+            where: { sourceKey },
+            create: {
+              id: randomUUID(), ownerId: admin.id, source: 'buyer_inquiry', sourceRecordId: inquiry.id, sourceKey,
+              companyName, contactName: inquiry.buyerName, email, description, score,
+              notes: 'Imported automatically from an inquiry with recorded contact permission and a valid email. Human review required before outreach.',
+              activities: { create: { type: 'buyer_inquiry_imported', description: \`Opted-in inquiry imported by scheduled SDR intake. Score \${score}/100. No outreach sent.\` } },
+            },
+            update: {},
+          });
+          if (!existing) imported++;
+        } catch (error) {
+          failed++;
+          console.error('Scheduled buyer inquiry import failed', { inquiryId: inquiry.id, error });
+        }
+      }
+      await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
+        message: \`Read \${inquiries.length} opted-in inquiries; created \${imported} sales leads; skipped \${skipped} invalid emails; failures \${failed}. No outreach or external contact was made.\`,
+        recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed,
+      });
+      return res.json({ ok: true, agent: 'SDR / Buyer Inquiry Intake', executionMode: 'consent_gated_internal_crm_import',
+        recordsFetched: inquiries.length, leadsCreated: imported, skippedInvalidEmail: skipped, failed, externalContactMade: false });
+    } catch (error) {
+      console.error('Scheduled buyer inquiry intake failed', error);
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Scheduled opted-in buyer inquiry intake failed.', recordsFailed: 1 });
+      return res.status(500).json({ error: 'Scheduled buyer inquiry intake failed; the failure was recorded.' });
+    }
+  });
+
   // Daily executive operating cycle: measures real production records and records
   // one auditable CEO/Chief-of-Staff run. It assigns priorities, but does not
   // pretend that specialist agents or external actions ran autonomously.
