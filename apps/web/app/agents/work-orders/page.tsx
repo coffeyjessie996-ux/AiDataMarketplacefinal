@@ -33,6 +33,7 @@ export default function AgentWorkOrdersPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [expanded, setExpanded] = useState('');
+  const [checkoutUrl, setCheckoutUrl] = useState('');
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -85,8 +86,8 @@ export default function AgentWorkOrdersPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Action could not be completed.');
       if (action === 'checkout' && data.checkoutUrl) {
-        window.open(data.checkoutUrl, '_blank', 'noopener,noreferrer');
-        setNotice('Stripe Checkout opened. Payment is not revenue until the signed Stripe webhook confirms settlement.');
+        setCheckoutUrl(data.checkoutUrl);
+        setNotice('Hosted Stripe Checkout is ready. Copy or open the link yourself; it has not been sent to the buyer. Payment is not revenue until the signed Stripe webhook confirms settlement.');
       } else setNotice(data.message || 'Work order updated.');
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Action could not be completed.'); }
@@ -142,6 +143,7 @@ export default function AgentWorkOrdersPage() {
 
       {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
       {notice && <p role="status" style={{ padding: 12, background: '#17263a', color: '#bfdbfe', borderRadius: 8 }}>{notice}</p>}
+      {checkoutUrl && <p style={{ padding: 12, background: '#101a2b', border: '1px solid #334155', borderRadius: 8, overflowWrap: 'anywhere' }}><a href={checkoutUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open hosted Stripe Checkout ↗</a> · <button type="button" onClick={() => { void navigator.clipboard?.writeText(checkoutUrl); }} style={secondary}>Copy payment link</button></p>
       <section>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><h2>Work orders · {items.length}</h2><button type="button" onClick={() => void load()} style={secondary}>Refresh</button></div>
         {!items.length && <p style={{ color: '#94a3b8' }}>No work orders have been recorded. No demo buyers or sample revenue are preloaded.</p>}
