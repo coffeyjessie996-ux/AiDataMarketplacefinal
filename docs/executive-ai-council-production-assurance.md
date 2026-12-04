@@ -43,11 +43,22 @@ This is an AI decision-support system, not a claim that the agents hold real MBA
 - Payments are reconciled from Stripe/payment-provider evidence; agents never create or mark a payment as paid.
 - The risk/rights agent can block a product from being recommended for publication when evidence is missing or rights are unclear. Only a human can clear the hold.
 
-## Implementation sequence
+## Implementation status
 
-1. Add role definitions and a shared evidence-based executive report contract to the existing agent catalog.
-2. Build read-only production, revenue, buyer-funnel, product-quality, and rights scorecards using existing database and health telemetry.
-3. Add a CEO orchestration report and independent audit that flags contradictions and missing evidence.
+The first read-only layer is implemented on a development branch:
+
+- `GET /agents/executive/council` returns the nine executive role definitions and governance boundaries.
+- `GET /agents/executive/scorecard` returns seller-scoped or admin-wide database metrics for paid-order records, refunds, subscription run-rate, pipeline, demand events, listings, rights-review records, and agent job outcomes.
+- `POST /agents/executive/review` creates a rules-based CEO / independent-auditor review and records it in the agent activity log.
+- The existing `/agents` page displays the council, current scorecard, evidence-based priorities, and audit limitations.
+
+This is a governance and reporting foundation, not yet nine independently reasoning LLM agents. The CEO review currently uses deterministic rules. It does not claim professional credentials or certify uptime, Stripe settlement, legal compliance, or profitability.
+
+## Remaining implementation sequence
+
+1. Validate API and frontend builds plus the database queries against the production schema without changing production.
+2. Add individual specialist review outputs using an available, budget-controlled model provider, with evidence references and confidence scores.
+3. Add genuine production health probes, Stripe webhook reconciliation, fee/refund/dispute accounting, and source-rights evidence checks.
 4. Add approval-gated action proposals with immutable audit records; keep execution disabled until individually reviewed.
 5. Add scheduled reporting only after idempotency, alerting, ownership, and failure handling are tested.
 
