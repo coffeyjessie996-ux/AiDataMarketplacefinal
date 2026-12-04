@@ -585,12 +585,12 @@ export function createCronRouter(prisma: PrismaClient) {
             + (inquiry.message?.trim() && inquiry.message.trim().length >= 25 ? 10 : 0)
             + (inquiry.category?.trim() ? 5 : 0) + (budgetKnown ? 10 : 0);
           const companyName = inquiry.companyName?.trim() || inquiry.buyerName?.trim() || 'Marketplace buyer inquiry';
-          const sourceKey = \`buyer-inquiry:\${inquiry.id}\`;
+          const sourceKey = `buyer-inquiry:${inquiry.id}`;
           const description = [
-            \`Buyer interest: \${inquiry.interest || 'not specified'}\`,
-            \`Category: \${inquiry.category || 'not specified'}\`,
-            inquiry.message ? \`Buyer message: \${inquiry.message}\` : '',
-            \`Buyer inquiry triage score: \${score}/100 (tier \${score >= 80 ? 'A' : score >= 60 ? 'B' : 'C'})\`,
+            `Buyer interest: ${inquiry.interest || 'not specified'}`,
+            `Category: ${inquiry.category || 'not specified'}`,
+            inquiry.message ? `Buyer message: ${inquiry.message}` : '',
+            `Buyer inquiry triage score: ${score}/100 (tier ${score >= 80 ? 'A' : score >= 60 ? 'B' : 'C'})`,
           ].filter(Boolean).join(' • ').slice(0, 3000);
           const existing = await prisma.lead.findUnique({ where: { sourceKey }, select: { id: true } });
           await prisma.lead.upsert({
@@ -599,7 +599,7 @@ export function createCronRouter(prisma: PrismaClient) {
               id: randomUUID(), ownerId: admin.id, source: 'buyer_inquiry', sourceRecordId: inquiry.id, sourceKey,
               companyName, contactName: inquiry.buyerName, email, description, score,
               notes: 'Imported automatically from an inquiry with recorded contact permission and a valid email. Human review required before outreach.',
-              activities: { create: { type: 'buyer_inquiry_imported', description: \`Opted-in inquiry imported by scheduled SDR intake. Score \${score}/100. No outreach sent.\` } },
+              activities: { create: { type: 'buyer_inquiry_imported', description: `Opted-in inquiry imported by scheduled SDR intake. Score ${score}/100. No outreach sent.` } },
             },
             update: {},
           });
@@ -610,7 +610,7 @@ export function createCronRouter(prisma: PrismaClient) {
         }
       }
       await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
-        message: \`Read \${inquiries.length} opted-in inquiries; created \${imported} sales leads; skipped \${skipped} invalid emails; failures \${failed}. No outreach or external contact was made.\`,
+        message: `Read ${inquiries.length} opted-in inquiries; created ${imported} sales leads; skipped ${skipped} invalid emails; failures ${failed}. No outreach or external contact was made.`,
         recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed,
       });
       return res.json({ ok: true, agent: 'SDR / Buyer Inquiry Intake', executionMode: 'consent_gated_internal_crm_import',
