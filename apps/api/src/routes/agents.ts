@@ -1312,47 +1312,58 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     const user = (req as AuthReq).user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     try {
-      const scorecardResponse = await new Promise<Record<string, any>>((resolve, reject) => {
-        const mockRes = {
-          statusCode: 200,
-          status(code: number) { this.statusCode = code; return this; },
-          json(payload: Record<string, any>) { if (this.statusCode >= 400) reject(new Error(String(payload.error ?? 'Scorecard failed'))); else resolve(payload); return this; },
-        };
-        const mockReq = { ...(req as any), user } as express.Request;
-        void (async () => {
-          // Reuse the same database-backed calculation through the endpoint-independent function below.
-          const [paid, failed, qualified] = await Promise.all([
-            prisma.order.count({ where: user.role === 'admin' ? { status: 'PAID' } : { status: 'PAID', dataset: { sellerId: user.id } } }),
-            prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: new Date(Date.now() - 86400000) } } }),
-            prisma.lead.count({ where: user.role === 'admin' ? { stage: 'QUALIFIED' } : { ownerId: user.id, stage: 'QUALIFIED' } }),
-          ]);
-          const recommendations = [];
-          if (paid === 0) recommendations.push({ owner: 'CRO', priority: 'CRITICAL', action: 'Acquire and convert the first independent buyer; verify the payment webhook before recognizing revenue.' });
-          if (qualified === 0) recommendations.push({ owner: 'CRO', priority: 'HIGH', action: 'Qualify buyer intent, budget, use case, and decision process; separate buyers from supplier leads.' });
-          if (failed > 0) recommendations.push({ owner: 'COO / CTO', priority: 'HIGH', action: 'Investigate failed jobs and document verified fixes.' });
-          if (!recommendations.length) recommendations.push({ owner: 'CEO', priority: 'NORMAL', action: 'Continue the daily scorecard review and remove the largest evidenced bottleneck.' });
-          const report = {
-            ok: true, generatedAt: new Date().toISOString(),
-            chair: 'AI CEO / Chief of Staff', audit: 'Independent Auditor',
-            recommendations,
-            auditFinding: 'This review is rules-based. It does not prove uptime, legal compliance, customer demand, Stripe settlement, or profitability.',
-            authority: 'READ_ONLY_NO_EXTERNAL_ACTIONS',
-          };
-          resolve(report);
-        })().catch(reject);
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [paidOrders, failedTasks, qualifiedLeads, activeSubscriptions] = await Promise.all([
+        prisma.order.count({ where: user.role === 'admin' ? { status: 'PAID' } : { status: 'PAID', dataset: { sellerId: user.id } } }),
+        prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
+        prisma.lead.count({ where: user.role === 'admin' ? { stage: 'QUALIFIED' } : { ownerId: user.id, stage: 'QUALIFIED' } }),
+        prisma.marketplaceSubscription.count({ where: user.role === 'admin' ? { status: 'ACTIVE' } : { status: 'ACTIVE', dataset: { sellerId: user.id } } }),
+      ]);
+      const recommendations: Array<{ owner: string; priority: string; action: string }> = [];
+      if (paidOrders === 0) recommendations.push({
+        owner: 'CRO', priority: 'CRITICAL',
+        action: 'Acquire and convert the first independent buyer; verify the payment webhook and provider settlement before recognizing revenue.',
       });
+      if (qualifiedLeads === 0) recommendations.push({
+        owner: 'CRO', priority: 'HIGH',
+        action: 'Qualify buyer intent, budget, use case, and decision process; separate buyers from supplier leads.',
+      });
+      if (failedTasks > 0) recommendations.push({
+        owner: 'COO / CTO', priority: 'HIGH',
+        action: 'Investigate failed jobs, document root causes, and verify fixes.',
+      });
+      if (recommendations.length === 0) recommendations.push({
+        owner: 'CEO / Chief of Staff', priority: 'NORMAL',
+        action: 'Continue daily evidence reviews and remove the largest measured conversion or reliability bottleneck.',
+      });
+      const auditFinding = [
+        'Rules-based review only; it is not a professional certification.',
+        'Database PAID status must be reconciled to Stripe settlement, fees, refunds, and disputes.',
+        'Active subscriptions are not proof of cash collected in this reporting period.',
+        'Application uptime, latency, checkout webhook delivery, and legal clearance are not certified by this review.',
+      ];
+      const report = {
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        chair: 'AI CEO / Chief of Staff',
+        independentAuditor: 'Independent Audit / Red-Team Agent',
+        snapshot: { paidOrders, qualifiedLeads, activeSubscriptions, failedAgentTasksLast24Hours: failedTasks },
+        recommendations,
+        auditFinding,
+        authority: 'READ_ONLY_NO_EXTERNAL_ACTIONS',
+      };
       const task = await prisma.agentTaskRun.create({
         data: {
           agentName: 'AI CEO / Chief of Staff + Independent Auditor',
           agentType: 'executive_council',
           taskName: 'Daily executive production and revenue review',
           status: 'COMPLETED',
-          message: JSON.stringify(scorecardResponse).slice(0, 500),
-          recordsFetched: 3, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
+          message: JSON.stringify({ recommendations, auditFinding }).slice(0, 500),
+          recordsFetched: 4, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
         },
         select: { id: true, startedAt: true },
       });
-      return res.json({ ...scorecardResponse, taskId: task.id, note: 'Read-only executive review recorded. No outreach, listing changes, deployments, purchases, or payments were executed.' });
+      return res.json({ ...report, taskId: task.id, note: 'Read-only executive review recorded. No outreach, listing changes, deployments, purchases, or payments were executed.' });
     } catch (error) {
       console.error('Executive review failed', error);
       return res.status(500).json({ error: 'Executive review could not be completed.' });
