@@ -138,7 +138,8 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         anonymousSearches,
       };
       return res.json({
-        ok: true, updatedAt: new Date().toISOString(), salesTeam, counts, inquiries,\n        weatherProspects: weatherProspects.map((item) => ({ ...item, inPipeline: importedWeatherIds.has(item.id) })),
+        ok: true, updatedAt: new Date().toISOString(), salesTeam, counts, inquiries,
+        weatherProspects: weatherProspects.map((item) => ({ ...item, inPipeline: importedWeatherIds.has(item.id) })),
         process: ['Capture explicit buyer inquiry and contact permission', 'Score submitted evidence and identify qualification gaps',
           'Human reviews and imports an opted-in inquiry', 'Discovery confirms use case, requirements, timing, budget, and decision process',
           'Prepare a tailored proposal and mutual action plan', 'Human confirms agreement; only a verified paid order counts as a sale',
