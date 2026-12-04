@@ -768,6 +768,27 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       if (event.status !== 'APPROVED_FOR_MANUAL_INTRODUCTION') {
         return res.status(409).json({ error: 'Only approved introductions can enter deal tracking.' });
       }
+      const priorStageEvents = await prisma.leadActivity.findMany({
+        where: { leadId: intro.leadId, type: 'BROKER_DEAL_STAGE_UPDATED' },
+        orderBy: { createdAt: 'desc' }, take: 100, select: { description: true },
+      });
+      const latestStage = priorStageEvents.map((item) => {
+        try { return JSON.parse(item.description) as Record<string, unknown>; } catch { return {}; }
+      }).find((item) => item.introductionActivityId === activityId);
+      const currentStage = typeof latestStage?.stage === 'string' ? latestStage.stage : 'INTRODUCTION_APPROVED';
+      const evidenceRequiredStages = ['CONTRACTED', 'FULFILLED', 'WON'];
+      if (evidenceRequiredStages.includes(stage) && note.length < 30) {
+        return res.status(400).json({ error: 'Add at least 30 characters describing the agreement or fulfillment evidence before recording this milestone.' });
+      }
+      if (stage === 'FULFILLED' && !['CONTRACTED', 'FULFILLED'].includes(currentStage)) {
+        return res.status(409).json({ error: 'A deal must be recorded as CONTRACTED before it can be marked FULFILLED.' });
+      }
+      if (stage === 'WON' && !['FULFILLED', 'WON'].includes(currentStage)) {
+        return res.status(409).json({ error: 'A deal must be recorded as FULFILLED before it can be marked WON.' });
+      }
+      if (currentStage === 'WON' && stage !== 'WON') {
+        return res.status(409).json({ error: 'A WON deal is terminal; use the commission ledger for receipt verification or reversal.' });
+      }
       const forecast = expectedValueCents == null || commissionPercent == null
         ? null : Math.round(expectedValueCents * commissionPercent / 100);
       await prisma.leadActivity.create({
