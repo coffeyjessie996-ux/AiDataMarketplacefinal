@@ -36,8 +36,10 @@ type BuyerInquiry = {
   linkedLead: { id: string; stage: string } | null;
 };
 type WeatherProspect = {
-  id: string; companyName: string; city: string; address: string; phone: string;
+  id: string; companyName: string; city: string; address?: string; phone?: string;
   category: string; fitRationale: string; caveat: string; inPipeline: boolean;
+  marketTier?: string; website?: string; sourceUrl?: string; sourceEvidence?: string;
+  targetUseCase?: string; suggestedOffer?: string;
 };
 type BuyerSalesBoard = {
   updatedAt: string;
@@ -366,15 +368,21 @@ export default function PipelinePage() {
         <ol style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.65, paddingLeft: 22 }}>
           {buyerBoard.process.map((step, index) => <li key={index}>{step}</li>)}
         </ol>
-        <h3 style={{ margin: '18px 0 8px' }}>Weather-data buyer prospecting · local research</h3>
-        <p style={{ color: '#b8c6d9', fontSize: 12, lineHeight: 1.5 }}>Public business listings suggest operational fit for localized storm alerts or weather-aware scheduling. These organizations have not expressed interest in buying. Contact details must be verified before use; no outreach is sent by importing a prospect.</p>
+        <h3 style={{ margin: '18px 0 8px' }}>Weather-data buyer prospecting · national &amp; local research ({buyerBoard.weatherProspects.length})</h3>
+        <p style={{ color: '#b8c6d9', fontSize: 12, lineHeight: 1.5 }}>Research targets sourced from official company pages or public business listings. National scale and service fit are evidence of possible relevance only—not buyer intent, budget, procurement authority, or permission to contact. Importing a prospect creates an internal research record only; no outreach is sent.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 10 }}>
           {buyerBoard.weatherProspects.map(prospect => <article key={prospect.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}><strong>{prospect.companyName}</strong><span style={{ color: '#93a4bd', fontSize: 10, whiteSpace: 'nowrap' }}>{prospect.city}</span></div>
-            <p style={{ color: '#93c5fd', fontSize: 11, margin: '6px 0' }}>{prospect.category}</p>
+            <p style={{ color: '#93c5fd', fontSize: 11, margin: '6px 0' }}>{prospect.marketTier || 'Research prospect'} · {prospect.category}</p>
             <p style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.45 }}>{prospect.fitRationale}</p>
+            {prospect.targetUseCase && <p style={{ color: '#a7f3d0', fontSize: 11, lineHeight: 1.4 }}>Potential use: {prospect.targetUseCase}</p>}
+            {prospect.suggestedOffer && <p style={{ color: '#bfdbfe', fontSize: 11, lineHeight: 1.4 }}>Offer hypothesis: {prospect.suggestedOffer}</p>}
+            {prospect.sourceEvidence && <p style={{ color: '#94a3b8', fontSize: 11, lineHeight: 1.4 }}>Evidence: {prospect.sourceEvidence}</p>}
             <p style={{ color: '#fbbf24', fontSize: 11, lineHeight: 1.4 }}>{prospect.caveat}</p>
-            <div style={{ color: '#a8b6ca', fontSize: 11 }}>Public listing phone: {prospect.phone}</div><div style={{ color: '#8291a7', fontSize: 10, marginTop: 3 }}>{prospect.address}</div>
+            {prospect.phone && <div style={{ color: '#a8b6ca', fontSize: 11 }}>Public listing phone: {prospect.phone}</div>}
+            {prospect.address && <div style={{ color: '#8291a7', fontSize: 10, marginTop: 3 }}>{prospect.address}</div>}
+            {prospect.website && <div style={{ marginTop: 8, fontSize: 11 }}><a href={prospect.website} target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>Official company website</a></div>}
+            {prospect.sourceUrl && <div style={{ marginTop: 4, fontSize: 11 }}><a href={prospect.sourceUrl} target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>Evidence source</a></div>}
             {prospect.inPipeline ? <span style={{ display: 'inline-block', marginTop: 10, color: '#86efac', fontSize: 12 }}>Already in pipeline</span> : <button onClick={() => void importWeatherProspect(prospect)} disabled={Boolean(weatherImportBusy)} style={{ marginTop: 10, padding: '8px 10px', background: '#0f766e', color: 'white', border: 0, borderRadius: 6 }}>{weatherImportBusy === prospect.id ? 'Adding…' : 'Add researched prospect'}</button>}
           </article>)}
         </div>
