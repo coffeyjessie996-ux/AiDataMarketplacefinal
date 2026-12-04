@@ -30,6 +30,7 @@ test('a separate quality review must pass before checkout can be created', () =>
   assert.match(route, /Independent quality auditor/);
   assert.match(route, /verdict: z\.enum\(\['PASS', 'NEEDS_REVISION'\]\)/);
   assert.match(route, /order\.status !== 'QA_PASSED'/);
+  assert.match(route, /STRIPE_CHECKOUT_ENABLED !== 'true'/);
   assert.match(route, /Explicit human approval is required before creating a customer payment link/);
 });
 
