@@ -74,6 +74,20 @@ export default function AgentActivityPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not load activity feed.');
       setData(result as ActivityResponse);
+      setLastUpdated(new Date().toLocaleTimeString());
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load activity feed.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+
+  const loadExecutive = useCallback(async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) return;
       const [scorecardResult, councilResult] = await Promise.allSettled([
         fetch(`${API}/agents/executive/scorecard`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
         fetch(`${API}/agents/executive/council`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }),
@@ -85,12 +99,8 @@ export default function AgentActivityPage() {
         const councilData = await councilResult.value.json();
         setExecutiveCouncil(Array.isArray(councilData.executiveCouncil) ? councilData.executiveCouncil : Array.isArray(councilData.council) ? councilData.council : []);
       }
-      setLastUpdated(new Date().toLocaleTimeString());
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load activity feed.');
-    } finally {
-      setLoading(false);
+    } catch {
+      // Keep the last successfully loaded executive snapshot visible during transient failures.
     }
   }, []);
 
@@ -135,7 +145,7 @@ export default function AgentActivityPage() {
       if (!response.ok) throw new Error(result.error || 'Executive review failed.');
       const actions = Array.isArray(result.recommendations) ? result.recommendations.map((item: { priority: string; owner: string; action: string }) => `${item.priority} — ${item.owner}: ${item.action}`).join(' | ') : 'Review completed.';
       setExecutiveFeedback(actions);
-      await load();
+      await Promise.all([load(), loadExecutive()]);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Executive review failed.';
       setExecutiveFeedback(`Review did not complete: ${message}`);
@@ -175,6 +185,12 @@ export default function AgentActivityPage() {
     const timer = window.setInterval(() => { void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  useEffect(() => {
+    void loadExecutive();
+    const timer = window.setInterval(() => { void loadExecutive(); }, 60000);
+    return () => window.clearInterval(timer);
+  }, [loadExecutive]);
 
   return (
     <main style={{ minHeight: '100vh', padding: '28px 18px', background: '#0b1220', color: '#e5edf8' }}>
