@@ -81,3 +81,18 @@ test('deal milestones require evidence notes and enforce contracted-to-fulfilled
   assert.match(adminPage, /delivery\/acceptance evidence/);
   assert.match(adminPage, /signed record is retained/);
 });
+
+
+test('approved deals support internal responsibilities with explicit owner and due date', () => {
+  assert.match(route, /router\.post\('\/broker\/admin\/deals\/:activityId\/actions', requireBrokerAdmin/);
+  assert.match(route, /router\.patch\('\/broker\/admin\/deals\/:activityId\/actions\/:actionId', requireBrokerAdmin/);
+  assert.match(route, /\['BUYER', 'SUPPLIER', 'BROKER'\]\.includes\(assignedTo\)/);
+  assert.match(route, /Only approved introductions can have deal action items/);
+  assert.match(route, /BROKER_DEAL_ACTION_UPDATED/);
+  assert.match(route, /Completion requires a note of at least 30 characters and an evidence reference/);
+  assert.match(route, /Completed action items are immutable/);
+  assert.match(adminPage, /Deal responsibilities & fulfillment checklist/);
+  assert.match(adminPage, /Assigning a party does not notify them/);
+  assert.match(adminPage, /Complete with evidence/);
+  assert.match(adminPage, /Add internal task/);
+});
