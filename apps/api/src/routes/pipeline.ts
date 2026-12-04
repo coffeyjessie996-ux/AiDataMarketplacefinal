@@ -219,7 +219,8 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
             sourceKey, companyName: prospect.companyName, description, notes, score: priority.score,
             activities: { create: { type: 'prospect_researched', description: 'Added from curated public business research. Fit hypothesis only; no buyer intent or contact permission recorded.' } },
           },
-          update: { description, notes, score: priority.score },
+          // Preserve any admin edits on repeat imports; idempotent re-imports do not overwrite lead data.
+        update: {},
         });
         if (!existing) imported++;
       }
