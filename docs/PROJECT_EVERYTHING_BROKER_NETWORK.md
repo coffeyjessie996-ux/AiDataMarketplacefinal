@@ -1,5 +1,49 @@
 # Project EVERYTHING: Buyer–Seller Broker Network
 
+> **Master direction — effective 2026-12-04.** This is the canonical operating scope for Project EVERYTHING / Global Grain of Sand. Build one worldwide, cross-industry opportunity and revenue engine on the existing production AI Data Marketplace. Do not narrow the company to weather, data, federal awards, or any single category. Do not create a replacement app, second CRM, or second payment ledger.
+
+## Global opportunity portfolio
+
+The engine searches for legitimate opportunities across these complementary verticals:
+
+1. **Weather and severe-weather intelligence:** major storms, hurricanes, tropical systems, flooding, hail, damaging wind, extreme heat, winter storms, drought, wildfire conditions, and their operational impacts. Potential buyers include contractors, roofing/restoration firms, insurers, logistics operators, utilities, agriculture, and multi-site businesses. Deliverables may include sourced event briefs, site/region alerts, work-window planning, and operational readiness reports. A forecast or hazard signal is not proof of property damage, a safety guarantee, or an emergency warning; use authoritative sources, clear uncertainty, and appropriate attribution.
+2. **Data and information products:** properly licensed weather, permits, supplier, public procurement, market, and industry intelligence.
+3. **Supplier, physical supply, and surplus matching:** verified inventory, equipment, industrial materials, and reusable by-products.
+4. **Contracts and services:** eligible paid projects, subcontracting, research, data labeling, procurement support, and other deliverable-based services.
+5. **Digital capacity and assets:** storage, compute, bandwidth, GPU capacity, software, and automation where ownership, authority, terms, and unit economics are verified.
+6. **Referral and reseller partnerships:** official programs with verified eligibility, written terms, disclosures, and auditable attribution.
+
+Weather is a strategic vertical with a distinct severe-weather opportunity; the Charlotte forecast pilot is only one possible product experiment, not the global strategy or geographic limit.
+
+## Opportunity priority rule
+
+Rank opportunities by evidence of buyer demand, lawful access and rights, verified supply/authority, time to first payment, contribution margin after all costs and fees, fulfillment feasibility, downside/compliance risk, and repeat/recurring-revenue potential. Prefer the fastest safe path to real cleared cash and repeat customers. Do not prioritize raw record volume, vanity activity, or speculative total addressable market.
+
+## Production baseline (read-only snapshot, 2026-12-04)
+
+This snapshot records the starting point so future work can be compared without confusing activity with sales:
+
+- 577 supplier research records; 309 Opportunity Scout items.
+- 341 leads: 324 USAspending research leads, 10 weather-business research leads, 6 Remote OK leads, and 1 buyer-inquiry lead. All 341 were still in NEW at the time of the query; federal award records are supplier intelligence, not buyers.
+- 4 buyer-demand events: 3 anonymous/search events and 1 new inquiry event.
+- 6 datasets and 2 listings.
+- 0 recorded orders and 0 marketplace subscriptions.
+- In the preceding seven days, production records showed 17 public-record research triage runs (53 records saved, 0 failed), 16 USAspending collector runs (4,800 records saved, 0 failed), 7 Grants.gov collector runs (1,400 records saved, 0 failed), and 1 Opportunity Scout run (309 records saved, 0 failed).
+
+These counts are dated operational facts, not performance targets and not revenue. Re-query production before making current claims. The immediate commercial bottleneck is converting verified, relevant opportunities into qualified buyer conversations and paid, fulfilled orders.
+
+## Execution and release direction
+
+- Preserve the existing production application, login, dashboard, data model, and main deployment path.
+- Treat this document and the existing executive-council production assurance document as the source of truth; update implementation status when code is merged, not when a feature is merely proposed.
+- Keep a visible distinction between connected production capabilities, planned specialist roles, and autonomous agents. A role is not deployed merely because it appears in a team chart.
+- Continue with production-safe, read-only discovery and scoring first. Any new runtime feature must pass CI, schema/security review, and production verification before it is called live.
+- No Preview deployment is part of the user's operating path.
+- External contact, personal-data sharing, paid source access, bids/applications, offers, negotiation, contracts, purchases, public publishing, refunds, payouts, and money movement remain individually approval-gated.
+- Only verified cleared payments/commissions, reconciled against processor or remittance evidence and adjusted for refunds/fees, count as revenue.
+
+---
+
 ## Purpose
 
 Extend the existing AI Data Marketplace into a consent-based opportunity and deal-matching network. The platform may identify a buyer, identify a seller, match them, qualify the opportunity, and coordinate an introduction where both sides have agreed. It must not claim to represent either side, hold funds, bind a party, or publish an offer without the required authorization.
