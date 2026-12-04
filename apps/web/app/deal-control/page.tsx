@@ -23,7 +23,7 @@ export default function DealControlCenterPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [stageDrafts, setStageDrafts] = useState<Record<string, { stage: string; expectedValue: string; commission: string; note: string }>>({});
+  const [stageDrafts, setStageDrafts] = useState<Record<string, { stage: string; expectedValue: string; commission: string; note: string; evidenceReference: string }>>({});
 
   const headers = () => {
     const token = localStorage.getItem('auth_token');
@@ -175,6 +175,7 @@ export default function DealControlCenterPage() {
                 </div>;
               })()}
               <p style={small}>Evidence gates: CONTRACTED requires a note identifying the agreement and date; FULFILLED requires delivery/acceptance evidence; WON requires prior fulfillment and outcome evidence. Record commission payments separately in the Verified Commission Ledger.</p>
+              {deal.dealTracking?.evidenceReference && <p style={small}>Latest evidence reference: {deal.dealTracking.evidenceReference}</p>}
               {(() => { const draft = stageDraft(deal); return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, marginTop: 10 }}>
                 <label style={small}>Stage<select value={draft.stage} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, stage: event.target.value } }))} style={fieldStyle}><option value="INTRODUCTION_APPROVED">Introduction approved</option><option value="DISCOVERY">Discovery</option><option value="NEGOTIATION">Negotiation</option><option value="CONTRACTED">Contracted</option><option value="FULFILLED">Fulfilled</option><option value="WON">Won</option><option value="LOST">Lost</option></select></label>
                 <label style={small}>Expected deal value ($)<input inputMode="decimal" value={draft.expectedValue} onChange={event => setStageDrafts(prev => ({ ...prev, [deal.id]: { ...draft, expectedValue: event.target.value } }))} placeholder="Not set" style={fieldStyle}/></label>
