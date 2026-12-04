@@ -573,10 +573,13 @@ export function createCronRouter(prisma: PrismaClient) {
       });
       let imported = 0;
       let skipped = 0;
+      let skippedInternal = 0;
       let failed = 0;
       for (const inquiry of inquiries) {
         const email = inquiry.buyerEmail?.trim() || '';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skipped++; continue; }
+        const normalizedCompanyName = (inquiry.companyName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName)) { skippedInternal++; continue; }
         try {
           const budgetKnown = Boolean(inquiry.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(inquiry.message));
           const score = (inquiry.contactConsentAt ? 25 : 0) + (email ? 20 : 0)
@@ -610,11 +613,11 @@ export function createCronRouter(prisma: PrismaClient) {
         }
       }
       await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
-        message: `Read ${inquiries.length} opted-in inquiries; created ${imported} sales leads; skipped ${skipped} invalid emails; failures ${failed}. No outreach or external contact was made.`,
-        recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed,
+        message: `Read ${inquiries.length} opted-in inquiries; created ${imported} external sales leads; skipped ${skipped} invalid emails and ${skippedInternal} internal/test records; failures ${failed}. No outreach or external contact was made.`,
+        recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed + skippedInternal,
       });
       return res.json({ ok: true, agent: 'SDR / Buyer Inquiry Intake', executionMode: 'consent_gated_internal_crm_import',
-        recordsFetched: inquiries.length, leadsCreated: imported, skippedInvalidEmail: skipped, failed, externalContactMade: false });
+        recordsFetched: inquiries.length, leadsCreated: imported, skippedInvalidEmail: skipped, skippedInternalTestRecords: skippedInternal, failed, externalContactMade: false });
     } catch (error) {
       console.error('Scheduled buyer inquiry intake failed', error);
       await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Scheduled opted-in buyer inquiry intake failed.', recordsFailed: 1 });
@@ -646,9 +649,11 @@ export function createCronRouter(prisma: PrismaClient) {
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
         prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
         prisma.datasetRightsReview.count(),
-        prisma.buyerDemandEvent.count({ where: { contactConsentAt: { not: null }, buyerEmail: { not: null } } }),
-        prisma.lead.count({ where: { source: 'buyer_inquiry', stage: 'QUALIFIED' } }),
-        prisma.lead.count({ where: { source: 'buyer_inquiry', nextFollowUpAt: { lte: new Date() }, stage: { notIn: ['WON', 'LOST'] } } }),
+        prisma.buyerDemandEvent.count({ where: { contactConsentAt: { not: null }, buyerEmail: { not: null },
+          OR: [{ companyName: null }, { NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }] } }),
+        prisma.lead.count({ where: { source: 'buyer_inquiry', stage: 'QUALIFIED', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
+        prisma.lead.count({ where: { source: 'buyer_inquiry', nextFollowUpAt: { lte: new Date() }, stage: { notIn: ['WON', 'LOST'] },
+          NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
         prisma.marketplaceSubscription.count({ where: { status: 'ACTIVE' } }),
       ]);
 
@@ -663,7 +668,7 @@ export function createCronRouter(prisma: PrismaClient) {
       const snapshot = { publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobsLast24Hours: failedJobs, currentlyRunningJobs: runningJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions };
       const message = JSON.stringify({ snapshot, priorities, governance: 'READ_ONLY; no emails, bids, listings, payments or external commitments executed.' });
       const teamRuns = [
-        { agent: 'CRO / Revenue Operations', taskId: salesTaskId, recordsFetched: contactableBuyerInquiries + qualifiedBuyerLeads + overdueBuyerFollowUps, message: `Contactable opted-in buyer inquiries: ${contactableBuyerInquiries}; qualified buyer-inquiry leads: ${qualifiedBuyerLeads}; overdue buyer follow-ups: ${overdueBuyerFollowUps}. No outreach or stage changes were made.` },
+        { agent: 'CRO / Revenue Operations', taskId: salesTaskId, recordsFetched: contactableBuyerInquiries + qualifiedBuyerLeads + overdueBuyerFollowUps, message: `External contactable opted-in buyer inquiries: ${contactableBuyerInquiries}; qualified external buyer-inquiry leads: ${qualifiedBuyerLeads}; overdue external buyer follow-ups: ${overdueBuyerFollowUps}. Internal marketplace inquiries are excluded. No outreach or stage changes were made.` },
         { agent: 'Product & Rights Operations', taskId: productTaskId, recordsFetched: publishedProducts + listings + rightsReviews, message: `Published products: ${publishedProducts}; marketplace listings: ${listings}; rights-review records: ${rightsReviews}. Listing publication and rights clearance were not changed or assumed.` },
         { agent: 'Finance / Revenue Control', taskId: financeTaskId, recordsFetched: paidOrders + activeSubscriptions, message: `Recorded PAID orders: ${paidOrders}; active subscriptions: ${activeSubscriptions}. These database records are not processor settlement reconciliation or net cash confirmation.` },
         { agent: 'COO / Production Reliability', taskId: reliabilityTaskId, recordsFetched: failedJobs + runningJobs, message: `Failed task runs in the last 24 hours: ${failedJobs}; currently running task records: ${runningJobs}. Runtime uptime and external monitoring are not measured by this audit.` },
