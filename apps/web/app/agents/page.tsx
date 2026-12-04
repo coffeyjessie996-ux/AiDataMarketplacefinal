@@ -34,7 +34,7 @@ type ActivityResponse = {
   updatedAt: string;
   tasks: Task[];
   summary: { running: number; completedToday: number; failedToday: number };
-  researchAutomation: { enabled: boolean; providerConfigured: boolean; providerStatus: string; autonomousAgentsConnected: boolean; note: string };
+  researchAutomation: { enabled: boolean; providerConfigured: boolean; configuredProviders?: string[]; providerStatus: string; autonomousAgentsConnected: boolean; note: string; scheduledOperatingCycle?: { agentName: string; cadence: string; scope: string }[] };
   pollingIntervalMs: number;
 };
 
@@ -208,9 +208,9 @@ export default function AgentActivityPage() {
 
         <header style={{ marginBottom: 22 }}>
           <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>OPERATIONS MONITOR</p>
-          <h1 style={{ fontSize: 'clamp(30px, 5vw, 42px)', margin: '8px 0' }}>Collection &amp; Research Activity</h1>
+          <h1 style={{ fontSize: 'clamp(30px, 5vw, 42px)', margin: '8px 0' }}>AI Workforce Operations</h1>
           <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 820 }}>
-            View actual scheduled collector runs and public-record research triage tasks. This feed refreshes automatically every five seconds; it is not a claim that autonomous multi-agent sales or research teams are connected.
+            Monitor scheduled research, AI-assisted executive review, specialist evidence audits, and consent-gated buyer intake. Every activity must be backed by a recorded production run; this dashboard does not claim autonomous external sales or money movement.
           </p>
         </header>
 
@@ -221,9 +221,9 @@ export default function AgentActivityPage() {
               <p style={{ color: '#60a5fa', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>EXECUTIVE OVERSIGHT</p>
               <h2 style={{ margin: 0 }}>AI Executive Council</h2>
             </div>
-            <button disabled={executiveBusy || Boolean(runningAgent)} onClick={() => void runExecutiveReview()} style={{ padding: '10px 14px', border: 0, borderRadius: 7, background: executiveBusy ? '#475569' : '#1d4ed8', color: 'white', cursor: executiveBusy ? 'wait' : 'pointer' }}>{executiveBusy ? 'Reviewing production…' : 'Run CEO + Independent Audit'}</button>
+            <button disabled={executiveBusy || Boolean(runningAgent)} onClick={() => void runExecutiveReview()} style={{ padding: '10px 14px', border: 0, borderRadius: 7, background: executiveBusy ? '#475569' : '#1d4ed8', color: 'white', cursor: executiveBusy ? 'wait' : 'pointer' }}>{executiveBusy ? 'Reviewing production…' : 'Run rules-based CEO + Independent Audit'}</button>
           </div>
-          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Nine executive specialists apply established business frameworks to the live records available to this account. They are AI decision-support roles, not people holding MBA, CPA, legal, or engineering credentials. All reviews are read-only.</p>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Nine executive roles apply established business frameworks to verified production records. The scheduled daily CEO review uses Gemini when the provider responds, with a rules-based fallback. This manual button runs a separate rules-based scorecard. These are AI decision-support roles, not licensed professionals; reviews are read-only.</p>
           {executive && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, margin: '14px 0' }}>
             {[
               ['Paid orders', executive.finance.paidOrders],
@@ -258,13 +258,13 @@ export default function AgentActivityPage() {
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <h2 style={{ marginTop: 0 }}>Run AI research enrichment</h2>
-          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Manually analyze up to 10 unanalyzed Data Bank records using the configured OpenAI provider, Gemini backup when quota is exhausted, or the no-cost rules fallback. This is authenticated and does not send emails, publish listings, or make payments.</p>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Manually analyze up to 10 unanalyzed Data Bank records using the configured OpenAI or Gemini provider, or the no-cost rules fallback. This is authenticated and does not send emails, publish listings, or make payments.</p>
           <button disabled={Boolean(runningAgent)} onClick={() => void runResearchEnrichment()} style={{ padding: '10px 15px', border: 0, borderRadius: 7, background: runningAgent === 'research_enrichment' ? '#475569' : '#0f766e', color: 'white', cursor: runningAgent ? 'wait' : 'pointer' }}>{runningAgent === 'research_enrichment' ? 'Analyzing up to 10 records…' : 'Run AI Research Now'}</button>
         </section>
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <h2 style={{ marginTop: 0 }}>Marketplace AI workforce</h2>
-          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Run three controlled agents against records already stored in your marketplace. These first jobs are read-only: they do not scrape websites, send emails, publish datasets, spend money, or create sales.</p>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Run three on-demand audits against saved marketplace records. Alongside them, production schedules a daily CEO review, four specialist evidence audits, and consent-gated buyer intake. These functions do not send emails, publish datasets, spend money, or claim sales.</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
             {[
               { id: 'research_opportunity_scan', title: '1. Research & opportunity finder', detail: 'Review saved research records and source coverage.' },
@@ -295,12 +295,19 @@ export default function AgentActivityPage() {
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 10, padding: 16, marginBottom: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <strong>Scheduled research triage: {data?.researchAutomation.enabled ? 'Enabled' : 'Not configured'}</strong>
-            <span style={{ color: '#93a4bd', fontSize: 12 }}>{data?.researchAutomation.providerConfigured ? 'OpenAI key configured · connectivity unverified' : 'Rules-based fallback only'}</span>
+            <strong>Scheduled AI operating cycle: {data?.researchAutomation.enabled ? 'Configured' : 'Not configured'}</strong>
+            <span style={{ color: '#93a4bd', fontSize: 12 }}>{data?.researchAutomation.configuredProviders?.length ? data.researchAutomation.configuredProviders.map(provider => provider.toUpperCase()).join(' + ') + ' configured · connectivity unverified' : 'Rules-based fallback only'}</span>
           </div>
           <p style={{ color: '#b8c6d9', margin: '8px 0 0', lineHeight: 1.5 }}>
             {data?.researchAutomation.note || 'The activity feed records scheduled collectors and research triage jobs.'}
           </p>
+          {data?.researchAutomation.scheduledOperatingCycle?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 9, marginTop: 12 }}>
+            {data.researchAutomation.scheduledOperatingCycle.map(item => <article key={item.agentName} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+              <strong style={{ fontSize: 12 }}>{item.agentName}</strong>
+              <div style={{ color: '#93c5fd', fontSize: 11, margin: '5px 0' }}>{item.cadence}</div>
+              <div style={{ color: '#a8b6ca', fontSize: 11, lineHeight: 1.45 }}>{item.scope}</div>
+            </article>)}
+          </div> : null}
         </section>
 
         <section style={{ border: '1px solid #26364d', borderRadius: 12, overflow: 'hidden', background: '#101a2b' }}>
