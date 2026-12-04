@@ -66,3 +66,14 @@ test('approved broker introductions support staged deal tracking without booking
   assert.match(adminPage, /Save deal stage & forecast/);
   assert.match(adminPage, /actual revenue/);
 });
+
+
+test('deal milestones require evidence notes and enforce contracted-to-fulfilled-to-won progression', () => {
+  assert.match(route, /evidenceRequiredStages\.includes\(stage\) && note\.length < 30/);
+  assert.match(route, /A deal must be recorded as CONTRACTED before it can be marked FULFILLED/);
+  assert.match(route, /A deal must be recorded as FULFILLED before it can be marked WON/);
+  assert.match(route, /A WON deal is terminal/);
+  assert.match(adminPage, /Milestone evidence note/);
+  assert.match(adminPage, /delivery\/acceptance evidence/);
+  assert.match(adminPage, /signed record is retained/);
+});
