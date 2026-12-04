@@ -99,6 +99,7 @@ export default function PipelinePage() {
   useEffect(() => { void loadBuyerBoard(); }, [loadBuyerBoard]);
 
   const loadBuyerBoard = useCallback(async () => {
+    setBuyerBoardBusy(true);
     setBuyerBoardError('');
     try {
       const response = await fetch(API + '/pipeline/buyer-demand', { headers: headers(), cache: 'no-store' });
@@ -108,6 +109,8 @@ export default function PipelinePage() {
       setBuyerBoard(data as BuyerSalesBoard);
     } catch (e) {
       setBuyerBoardError(e instanceof Error ? e.message : 'Could not load buyer sales queue.');
+    } finally {
+      setBuyerBoardBusy(false);
     }
   }, []);
 
