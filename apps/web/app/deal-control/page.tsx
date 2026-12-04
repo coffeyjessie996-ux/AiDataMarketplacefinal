@@ -9,8 +9,9 @@ type Deal = {
   status: string; requestedAt: string; buyerOptedIn: boolean; supplierAttested: boolean;
   decisionAt: string | null; decisionNote: string | null; buyerContactSharingAllowed: boolean; supplierContactSharingAllowed: boolean;
   buyerContactEmail: string | null; supplierContactEmail: string | null;
-  dealTracking: { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; evidenceReference: string | null; updatedAt: string } | null;
+  dealTracking: { stage: string; expectedValueCents: number | null; commissionPercent: number | null; note: string | null; evidenceReference: string | null; updatedAt: string } | null; actionItems: DealAction[];
 };
+type DealAction = { actionId: string; title: string; details: string; assignedTo: 'BUYER' | 'SUPPLIER' | 'BROKER'; dueAt: string; status: 'OPEN' | 'BLOCKED' | 'COMPLETED'; completionNote: string | null; evidenceReference: string | null; createdAt: string; updatedAt?: string };
 type Queue = { ok: boolean; counts: { pending: number; approved: number; declined: number }; deals: Deal[]; updatedAt: string; note: string };
 
 const date = (value: string) => new Date(value).toLocaleString();
@@ -24,6 +25,8 @@ export default function DealControlCenterPage() {
   const [notice, setNotice] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [stageDrafts, setStageDrafts] = useState<Record<string, { stage: string; expectedValue: string; commission: string; note: string; evidenceReference: string }>>({});
+  const [actionDrafts, setActionDrafts] = useState<Record<string, { title: string; details: string; assignedTo: 'BUYER' | 'SUPPLIER' | 'BROKER'; dueAt: string }>>({});
+  const [actionCompletionDrafts, setActionCompletionDrafts] = useState<Record<string, { completionNote: string; evidenceReference: string }>>({});
 
   const headers = () => {
     const token = localStorage.getItem('auth_token');
@@ -97,6 +100,47 @@ export default function DealControlCenterPage() {
       setNotice(data.note || 'Deal tracking saved.');
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not save deal tracking.'); }
+    finally { setBusy(''); }
+  }
+
+  function actionDraft(deal: Deal) {
+    return actionDrafts[deal.id] ?? { title: '', details: '', assignedTo: 'BROKER' as const, dueAt: '' };
+  }
+
+  async function createAction(deal: Deal) {
+    const draft = actionDraft(deal);
+    if (draft.title.trim().length < 4 || !draft.dueAt) { setError('Enter a task title and due date.'); return; }
+    setBusy(deal.id); setError(''); setNotice('');
+    try {
+      const response = await fetch(API + '/agents/broker/admin/deals/' + encodeURIComponent(deal.id) + '/actions', {
+        method: 'POST', headers: headers(),
+        body: JSON.stringify(draft),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not create task.');
+      setActionDrafts(prev => ({ ...prev, [deal.id]: { title: '', details: '', assignedTo: 'BROKER', dueAt: '' } }));
+      setNotice(data.note || 'Internal deal task created.');
+      await load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create task.'); }
+    finally { setBusy(''); }
+  }
+
+  async function updateAction(deal: Deal, action: DealAction, status: 'OPEN' | 'BLOCKED' | 'COMPLETED') {
+    const draft = actionCompletionDrafts[action.actionId] ?? { completionNote: '', evidenceReference: '' };
+    if (status === 'COMPLETED' && (draft.completionNote.trim().length < 30 || draft.evidenceReference.trim().length < 6)) {
+      setError('Completion requires a note of at least 30 characters and an evidence reference.'); return;
+    }
+    setBusy(deal.id); setError(''); setNotice('');
+    try {
+      const response = await fetch(API + '/agents/broker/admin/deals/' + encodeURIComponent(deal.id) + '/actions/' + encodeURIComponent(action.actionId), {
+        method: 'PATCH', headers: headers(),
+        body: JSON.stringify({ status, completionNote: draft.completionNote, evidenceReference: draft.evidenceReference }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not update task.');
+      setNotice(data.note || 'Task update saved.');
+      await load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update task.'); }
     finally { setBusy(''); }
   }
 
@@ -185,6 +229,37 @@ export default function DealControlCenterPage() {
               </div>; })()}
               {deal.dealTracking?.expectedValueCents != null && deal.dealTracking.commissionPercent != null && <p style={{ color: '#a9e7d0', fontSize: 12, marginTop: 9 }}>Latest forecast: {(deal.dealTracking.expectedValueCents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} deal × {deal.dealTracking.commissionPercent}% commission = {((deal.dealTracking.expectedValueCents * deal.dealTracking.commissionPercent / 100) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} estimated commission</p>}
               <button disabled={Boolean(busy)} onClick={() => void saveStage(deal)} style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: '#17385f', color: '#e5edf8', border: '1px solid #42658b' }}>{busy === deal.id ? 'Saving…' : 'Save deal stage & forecast'}</button>
+            </div>}
+            {deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && <div style={{ marginTop: 14, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #30445e' }}>
+              <strong style={{ fontSize: 13 }}>Deal responsibilities & fulfillment checklist</strong>
+              <p style={small}>Tasks are internal coordination records only. Assigning a party does not notify them or create an obligation. A task can be completed only with a written note and evidence reference.</p>
+              {deal.actionItems?.length ? <div style={{ display: 'grid', gap: 9, margin: '12px 0' }}>
+                {deal.actionItems.map(action => <div key={action.actionId} style={{ border: '1px solid #30445e', borderRadius: 8, padding: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 13 }}>{action.title}</strong>
+                    <span style={{ color: action.status === 'COMPLETED' ? '#bdf5d8' : action.status === 'BLOCKED' ? '#ffd1a3' : '#a9c9f5', fontSize: 11 }}>{action.status.replaceAll('_', ' ')}</span>
+                  </div>
+                  {action.details && <p style={small}>{action.details}</p>}
+                  <p style={small}>Responsible: {action.assignedTo} · Due: {date(action.dueAt)}</p>
+                  {action.status === 'COMPLETED' ? <p style={small}>Evidence: {action.evidenceReference || 'Not supplied'} · {action.completionNote || ''}</p> : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 8, marginTop: 8 }}>
+                    <label style={small}>Completion note (30+ characters)<textarea value={actionCompletionDrafts[action.actionId]?.completionNote || ''} onChange={event => setActionCompletionDrafts(prev => ({ ...prev, [action.actionId]: { ...(prev[action.actionId] || { completionNote: '', evidenceReference: '' }), completionNote: event.target.value } }))} rows={2} maxLength={500} style={fieldStyle}/></label>
+                    <label style={small}>Evidence reference<input value={actionCompletionDrafts[action.actionId]?.evidenceReference || ''} onChange={event => setActionCompletionDrafts(prev => ({ ...prev, [action.actionId]: { ...(prev[action.actionId] || { completionNote: '', evidenceReference: '' }), evidenceReference: event.target.value } }))} maxLength={500} placeholder="HTTPS URL or internal record ID" style={fieldStyle}/></label>
+                    <div style={{ display: 'flex', alignItems: 'end', gap: 6, flexWrap: 'wrap' }}>
+                      <button disabled={Boolean(busy)} onClick={() => void updateAction(deal, action, 'BLOCKED')} style={{ padding: '7px 10px', borderRadius: 7, background: '#402f22', color: '#ffe0b5', border: '1px solid #80613f' }}>Mark blocked</button>
+                      <button disabled={Boolean(busy)} onClick={() => void updateAction(deal, action, 'COMPLETED')} style={{ padding: '7px 10px', borderRadius: 7, background: '#14543f', color: '#d5ffeb', border: '1px solid #2c8c68' }}>Complete with evidence</button>
+                    </div>
+                  </div>}
+                </div>)}
+              </div> : <p style={small}>No responsibilities recorded yet.</p>}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 8, marginTop: 10 }}>
+                {(() => { const draft = actionDraft(deal); return <>
+                  <label style={small}>Task title<input value={draft.title} onChange={event => setActionDrafts(prev => ({ ...prev, [deal.id]: { ...draft, title: event.target.value } }))} maxLength={120} placeholder="Confirm delivery schedule" style={fieldStyle}/></label>
+                  <label style={small}>Responsible party<select value={draft.assignedTo} onChange={event => setActionDrafts(prev => ({ ...prev, [deal.id]: { ...draft, assignedTo: event.target.value as 'BUYER' | 'SUPPLIER' | 'BROKER' } }))} style={fieldStyle}><option value="BROKER">Broker / internal</option><option value="BUYER">Buyer</option><option value="SUPPLIER">Supplier</option></select></label>
+                  <label style={small}>Due date<input type="date" value={draft.dueAt} onChange={event => setActionDrafts(prev => ({ ...prev, [deal.id]: { ...draft, dueAt: event.target.value } }))} style={fieldStyle}/></label>
+                  <label style={{ ...small, gridColumn: '1 / -1' }}>Task details (optional)<textarea value={draft.details} onChange={event => setActionDrafts(prev => ({ ...prev, [deal.id]: { ...draft, details: event.target.value } }))} maxLength={500} rows={2} style={fieldStyle}/></label>
+                  <button disabled={Boolean(busy)} onClick={() => void createAction(deal)} style={{ justifySelf: 'start', padding: '8px 12px', borderRadius: 8, background: '#17385f', color: '#e5edf8', border: '1px solid #42658b' }}>Add internal task</button>
+                </>; })()}
+              </div>
             </div>}
 {deal.status === 'APPROVED_FOR_MANUAL_INTRODUCTION' && deal.buyerContactEmail && deal.supplierContactEmail && <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: '#0a1424', border: '1px solid #2c604e' }}>
               <strong style={{ color: '#bdf5d8', fontSize: 12 }}>Private contact handoff · mutual consent recorded</strong>
