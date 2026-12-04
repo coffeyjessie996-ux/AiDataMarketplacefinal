@@ -23,8 +23,8 @@ function scoreBuyerInquiry(input: {
   buyerName: string | null; buyerEmail: string | null; companyName: string | null;
   interest: string | null; message: string | null; category: string | null; contactConsentAt: Date | null;
 }) {
-  const validEmail = Boolean(input.buyerEmail && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.buyerEmail));
-  const budgetKnown = Boolean(input.message && /budget interest:\\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message));
+  const validEmail = Boolean(input.buyerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.buyerEmail));
+  const budgetKnown = Boolean(input.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message));
   const checks = [
     { label: 'Explicit contact permission recorded', points: 25, complete: Boolean(input.contactConsentAt) },
     { label: 'Valid buyer email supplied', points: 20, complete: validEmail },
