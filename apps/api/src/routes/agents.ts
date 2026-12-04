@@ -785,7 +785,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       if (evidenceRequiredStages.includes(stage) && evidenceReference.length < 6) {
         return res.status(400).json({ error: 'Add a document URL or internal evidence-record reference for this milestone.' });
       }
-      if (/^https?:\\/\\//i.test(evidenceReference)) {
+      if (evidenceReference.startsWith('http://') || evidenceReference.startsWith('https://')) {
         try { const evidenceUrl = new URL(evidenceReference); if (evidenceUrl.protocol !== 'https:') throw new Error('HTTPS required'); }
         catch { return res.status(400).json({ error: 'Evidence links must use HTTPS. Internal record references are also accepted.' }); }
       }
