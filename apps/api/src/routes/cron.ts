@@ -556,5 +556,52 @@ export function createCronRouter(prisma: PrismaClient) {
     }
   });
 
+
+  // Daily executive operating cycle: measures real production records and records
+  // one auditable CEO/Chief-of-Staff run. It assigns priorities, but does not
+  // pretend that specialist agents or external actions ran autonomously.
+  router.get('/executive/daily', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled executive review is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled executive review.' });
+
+    const taskId = await startAgentTask(prisma, 'AI CEO / Chief of Staff', 'Daily production, buyer pipeline, revenue and risk operating review', 'ai_agent');
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    try {
+      const [publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobs, runningJobs, rightsReviews] = await Promise.all([
+        prisma.dataset.count({ where: { status: 'PUBLISHED' } }),
+        prisma.listing.count(),
+        prisma.order.count({ where: { status: 'PAID' } }),
+        prisma.lead.count({ where: { stage: 'QUALIFIED' } }),
+        prisma.lead.count({ where: { stage: { in: ['NEW', 'CONTACTED', 'QUALIFIED'] } } }),
+        prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
+        prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
+        prisma.datasetRightsReview.count(),
+      ]);
+
+      const priorities: Array<{ owner: string; priority: string; task: string }> = [];
+      if (paidOrders === 0) priorities.push({ owner: 'CRO / Sales', priority: 'CRITICAL', task: 'Identify the strongest buyer-intent leads, verify fit and budget, and prepare approval-ready offers. Do not send outreach without authorization.' });
+      if (qualifiedBuyers === 0) priorities.push({ owner: 'Buyer Research', priority: 'HIGH', task: 'Separate genuine buyer prospects from suppliers and enrich buyer use case, budget, authority and timing.' });
+      if (publishedProducts > listings) priorities.push({ owner: 'Product / Merchandising', priority: 'HIGH', task: 'Review published products missing marketplace listings; confirm rights, pricing and fulfillment before publishing.' });
+      if (failedJobs > 0 || runningJobs > 0) priorities.push({ owner: 'COO / CTO', priority: 'HIGH', task: 'Investigate failed or stale running jobs and verify recovery from production logs.' });
+      if (publishedProducts > 0 && rightsReviews === 0) priorities.push({ owner: 'Risk / Rights Review', priority: 'HIGH', task: 'Review provenance and commercial reuse evidence before any further distribution.' });
+      if (priorities.length === 0) priorities.push({ owner: 'CEO / Chief of Staff', priority: 'NORMAL', task: 'Continue daily monitoring and prioritize the largest verified conversion bottleneck.' });
+
+      const snapshot = { publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobsLast24Hours: failedJobs, currentlyRunningJobs: runningJobs, rightsReviews };
+      const message = JSON.stringify({ snapshot, priorities, governance: 'READ_ONLY; no emails, bids, listings, payments or external commitments executed.' });
+      await finishAgentTask(prisma, taskId, 'COMPLETED', {
+        message: message.slice(0, 500),
+        recordsFetched: 8,
+        recordsSaved: 0,
+        recordsFailed: 0,
+      });
+      return res.json({ ok: true, generatedAt: new Date().toISOString(), agent: 'AI CEO / Chief of Staff', executionMode: 'scheduled_rules_based_operating_review', snapshot, priorities, note: 'This scheduled run measured production data and recorded priorities. Specialist work is not marked complete unless its own execution is logged; external actions remain approval-gated.' });
+    } catch (error) {
+      console.error('Daily executive operating review failed', error);
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Daily executive review failed while reading production records.', recordsFailed: 1 });
+      return res.status(500).json({ error: 'Daily executive review failed; failure was recorded when task logging was available.' });
+    }
+  });
+
   return router;
 }
