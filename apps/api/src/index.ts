@@ -540,7 +540,7 @@ const buyerInquirySchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
   company: z.string().trim().min(2).max(160),
-  interest: z.enum(['supplier-intelligence', 'engineering-awards', 'agency-trends', 'custom-research', 'weather-planning']),
+  interest: z.enum(['supplier-intelligence', 'engineering-awards', 'agency-trends', 'custom-research', 'weather-planning', 'agent-services']),
   budgetRange: z.enum(['under-25', '25-49', '50-99', '100-249', '250-plus', 'not-sure']).optional().default('not-sure'),
   message: z.string().trim().max(1500).optional().default(''),
   consent: z.literal(true),
@@ -562,7 +562,7 @@ app.post('/buyer-inquiries', async (req, res) => {
     await prisma.buyerDemandEvent.create({
       data: {
         query: 'buyer_inquiry',
-        category: parsed.data.interest === 'weather-planning' ? 'weather-planning' : 'government-contracting',
+        category: parsed.data.interest === 'weather-planning' ? 'weather-planning' : parsed.data.interest === 'agent-services' ? 'ai-agent-services' : 'government-contracting',
         resultCount: 0,
         buyerName: parsed.data.name,
         buyerEmail: email,
