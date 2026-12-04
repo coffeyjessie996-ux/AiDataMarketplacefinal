@@ -41,6 +41,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       { id: 'data_rights_audit', name: 'Data Production & Rights Agent', purpose: 'Checks datasets, listings, and source tags against the source-rights register.', actions: 'Read-only compliance audit; cannot publish or price data.' },
       { id: 'buyer_pipeline_audit', name: 'Buyer & Sales Support Agent', purpose: 'Summarizes buyer inquiries and sales-pipeline stages for human follow-up.', actions: 'Read-only pipeline analysis; cannot send messages or change deal stages.' },
     ],
+    executiveCouncil,
+    governance: { externalActionsEnabled: false, paymentExecutionEnabled: false, productionDeploymentEnabled: false, operatingMode: 'read_only' },
     executionMode: 'manual_on_demand',
     externalActionsEnabled: false,
     paymentExecutionEnabled: false,
