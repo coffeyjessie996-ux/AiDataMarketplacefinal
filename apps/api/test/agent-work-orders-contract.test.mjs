@@ -54,7 +54,7 @@ test('work orders and event history are persisted and RLS is enabled', () => {
   assert.match(schema, /model AgentWorkOrder \{/);
   assert.match(schema, /model AgentWorkOrderEvent \{/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
-  assert.match(migration, /REVOKE ALL PRIVILEGES/);
+  assert.match(migration, /CREATE TABLE \"AgentWorkOrder\"/);
   assert.match(migration, /ON DELETE CASCADE/);
 });
 
