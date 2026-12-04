@@ -156,7 +156,7 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         `Buyer interest: ${inquiry.interest || 'not specified'}`,
         `Category: ${inquiry.category || 'not specified'}`,
         inquiry.message ? `Buyer message: ${inquiry.message}` : '',
-        `Buyer intent score: ${score.score}/100 (tier ${score.tier})`,
+        `Buyer inquiry triage score: ${score.score}/100 (tier ${score.tier})`,
       ].filter(Boolean).join(' • ').slice(0, 3000);
       const lead = await prisma.lead.upsert({
         where: { sourceKey },
