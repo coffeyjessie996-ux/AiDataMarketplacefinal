@@ -33,19 +33,20 @@ test('buyer prospect page displays official partner channels and requires source
   assert.match(page, /Save research prospect/);
 });
 
-
-test('AI scout uses evidence-backed public research with a one-run-per-UTC-day cap', () => {
+test('AI scout uses evidence-backed public research with a concurrency-safe daily cap', () => {
   assert.match(route, /router\.post\('\/scout\/run'/);
   assert.match(route, /gpt-5-search-api/);
   assert.match(route, /buyerProspectScoutAttemptAt/);
   assert.match(route, /usaspending\.gov/);
   assert.match(route, /status: \{ in: \['RUNNING', 'COMPLETED', 'FAILED'\] \}/);
+  assert.match(route, /pg_advisory_xact_lock\(5512307\)/);
   assert.match(route, /recordsSaved/);
 });
 
 test('AI scout requires cited HTTPS official-company evidence and never infers buyer intent', () => {
   assert.match(route, /protocol === 'https:'/);
-  assert.match(route, /sameOfficialDomain/);\n  assert.match(route, /full-time headcount/);
+  assert.match(route, /sameOfficialDomain/);
+  assert.match(route, /full-time headcount/);
   assert.match(route, /buyerIntentStatus: 'NOT_VERIFIED'/);
   assert.match(route, /consentStatus: 'NOT_GRANTED'/);
   assert.match(route, /externalContactAllowed: false/);
