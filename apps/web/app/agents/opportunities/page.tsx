@@ -7,7 +7,9 @@ const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Opportunity = {
   id: string; source: string; title: string; company: string; description: string;
   location: string; url: string; postedAt: string | null; retrievedAt: string; closingDate: string | null;
-  noticeStatus: string | null; compensation: string;
+  noticeStatus: string | null; noticeType?: string; procurementStage?: string;
+  qualification?: { kind: string; status: string; blockers: string[]; nextAction: string; workOrderEligible: boolean };
+  workOrderEligible?: boolean; compensation: string;
   type: 'government-solicitation' | 'grant-opportunity'; applicationRequired: boolean; opportunityFit?: string;
 };
 
@@ -101,6 +103,12 @@ export default function OpportunitiesPage() {
               </div>
               <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>{item.description || 'Open the official notice for full requirements and terms.'}</p>
               {item.opportunityFit && <p style={{ color: '#fcd9a5', lineHeight: 1.5, fontSize: 13 }}>{item.opportunityFit}</p>}
+              {item.source === 'SAM.gov' && <section style={{ background: '#0b1220', border: '1px solid #475569', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                <div style={{ color: '#bfdbfe', fontWeight: 750, fontSize: 12 }}>Procurement stage: {(item.procurementStage || 'UNCLASSIFIED').replaceAll('_', ' ')}</div>
+                <div style={{ color: '#cbd5e1', fontSize: 12, marginTop: 4 }}>Notice type: {item.noticeType || 'Not supplied'} · Work-order eligible: No — human verification required</div>
+                {item.qualification?.blockers?.length ? <ul style={{ color: '#fcd9a5', fontSize: 12, lineHeight: 1.5, paddingLeft: 18, margin: '8px 0' }}>{item.qualification.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul> : null}
+                {item.qualification?.nextAction && <p style={{ color: '#93a4bd', fontSize: 12, margin: 0 }}>Next check: {item.qualification.nextAction}</p>}
+              </section>}
               <div style={{ background: '#0b1220', border: '1px solid #334155', borderRadius: 8, padding: 10, marginBottom: 12 }}>
                 <div style={{ color: '#cbd5e1', fontSize: 12 }}>
                   {item.postedAt ? `Source posted/opened: ${new Date(item.postedAt).toLocaleDateString()}` : 'Source posting date not supplied'}
