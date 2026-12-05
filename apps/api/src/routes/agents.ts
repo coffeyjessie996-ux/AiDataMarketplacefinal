@@ -283,9 +283,11 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       weather: ['forecast', 'meteorological', 'climate', 'storm', 'flood'],
     };
     const expandedTerms = [...new Set(terms.flatMap((term) => [term, ...(aliases[term] ?? [])]))];
-    const matchesQuery = (value: string) => !expandedTerms.length || expandedTerms.some((term) =>
-      term.includes(' ') ? value.includes(term) : new RegExp('\\\\b' + term.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\    const matchesQuery = (value: string) => !expandedTerms.length || expandedTerms.some((term) => value.includes(term));') + '\\\\b', 'i').test(value),
-    );
+    const matchesQuery = (value: string) => {
+      if (!expandedTerms.length) return true;
+      const words = new Set(value.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+      return expandedTerms.some((term) => term.includes(' ') ? value.includes(term) : words.has(term));
+    };
     const taskId = await prisma.agentTaskRun.create({
       data: { agentName: 'Opportunity Hunter', agentType: 'ai_agent', taskName: 'Search AI-deliverable buyer opportunities', status: 'RUNNING', message: 'Searching public procurement and funding notices.' },
       select: { id: true },
