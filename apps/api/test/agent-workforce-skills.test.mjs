@@ -11,9 +11,9 @@ const page = readFileSync(new URL('../../web/app/agents/work-orders/page.tsx', i
 test('workforce exposes broad cross-industry specialist teams and task profiles', () => {
   const teams = [...skillSource.matchAll(/\{ id: '[a-z_]+', name:/g)];
   const profiles = [...skillSource.matchAll(/^  [A-Z_]+: \{ serviceType:/gm)];
-  assert.ok(teams.length >= 10, `expected at least 10 specialist teams, got ${teams.length}`);
-  assert.ok(profiles.length >= 24, `expected at least 24 service profiles, got ${profiles.length}`);
-  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations']) {
+  assert.ok(teams.length >= 13, `expected at least 10 specialist teams, got ${teams.length}`);
+  assert.ok(profiles.length >= 29, `expected at least 24 service profiles, got ${profiles.length}`);
+  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships']) {
     assert.ok(skillSource.includes(domain), `missing specialist domain: ${domain}`);
   }
 });
@@ -37,6 +37,8 @@ test('work-order API and UI expose the expanded service catalog', () => {
   assert.match(route, /supportedServiceTypes/);
   assert.match(page, /CYBERSECURITY_REVIEW/);
   assert.match(page, /HR_ADMIN_SUPPORT/);
+  assert.match(page, /B2B_LEAD_RESEARCH/);
+  assert.match(page, /PARTNER_PROGRAM_RESEARCH/);
   assert.match(catalog, /specialistTeams/);
   assert.match(catalog, /getAllWorkSkillProfiles/);
 });
