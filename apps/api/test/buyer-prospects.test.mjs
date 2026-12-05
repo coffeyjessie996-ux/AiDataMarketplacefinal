@@ -38,6 +38,7 @@ test('AI scout uses evidence-backed public research with a one-run-per-UTC-day c
   assert.match(route, /router\.post\('\/scout\/run'/);
   assert.match(route, /gpt-5-search-api/);
   assert.match(route, /buyerProspectScoutAttemptAt/);
+  assert.match(route, /usaspending\\.gov/);
   assert.match(route, /status: \{ in: \['RUNNING', 'COMPLETED', 'FAILED'\] \}/);
   assert.match(route, /recordsSaved/);
 });
