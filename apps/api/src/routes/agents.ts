@@ -1415,5 +1415,109 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+
+  // CEO demand-first briefing: evidence-backed operating metrics and a ranked,
+  // consent-gated buyer inquiry queue. This is advisory only; it never changes CRM
+  // stages, sends outreach, publishes products, submits bids, or moves money.
+  router.get('/ceo/briefing', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const [leadStages, consentedInquiries, publishedProducts, listings, paidOrders, activeSubscriptions, runningTasks, failedTasks24h] = await Promise.all([
+        prisma.lead.groupBy({ by: ['stage'], _count: { _all: true } }),
+        prisma.buyerDemandEvent.findMany({
+          where: { contactConsentAt: { not: null }, status: { not: 'SEARCH' } },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, query: true, category: true, companyName: true, interest: true, message: true, buyerEmail: true, contactConsentAt: true, status: true, createdAt: true },
+        }),
+        prisma.dataset.count({ where: { status: 'PUBLISHED' } }),
+        prisma.listing.count({ where: { listingStatus: 'PUBLISHED' } }),
+        prisma.order.count({ where: { status: 'PAID' } }),
+        prisma.marketplaceSubscription.count({ where: { status: 'ACTIVE' } }),
+        prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
+        prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }),
+      ]);
+
+      const stageCounts = Object.fromEntries(leadStages.map((item) => [String(item.stage), item._count._all]));
+      const buyerQueue = consentedInquiries.map((item) => {
+        let interest: Record<string, unknown> = {};
+        try {
+          const parsed = item.interest ? JSON.parse(item.interest) : {};
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) interest = parsed;
+        } catch { /* malformed optional metadata is not evidence */ }
+        const evidence = {
+          contactConsent: Boolean(item.contactConsentAt),
+          validEmailPresent: Boolean(item.buyerEmail && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.buyerEmail)),
+          companyPresent: Boolean(item.companyName?.trim()),
+          categoryOrInterestPresent: Boolean(item.category?.trim() || item.query.trim()),
+          buyerNeedDescriptionPresent: Boolean(item.message?.trim()),
+          budgetProvided: Number.isFinite(Number(interest.budgetCents)) && Number(interest.budgetCents) > 0,
+          timingProvided: typeof interest.timing === 'string' && Boolean(interest.timing.trim()),
+        };
+        const score = (evidence.contactConsent ? 20 : 0)
+          + (evidence.validEmailPresent ? 20 : 0)
+          + (evidence.companyPresent ? 15 : 0)
+          + (evidence.categoryOrInterestPresent ? 10 : 0)
+          + (evidence.buyerNeedDescriptionPresent ? 15 : 0)
+          + (evidence.budgetProvided ? 10 : 0)
+          + (evidence.timingProvided ? 10 : 0);
+        return {
+          id: item.id,
+          companyName: item.companyName ?? 'Company not supplied',
+          need: item.query,
+          category: item.category ?? 'Unspecified',
+          status: item.status,
+          createdAt: item.createdAt.toISOString(),
+          evidenceScore: score,
+          evidence,
+          qualification: score >= 75 ? 'PRIORITY_REVIEW' : score >= 50 ? 'FOLLOW_UP_RESEARCH' : 'INCOMPLETE',
+          nextAction: score >= 75
+            ? 'Human review the stated need, budget/timing evidence, and contact permission before drafting an offer.'
+            : 'Collect missing company, scope, budget, or timing details through the approved inquiry process.',
+        };
+      }).sort((a, b) => b.evidenceScore - a.evidenceScore || b.createdAt.localeCompare(a.createdAt));
+
+      const qualifiedLeadCount = stageCounts.QUALIFIED ?? 0;
+      const newLeadCount = stageCounts.NEW ?? 0;
+      const priorities = [
+        ...(buyerQueue.length ? ['CRO: review consented buyer inquiries first; use the evidence score as completeness triage, not proof of purchase intent.'] : ['CRO: no consented buyer inquiry is currently available; improve opt-in demand capture before expanding raw lead collection.']),
+        ...(publishedProducts === 0 ? ['Product: no published products are recorded; resolve provenance and rights review before publication.'] : listings === 0 ? ['Product: published products have no published listings; verify listing readiness and buyer-facing availability.'] : []),
+        ...(paidOrders === 0 ? ['Revenue: no paid orders are recorded; prioritize a verified buyer transaction before treating pipeline activity as revenue.'] : []),
+        ...(newLeadCount > qualifiedLeadCount ? ['Sales operations: review NEW records for actual buyer fit; do not promote public notices or supplier research into qualified buyers without evidence.'] : []),
+        ...(failedTasks24h > 0 ? ['COO: investigate failed agent tasks from the last 24 hours before increasing workload.'] : []),
+      ];
+
+      return res.json({
+        ok: true,
+        source: 'live_production_database',
+        generatedAt: new Date().toISOString(),
+        executiveSummary: {
+          leadStages: stageCounts,
+          newResearchOrUnqualifiedLeads: newLeadCount,
+          qualifiedLeadRecords: qualifiedLeadCount,
+          consentedBuyerInquiries: buyerQueue.length,
+          publishedProducts,
+          publishedListings: listings,
+          paidOrders,
+          activeSubscriptions,
+          runningAgentTasks: runningTasks,
+          failedAgentTasksLast24Hours: failedTasks24h,
+        },
+        buyerQueue,
+        priorities,
+        governance: {
+          mode: 'recommendations_only',
+          scoreMeaning: 'Inquiry completeness score based only on recorded fields; not verified budget, authority, buying intent, or a qualified sales opportunity.',
+          externalContactAllowed: false,
+          crmStageChangesAllowed: false,
+          publicationAllowed: false,
+          paymentExecutionAllowed: false,
+        },
+      });
+    } catch (error) {
+      console.error('CEO demand briefing failed', error);
+      return res.status(500).json({ error: 'Unable to assemble the CEO demand briefing from production records.' });
+    }
+  });
+
   return router;
 }
