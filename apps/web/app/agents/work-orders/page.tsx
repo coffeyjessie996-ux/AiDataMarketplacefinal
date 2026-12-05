@@ -154,6 +154,8 @@ export default function AgentWorkOrdersPage() {
             <option value="TRANSLATION_LOCALIZATION">Translation & localization drafts</option><option value="PRESENTATION_DESIGN">Presentations & visual briefs</option>
             <option value="CYBERSECURITY_REVIEW">Defensive cybersecurity review</option><option value="FINANCE_OPERATIONS">Finance & administrative analysis</option>
             <option value="HR_ADMIN_SUPPORT">HR & administrative documentation</option>
+            <option value="B2B_LEAD_RESEARCH">B2B lead research & scoring</option><option value="SALES_ENABLEMENT">Sales enablement & proposal drafts</option>
+            <option value="PARTNER_PROGRAM_RESEARCH">Partner & referral program research</option>
           </select></label>
           <label>Proposed quote (USD)<input required type="number" min="1" step="0.01" value={draft.quoteAmount} onChange={e => update('quoteAmount', e.target.value)} style={inputStyle} /></label>
           <label style={{ gridColumn: '1 / -1' }}>Work-order title<input required minLength={5} value={draft.title} onChange={e => update('title', e.target.value)} style={inputStyle} /></label>
