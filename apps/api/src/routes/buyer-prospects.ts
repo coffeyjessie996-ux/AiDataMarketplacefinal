@@ -259,12 +259,6 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
 
         for (const candidate of candidates) {
           try {
-            await prisma.$executeRawUnsafe(
-              "UPDATE \"SupplierResearchRecord\" SET \"payload\" = jsonb_set(CASE WHEN jsonb_typeof(\"payload\") = 'object' THEN \"payload\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \"updatedAt\" = NOW() WHERE \"source\" = 'usaspending.gov' AND LOWER(BTRIM(\"supplierName\")) = LOWER(BTRIM($2))",
-              now.toISOString(),
-              candidate.supplierName,
-            );
-
             const prompt = {
               supplierName: candidate.supplierName,
               publicFederalAwardRecordCount: candidate.awardCount,
@@ -291,6 +285,12 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
               }),
             });
             if (!response.ok) throw new Error('OpenAI web research request failed: ' + response.status);
+            await prisma.$executeRawUnsafe(
+              "UPDATE \"SupplierResearchRecord\" SET \"payload\" = jsonb_set(CASE WHEN jsonb_typeof(\"payload\") = 'object' THEN \"payload\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \"updatedAt\" = NOW() WHERE \"source\" = 'usaspending.gov' AND LOWER(BTRIM(\"supplierName\")) = LOWER(BTRIM($2))",
+              now.toISOString(),
+              candidate.supplierName,
+            );
+
             const completion = await response.json() as any;
             const message = completion?.choices?.[0]?.message;
             if (typeof message?.content !== 'string') { skipped++; continue; }
