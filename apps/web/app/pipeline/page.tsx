@@ -8,10 +8,17 @@ const isWorkOpportunity = (source: string) => source === 'Remote OK' || source =
 
 type RevenueSummary = {
   actualPaidOrderValueCents: number; actualPaidOrders: number;
+  paidWorkOrders: number; paidWorkOrderValueCents: number; actualCollectedRevenueCents: number;
+  activeSubscriptions: number; monthlyRecurringRevenueCents: number;
+  qualifiedBuyerLeads: number; qualifiedWorkOrders: number;
+  qualifiedPipelineValueCents: number; weightedPipelineValueCents: number;
+  proposals: number; proposalLeadCount: number; proposalWorkOrderCount: number;
+  closedWonLeads: number; closedLostLeads: number; closedDecisionCount: number;
+  closedWonConversionRatePercent: number | null;
   orderCounts: { pending: number; paid: number; failed: number; refunded: number };
-  leadStages: Record<string, number>; totalLeads: number; openLeads: number;
-  proposals: number; closedWonLeads: number; followUpsDue: number;
-  revenueDefinition: string; pipelineDefinition: string; updatedAt: string;
+  leadStages: Record<string, number>; totalLeads: number; openLeads: number; followUpsDue: number;
+  revenueDefinition: string; pipelineDefinition: string; recurringRevenueDefinition: string;
+  conversionDefinition: string; updatedAt: string;
 };
 
 type SalesDraft = { subject: string; emailBody: string; rationale: string; missingInformation: string[]; suggestedNextStep: string; requiresHumanReview: boolean; sendStatus: string };
@@ -324,17 +331,23 @@ export default function PipelinePage() {
           <span style={{ color: '#93a4bd', fontSize: 12 }}>Updated {revenue?.updatedAt ? new Date(revenue.updatedAt).toLocaleString() : '—'}</span>
         </div>
         {revenue ? <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>
-            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Actual paid order value</div><strong style={{ fontSize: 25 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.actualPaidOrderValueCents / 100)}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{revenue.actualPaidOrders} paid orders</div></div>
-            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Open pipeline records</div><strong style={{ fontSize: 25 }}>{revenue.openLeads}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Records not yet marked won or lost</div></div>
-            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Proposals</div><strong style={{ fontSize: 25 }}>{revenue.proposals}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Leads at proposal stage</div></div>
-            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Records marked won</div><strong style={{ fontSize: 25 }}>{revenue.closedWonLeads}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Not counted as paid until an order is PAID</div></div>
-            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Follow-ups due</div><strong style={{ fontSize: 25 }}>{revenue.followUpsDue}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Open leads needing attention</div></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(175px,1fr))', gap: 10, marginTop: 14 }}>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Collected revenue</div><strong style={{ fontSize: 25 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.actualCollectedRevenueCents / 100)}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Paid orders + paid service work</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Monthly recurring run rate</div><strong style={{ fontSize: 25 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.monthlyRecurringRevenueCents / 100)}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{revenue.activeSubscriptions} active subscriptions</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Qualified pipeline value</div><strong style={{ fontSize: 25 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.qualifiedPipelineValueCents / 100)}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{revenue.qualifiedBuyerLeads} buyer leads + {revenue.qualifiedWorkOrders} service quotes</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Weighted pipeline estimate</div><strong style={{ fontSize: 25 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.weightedPipelineValueCents / 100)}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>Stage-weighted estimate, not booked revenue</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Proposals</div><strong style={{ fontSize: 25 }}>{revenue.proposals}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{revenue.proposalLeadCount} buyer leads · {revenue.proposalWorkOrderCount} service proposals</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Closed-won conversion</div><strong style={{ fontSize: 25 }}>{revenue.closedWonConversionRatePercent === null ? '—' : `${revenue.closedWonConversionRatePercent}%`}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{revenue.closedWonLeads} won / {revenue.closedDecisionCount} won or lost decisions</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Marketplace orders paid</div><strong style={{ fontSize: 25 }}>{revenue.actualPaidOrders}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.actualPaidOrderValueCents / 100)} order value</div></div>
+            <div style={{ background: '#17263a', padding: 14, borderRadius: 9 }}><div style={{ color: '#9fb0c7', fontSize: 12 }}>Service work orders paid</div><strong style={{ fontSize: 25 }}>{revenue.paidWorkOrders}</strong><div style={{ color: '#9fb0c7', fontSize: 11 }}>{new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(revenue.paidWorkOrderValueCents / 100)} work-order value</div></div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 14, color: '#b8c6d9', fontSize: 12 }}>
+            <span>Follow-ups due: {revenue.followUpsDue}</span><span>Open lead records: {revenue.openLeads}</span><span>Records marked won: {revenue.closedWonLeads}</span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 14, color: '#b8c6d9', fontSize: 12 }}>
             <span>Pending orders: {revenue.orderCounts.pending}</span><span>Paid: {revenue.orderCounts.paid}</span><span>Failed: {revenue.orderCounts.failed}</span><span>Refunded: {revenue.orderCounts.refunded}</span>
           </div>
-          <p style={{ color: '#93a4bd', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>{revenue.revenueDefinition} {revenue.pipelineDefinition}</p>
+          <p style={{ color: '#93a4bd', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>{revenue.revenueDefinition} {revenue.pipelineDefinition} {revenue.recurringRevenueDefinition} {revenue.conversionDefinition}</p>
         </> : <p style={{ color: '#93a4bd' }}>Loading live revenue and pipeline figures…</p>}
       </section>
 
