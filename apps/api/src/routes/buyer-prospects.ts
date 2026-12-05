@@ -295,7 +295,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
             if (data.hasRelevantData && (!data.dataEvidenceUrl || !cited.has(data.dataEvidenceUrl))) { skipped++; continue; }
             if (!data.hasRelevantData) { skipped++; continue; }
 
-            const channel = (data.employeeCount ?? 0) >= 30
+            const channel: 'MICRO1_REFERRAL' | 'HANDSHAKE_REFERRAL' | null = (data.employeeCount ?? 0) >= 30
               ? 'MICRO1_REFERRAL'
               : (data.employeeCount ?? 0) >= 20 && (data.yearsOperating ?? 0) >= 3
                 ? 'HANDSHAKE_REFERRAL'
