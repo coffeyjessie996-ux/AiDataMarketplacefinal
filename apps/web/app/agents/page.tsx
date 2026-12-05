@@ -314,7 +314,7 @@ export default function AgentActivityPage() {
         <section style={{ background: '#101a2b', border: '1px solid #0f766e', borderRadius: 12, padding: 18, marginBottom: 18 }}>
           <p style={{ color: '#5eead4', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>CROSS-INDUSTRY SPECIALIST NETWORK</p>
           <h2 style={{ margin: '0 0 8px' }}>12 specialist teams · broad skill coverage</h2>
-          <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>The CEO can route approved work to research, data, engineering, software, marketing, customer success, operations, geospatial, creative, risk, finance administration and e-commerce specialists. Each team has a task profile and quality checklist.</p>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>The work-order router matches approved jobs to research, data, engineering, software, marketing, customer success, operations, geospatial, creative, risk, finance administration and e-commerce skill profiles. Each profile has a task workflow and quality checklist.</p>
           {capabilityDisclosure && <p style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Capability status: {capabilityDisclosure.status.replaceAll('_',' ')} · {capabilityDisclosure.configuredProfiles} task profiles. These are configured instructions—not independent certifications or proof of connected tools. Current worker mode drafts from supplied evidence; unavailable actions must be flagged, not simulated.</p>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(235px,1fr))', gap: 9 }}>
             {specialistTeams.map(team => <article key={team.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
