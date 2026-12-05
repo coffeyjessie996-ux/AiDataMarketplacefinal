@@ -45,7 +45,7 @@ test('AI scout uses evidence-backed public research with a one-run-per-UTC-day c
 
 test('AI scout requires cited HTTPS official-company evidence and never infers buyer intent', () => {
   assert.match(route, /protocol === 'https:'/);
-  assert.match(route, /sameOfficialDomain/);
+  assert.match(route, /sameOfficialDomain/);\n  assert.match(route, /full-time headcount/);
   assert.match(route, /buyerIntentStatus: 'NOT_VERIFIED'/);
   assert.match(route, /consentStatus: 'NOT_GRANTED'/);
   assert.match(route, /externalContactAllowed: false/);
