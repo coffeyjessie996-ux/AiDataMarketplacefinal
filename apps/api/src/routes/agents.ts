@@ -329,9 +329,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         const deadlinePassed = Boolean(deadlineDate && !Number.isNaN(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
         const noticeTypeLower = noticeType.toLowerCase();
         let procurementStage = /award/.test(noticeTypeLower) ? 'AWARD_ALREADY_MADE'
-          : /sources sought|request for information|\\brfi\\b|market research/.test(noticeTypeLower) ? 'MARKET_RESEARCH_ONLY'
+          : /sources sought|request for information|\brfi\b|market research/.test(noticeTypeLower) ? 'MARKET_RESEARCH_ONLY'
             : /presolicitation|pre-solicitation/.test(noticeTypeLower) ? 'PRE_SOLICITATION'
-              : /solicitation|combined synopsis|request for quote|\\brfq\\b/.test(noticeTypeLower) ? 'ACTIVE_SOLICITATION'
+              : /solicitation|combined synopsis|request for quote|\brfq\b/.test(noticeTypeLower) ? 'ACTIVE_SOLICITATION'
                 : 'OTHER_NOTICE';
         if (deadlinePassed && procurementStage === 'ACTIVE_SOLICITATION') procurementStage = 'DEADLINE_PASSED';
         const qualification = classifyCommercialQualification({
