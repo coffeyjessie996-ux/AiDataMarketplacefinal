@@ -1,0 +1,187 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+const API = process.env.NEXT_PUBLIC_API_URL || '/api';
+type Prospect = {
+  id: string; organizationName: string; website: string; sourceUrl: string; evidenceSummary: string;
+  score: number; stage: string; channel: string; employeeCount: number | null; yearsOperating: number | null;
+  hasRelevantData: boolean; qualificationStatus: string; qualificationReasons: string[];
+  buyerIntentStatus: string; buyerIntentEvidenceUrl: string | null; consentStatus: string;
+  consentEvidenceUrl: string | null; externalContactAllowed: boolean; updatedAt: string;
+};
+type Counts = { total: number; strongResearchMatches: number; buyerIntentVerified: number; consentVerified: number; contactable: number };
+const channels = [
+  { id: 'DATARADE', title: 'Datarade provider marketplace', kind: 'Data distribution', terms: 'Commission-only tier: $0/year, 30% commission, subject to eligibility and listing limits.', fit: 'For publishing rights-cleared data products. Not a buyer commitment.', url: 'https://providers.datarade.ai/apply' },
+  { id: 'MICRO1', title: 'micro1 data partnership referrals', kind: 'Company referral', terms: '$50,000 advertised for qualifying enterprise data partnership deals up to $700k; eligibility and payout approval apply.', fit: 'Target established companies with 30+ employees and substantial operational records.', url: 'https://www.micro1.ai/company-referral' },
+  { id: 'HANDSHAKE', title: 'Handshake AI data partnership referrals', kind: 'Company referral', terms: '$10,000 advertised referral bonus when a qualifying company deal closes; conditions apply.', fit: 'Target companies with 20+ employees and 3+ years operating.', url: 'https://joinhandshake.com/ai/data-partnerships/referral/' },
+];
+const moneylessDate = (value: string) => new Date(value).toLocaleDateString();
+const channelName = (value: string) => ({ DIRECT_BUYER: 'Direct buyer', MICRO1_REFERRAL: 'micro1 referral', HANDSHAKE_REFERRAL: 'Handshake referral' }[value] || value);
+const statusColor = (value: string) => value === 'VERIFIED' ? 'text-emerald-300' : value === 'REJECTED' ? 'text-rose-300' : 'text-amber-300';
+
+export default function BuyerProspectsPage() {
+  const [items, setItems] = useState<Prospect[]>([]);
+  const [counts, setCounts] = useState<Counts>({ total: 0, strongResearchMatches: 0, buyerIntentVerified: 0, consentVerified: 0, contactable: 0 });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
+  const [website, setWebsite] = useState('');
+  const [channel, setChannel] = useState('MICRO1_REFERRAL');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [evidenceSummary, setEvidenceSummary] = useState('');
+  const [employeeCount, setEmployeeCount] = useState('');
+  const [yearsOperating, setYearsOperating] = useState('');
+  const [hasRelevantData, setHasRelevantData] = useState(false);
+  const [buyerIntentEvidenceUrl, setBuyerIntentEvidenceUrl] = useState('');
+  const [reviewEvidence, setReviewEvidence] = useState<Record<string, string>>({});
+
+  async function request(path: string, init: RequestInit = {}) {
+    const token = localStorage.getItem('auth_token');
+    if (!token) throw new Error('Please sign in with an admin account.');
+    const response = await fetch(API + path, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...(init.headers || {}) },
+      cache: 'no-store',
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+
+  async function load() {
+    setLoading(true);
+    try {
+      const data = await request('/partner-revenue/buyer-prospects');
+      setItems(data.prospects || []);
+      setCounts(data.counts || { total: 0, strongResearchMatches: 0, buyerIntentVerified: 0, consentVerified: 0, contactable: 0 });
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load buyer prospects.');
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  const sorted = useMemo(() => [...items].sort((a, b) => b.score - a.score), [items]);
+
+  async function addProspect(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await request('/partner-revenue/buyer-prospects', {
+        method: 'POST',
+        body: JSON.stringify({
+          organizationName, website, channel, sourceUrl, evidenceSummary,
+          employeeCount: employeeCount ? Number(employeeCount) : null,
+          yearsOperating: yearsOperating ? Number(yearsOperating) : null,
+          hasRelevantData,
+          buyerIntentEvidenceUrl: buyerIntentEvidenceUrl || null,
+        }),
+      });
+      setOrganizationName(''); setWebsite(''); setSourceUrl(''); setEvidenceSummary('');
+      setEmployeeCount(''); setYearsOperating(''); setHasRelevantData(false); setBuyerIntentEvidenceUrl('');
+      setNotice('Prospect saved as research-only. Buyer intent and consent remain unverified.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save prospect.');
+    } finally { setSaving(false); }
+  }
+
+  async function review(item: Prospect, reviewType: 'BUYER_INTENT' | 'CONSENT', decision: 'VERIFIED' | 'REJECTED') {
+    const evidenceUrl = reviewEvidence[item.id + ':' + reviewType] || '';
+    if (!evidenceUrl) { setError('Add an evidence URL before recording a verification decision.'); return; }
+    setError(''); setNotice('');
+    try {
+      await request('/partner-revenue/buyer-prospects/' + item.id + '/review', {
+        method: 'POST',
+        body: JSON.stringify({ reviewType, decision, evidenceUrl, note: 'Human admin review recorded in Buyer Prospects.' }),
+      });
+      setNotice('Review saved. No outreach or external action was triggered.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save review.');
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-7xl space-y-8 p-4 text-slate-100 md:p-8">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-widest text-cyan-300">Project EVERYTHING · Revenue engine</p>
+          <h1 className="mt-2 text-3xl font-bold">Buyer & partner prospect queue</h1>
+          <p className="mt-2 max-w-3xl text-sm text-slate-400">Research organizations from public, attributable evidence. Keep referral programs, buyer demand, consent, work orders, and collected payments separate.</p>
+        </div>
+        <button onClick={() => void load()} className="rounded-lg border border-slate-600 px-4 py-2 text-sm hover:bg-slate-800">Refresh queue</button>
+      </header>
+
+      {error && <div role="alert" className="rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</div>}
+      {notice && <div role="status" className="rounded-lg border border-emerald-800 bg-emerald-950/30 p-3 text-sm text-emerald-200">{notice}</div>}
+
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          ['Research prospects', counts.total],
+          ['Strong research matches', counts.strongResearchMatches],
+          ['Buyer intent verified', counts.buyerIntentVerified],
+          ['Consent verified', counts.consentVerified],
+          ['Contactable by policy', counts.contactable],
+        ].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"><div className="text-2xl font-bold">{value}</div><div className="mt-1 text-xs text-slate-400">{label}</div></div>)}
+      </section>
+
+      <section className="space-y-3">
+        <div><h2 className="text-xl font-semibold">Verified commercial channels</h2><p className="text-sm text-slate-400">These are programs or distribution channels, not named buyers or guaranteed revenue.</p></div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {channels.map(item => <article key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="text-xs font-semibold uppercase tracking-wide text-cyan-300">{item.kind}</div>
+            <h3 className="mt-2 font-semibold">{item.title}</h3>
+            <p className="mt-2 text-sm text-slate-300">{item.terms}</p>
+            <p className="mt-2 text-sm text-slate-400">{item.fit}</p>
+            <a className="mt-3 inline-block text-sm text-cyan-300 underline" href={item.url} target="_blank" rel="noreferrer">Official program page</a>
+          </article>)}
+        </div>
+      </section>
+
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <form onSubmit={addProspect} className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <div><h2 className="text-xl font-semibold">Add a company prospect</h2><p className="mt-1 text-sm text-slate-400">Use organization-level public evidence only. Do not enter personal contact details.</p></div>
+          <label className="block text-sm">Organization name<input required minLength={2} value={organizationName} onChange={e => setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <label className="block text-sm">Official website<input required type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://example.com" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <label className="block text-sm">Qualification route<select value={channel} onChange={e => setChannel(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2"><option value="MICRO1_REFERRAL">micro1 company referral</option><option value="HANDSHAKE_REFERRAL">Handshake AI company referral</option><option value="DIRECT_BUYER">Direct buyer demand</option></select></label>
+          <label className="block text-sm">Primary public evidence URL<input required type="url" value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://..." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <label className="block text-sm">Evidence summary<textarea required minLength={40} value={evidenceSummary} onChange={e => setEvidenceSummary(e.target.value)} rows={4} placeholder="Summarize only what the cited public source actually establishes." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">Employee count, if verified<input type="number" min="0" value={employeeCount} onChange={e => setEmployeeCount(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+            <label className="block text-sm">Years operating, if verified<input type="number" min="0" value={yearsOperating} onChange={e => setYearsOperating(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          </div>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={hasRelevantData} onChange={e => setHasRelevantData(e.target.checked)} className="mt-1" /><span>Public evidence indicates relevant operational/data assets (for example, SOPs, project histories, support records, or structured datasets).</span></label>
+          <label className="block text-sm">Buyer-intent evidence URL, if a real request exists<input type="url" value={buyerIntentEvidenceUrl} onChange={e => setBuyerIntentEvidenceUrl(e.target.value)} placeholder="Optional; RFP, buyer request, or explicit procurement page" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <button disabled={saving} className="w-full rounded-lg bg-cyan-700 px-4 py-3 font-semibold hover:bg-cyan-600 disabled:opacity-50">{saving ? 'Saving…' : 'Save research prospect'}</button>
+          <p className="text-xs text-slate-500">Fit score is a research triage aid, not proof of willingness to buy, program acceptance, or contract eligibility.</p>
+        </form>
+
+        <section className="space-y-3">
+          <div><h2 className="text-xl font-semibold">Prospect queue</h2><p className="text-sm text-slate-400">Research-only records are not buyer inquiries or approved work orders.</p></div>
+          {loading ? <div className="rounded-xl border border-slate-800 p-6 text-slate-400">Loading live prospect records…</div> : sorted.length === 0 ? <div className="rounded-xl border border-dashed border-slate-700 p-6"><p className="font-semibold">No company prospects have been verified and added yet.</p><p className="mt-2 text-sm text-slate-400">The queue is intentionally empty rather than filled with guessed companies. Add an organization only after you have a source URL and a factual evidence summary.</p></div> : sorted.map(item => <article key={item.id} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{item.organizationName}</h3><a href={item.website} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 underline">{item.website}</a></div><div className="rounded-lg bg-slate-800 px-3 py-2 text-center"><div className="text-xl font-bold">{item.score}</div><div className="text-[10px] uppercase text-slate-400">fit score</div></div></div>
+            <div className="flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-slate-800 px-2 py-1">{channelName(item.channel)}</span><span className="rounded-full bg-slate-800 px-2 py-1">{item.qualificationStatus}</span></div>
+            <p className="text-sm text-slate-300">{item.evidenceSummary}</p>
+            <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 underline">Evidence source</a>
+            <div className="grid gap-2 text-xs sm:grid-cols-2">
+              <div>Buyer intent: <strong className={statusColor(item.buyerIntentStatus)}>{item.buyerIntentStatus}</strong></div>
+              <div>Consent: <strong className={statusColor(item.consentStatus)}>{item.consentStatus}</strong></div>
+            </div>
+            <div className="space-y-2 rounded-lg border border-slate-800 p-3">
+              <label className="block text-xs text-slate-400">Evidence URL for human review<input value={reviewEvidence[item.id + ':BUYER_INTENT'] || ''} onChange={e => setReviewEvidence(old => ({ ...old, [item.id + ':BUYER_INTENT']: e.target.value }))} placeholder="https://..." className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+              <div className="flex flex-wrap gap-2"><button onClick={() => void review(item, 'BUYER_INTENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs">Verify buyer intent</button><button onClick={() => void review(item, 'BUYER_INTENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs">Reject intent evidence</button></div>
+              <label className="block text-xs text-slate-400">Separate consent evidence URL<input value={reviewEvidence[item.id + ':CONSENT'] || ''} onChange={e => setReviewEvidence(old => ({ ...old, [item.id + ':CONSENT']: e.target.value }))} placeholder="Explicit opt-in / permission evidence" className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+              <div className="flex flex-wrap gap-2"><button onClick={() => void review(item, 'CONSENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs">Verify consent</button><button onClick={() => void review(item, 'CONSENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs">Reject consent evidence</button></div>
+            </div>
+            <p className="text-[11px] text-slate-500">Updated {moneylessDate(item.updatedAt)} · No email, phone, outreach, proposal, work order, or payment is created here.</p>
+          </article>)}
+        </section>
+      </section>
+    </main>
+  );
+}
