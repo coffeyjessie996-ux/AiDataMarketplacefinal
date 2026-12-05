@@ -148,13 +148,9 @@ export default function HomePage() {
             <span className="eyebrow">AI DATA MARKETPLACE</span>
             <h1>Search the web, clean the data, and sell it at scale.</h1>
             <p>
-              Discover market signals, organize real supplier and business intelligence, and prepare datasets for marketplace sales. {overview?.paymentProcessingEnabled ? 'Eligible published listings can use secure Stripe checkout, and delivery unlocks only after payment is confirmed.' : overview ? 'Checkout is currently disabled. You can browse the catalog and request a data preview, but purchases cannot be completed yet.' : 'Live checkout availability is being checked.'}
+              Discover market signals, organize real supplier and business intelligence, and prepare datasets for marketplace sales. {overview?.paymentProcessingEnabled ? 'Eligible published listings can use secure Stripe checkout, and delivery unlocks only after payment is confirmed.' : overview ? 'General dataset checkout is currently disabled. Browse available research, request a data preview, or explore the separate Weather Planning Pilot subscription.' : 'Live checkout availability is being checked.'}
             </p>
             <div className="cta-row">
-              <a href="#catalog" className="primary-button">Browse datasets</a>
-              <a href="/for-businesses#buyer-inquiry" className="secondary-button">Request a data preview</a>
-              <a href="/dashboard" className="secondary-button">View analytics</a>
-            </div>            <div className="cta-row">
               <a href="#catalog" className="primary-button">Browse datasets</a>
               <a href="/for-businesses#buyer-inquiry" className="secondary-button">Request a data preview</a>
               <a href="/dashboard" className="secondary-button">View analytics</a>
@@ -219,6 +215,14 @@ export default function HomePage() {
         {checkoutError && <p role="alert" style={{ color: '#fca5a5', marginBottom: 14 }}>{checkoutError}</p>}
         {loading ? (
           <p className="empty-state">Loading marketplace...</p>
+        ) : datasets.length === 0 ? (
+          <div className="empty-state">
+            <p>No general marketplace datasets are currently available for public purchase. The published weather service is presented separately in the Weather Planning Pilot.</p>
+            <div className="cta-row">
+              <a href="/weather-pilot" className="primary-button">View Weather Planning Pilot</a>
+              <a href="/for-businesses#buyer-inquiry" className="secondary-button">Request custom research</a>
+            </div>
+          </div>
         ) : (
           <div className="dataset-grid">
             {datasets.map((dataset) => (
