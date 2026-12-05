@@ -57,3 +57,11 @@ test('buyer prospect page exposes a deliberate AI research action and daily limi
   assert.match(page, /scout\/run/);
   assert.match(page, /One run per UTC day/);
 });
+
+test('AI scout excludes sensitive government, defense, and regulated supplier work', () => {
+  assert.match(route, /541512/);
+  assert.match(route, /sensitiveOrRegulatedWork/);
+  assert.match(route, /do not qualify those organizations/);
+  assert.match(route, /Department of Defense/);
+  assert.match(route, /Department of Energy/);
+});
