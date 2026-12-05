@@ -516,8 +516,8 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
     return res.json({ stages: counts, totalLeads: Object.values(counts).reduce((a, b) => a + b, 0), followUpsDue });
   });
 
-  // Revenue node: only database orders explicitly marked PAID are counted as sales.
-  // Lead award amounts and pipeline stages are intentionally excluded from revenue.
+  // Revenue dashboard separates verified cash, consented buyer pipeline, service quotes,
+  // and active subscription run-rate. Supplier award values and anonymous searches are excluded.
   router.get('/revenue', async (req, res) => {
     const user = (req as AuthReq).user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
@@ -529,32 +529,127 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         : { buyerId: user.id };
     const nonDemoOrderFilter = {
       buyer: { isNot: { email: { endsWith: '@local.test' } } },
-      dataset: {
-        is: {
-          seller: { isNot: { email: { endsWith: '@local.test' } } },
-          title: { not: { contains: '(Sample)' } },
-        },
-      },
+      dataset: { is: {
+        seller: { isNot: { email: { endsWith: '@local.test' } } },
+        title: { not: { contains: '(Sample)' } },
+      } },
     };
     const orderWhere = { AND: [orderScope, nonDemoOrderFilter] };
     const paidOrderWhere = { AND: [orderScope, nonDemoOrderFilter, { status: 'PAID' as const }] };
-    const leadWhere = user.role === 'admin' ? {} : { ownerId: user.id };
+    const leadScope = user.role === 'admin' ? {} : { ownerId: user.id };
+    const workOrderScope = user.role === 'admin' ? {} : { createdByUserId: user.id };
+    const subscriptionScope = user.role === 'admin'
+      ? {}
+      : user.role === 'seller'
+        ? { dataset: { sellerId: user.id } }
+        : { buyerId: user.id };
 
     try {
-      const [paidValue, paidOrders, orderStatuses, leadStages, followUpsDue] = await Promise.all([
+      const [
+        paidValue, paidOrders, orderStatuses, leadStages, followUpsDue,
+        buyerLeads, workOrders, paidWorkOrders, subscriptions, activeSubscriptionCount,
+      ] = await Promise.all([
         prisma.order.aggregate({ where: paidOrderWhere, _sum: { totalCents: true } }),
         prisma.order.count({ where: paidOrderWhere }),
         prisma.order.groupBy({ by: ['status'], where: orderWhere, _count: { _all: true } }),
-        prisma.lead.groupBy({ by: ['stage'], where: leadWhere, _count: { _all: true } }),
-        prisma.lead.count({
-          where: { ...leadWhere, nextFollowUpAt: { lte: new Date() }, stage: { notIn: ['WON', 'LOST'] } },
+        prisma.lead.groupBy({ by: ['stage'], where: leadScope, _count: { _all: true } }),
+        prisma.lead.count({ where: { ...leadScope, nextFollowUpAt: { lte: new Date() }, stage: { notIn: ['WON', 'LOST'] } } }),
+        prisma.lead.findMany({
+          where: { ...leadScope, source: 'buyer_inquiry' },
+          select: { id: true, sourceRecordId: true, companyName: true, stage: true, expectedDealValueCents: true },
+          take: 1000,
+        }),
+        prisma.agentWorkOrder.findMany({
+          where: {
+            ...workOrderScope,
+            buyerEmail: { not: { endsWith: '@local.test' } },
+            status: { in: ['QUALIFIED', 'APPROVAL_REQUIRED', 'APPROVED', 'IN_PROGRESS', 'QA_PASSED', 'INVOICED', 'PROPOSAL_SENT'] },
+          },
+          select: { id: true, status: true, quoteAmountCents: true, paidAt: true },
+          take: 1000,
+        }),
+        prisma.agentWorkOrder.findMany({
+          where: { ...workOrderScope, buyerEmail: { not: { endsWith: '@local.test' } }, paidAt: { not: null } },
+          select: { quoteAmountCents: true },
+          take: 1000,
+        }),
+        prisma.marketplaceSubscription.findMany({
+          where: {
+            AND: [
+              subscriptionScope,
+              { status: 'ACTIVE', currency: 'USD' },
+              { buyer: { isNot: { email: { endsWith: '@local.test' } } } },
+              { dataset: { is: {
+                seller: { isNot: { email: { endsWith: '@local.test' } } },
+                title: { not: { contains: '(Sample)' } },
+              } } },
+            ],
+          },
+          select: { unitAmountCents: true, billingInterval: true },
+          take: 1000,
+        }),
+        prisma.marketplaceSubscription.count({
+          where: {
+            AND: [
+              subscriptionScope,
+              { status: 'ACTIVE' },
+              { buyer: { isNot: { email: { endsWith: '@local.test' } } } },
+              { dataset: { is: {
+                seller: { isNot: { email: { endsWith: '@local.test' } } },
+                title: { not: { contains: '(Sample)' } },
+              } } },
+            ],
+          },
         }),
       ]);
 
+      const eventIds = buyerLeads.map((lead) => lead.sourceRecordId).filter((id): id is string => Boolean(id));
+      const consentedEvents = eventIds.length
+        ? await prisma.buyerDemandEvent.findMany({
+            where: { id: { in: eventIds }, contactConsentAt: { not: null } },
+            select: { id: true, companyName: true },
+          })
+        : [];
+      const consentedById = new Map(consentedEvents.map((event) => [event.id, event]));
+      const externalBuyerLeads = buyerLeads.filter((lead) => {
+        if (!lead.sourceRecordId || !consentedById.has(lead.sourceRecordId)) return false;
+        const company = (consentedById.get(lead.sourceRecordId)?.companyName || lead.companyName).toLowerCase().replace(/[^a-z0-9]/g, '');
+        return !['aidatamarketplace', 'aidatamarketplacefinal'].includes(company);
+      });
+
       const orderCounts = { pending: 0, paid: 0, failed: 0, refunded: 0 };
-      for (const item of orderStatuses) orderCounts[item.status.toLowerCase() as keyof typeof orderCounts] = item._count._all;
+      for (const item of orderStatuses) {
+        const key = item.status.toLowerCase() as keyof typeof orderCounts;
+        if (key in orderCounts) orderCounts[key] = item._count._all;
+      }
       const stageCounts = Object.fromEntries(stages.map((stage) => [stage, 0])) as Record<string, number>;
       for (const item of leadStages) stageCounts[item.stage] = item._count._all;
+
+      const qualifiedStages = new Set(['QUALIFIED', 'CONTACTED', 'PROPOSAL']);
+      const qualifiedLeads = externalBuyerLeads.filter((lead) => qualifiedStages.has(lead.stage));
+      const wonLeads = externalBuyerLeads.filter((lead) => lead.stage === 'WON').length;
+      const lostLeads = externalBuyerLeads.filter((lead) => lead.stage === 'LOST').length;
+      const qualifiedLeadValue = qualifiedLeads.reduce((sum, lead) => sum + Math.max(0, lead.expectedDealValueCents || 0), 0);
+      const weightedLeadValue = qualifiedLeads.reduce((sum, lead) => {
+        const probability = lead.stage === 'PROPOSAL' ? 50 : lead.stage === 'CONTACTED' ? 25 : 15;
+        return sum + Math.round(Math.max(0, lead.expectedDealValueCents || 0) * probability / 100);
+      }, 0);
+      const qualifiedWorkOrders = workOrders.filter((order) => order.status !== 'PROPOSAL_SENT');
+      const proposalWorkOrders = workOrders.filter((order) => order.status === 'PROPOSAL_SENT');
+      const qualifiedWorkOrderValue = qualifiedWorkOrders.reduce((sum, order) => sum + Math.max(0, order.quoteAmountCents), 0);
+      const weightedWorkOrderValue = qualifiedWorkOrders.reduce((sum, order) => {
+        const probability = order.status === 'INVOICED' ? 90 : order.status === 'QA_PASSED' ? 75
+          : order.status === 'APPROVED' || order.status === 'IN_PROGRESS' ? 50 : 15;
+        return sum + Math.round(Math.max(0, order.quoteAmountCents) * probability / 100);
+      }, 0);
+      const paidWorkOrderValueCents = paidWorkOrders.reduce((sum, order) => sum + Math.max(0, order.quoteAmountCents), 0);
+      const monthlyRecurringRevenueCents = subscriptions.reduce((sum, subscription) => {
+        const interval = subscription.billingInterval.toLowerCase();
+        if (interval === 'month' || interval === 'monthly') return sum + subscription.unitAmountCents;
+        if (interval === 'year' || interval === 'yearly' || interval === 'annual') return sum + Math.round(subscription.unitAmountCents / 12);
+        return sum;
+      }, 0);
+      const closedDecisions = wonLeads + lostLeads;
 
       return res.json({
         source: 'database',
@@ -562,15 +657,31 @@ export function createPipelineRouter(prisma: PrismaClient, auth: express.Request
         currency: 'USD',
         actualPaidOrderValueCents: paidValue._sum.totalCents ?? 0,
         actualPaidOrders: paidOrders,
+        paidWorkOrders: paidWorkOrders.length,
+        paidWorkOrderValueCents,
+        actualCollectedRevenueCents: (paidValue._sum.totalCents ?? 0) + paidWorkOrderValueCents,
+        activeSubscriptions: activeSubscriptionCount,
+        monthlyRecurringRevenueCents,
+        qualifiedBuyerLeads: qualifiedLeads.length,
+        qualifiedWorkOrders: qualifiedWorkOrders.length,
+        qualifiedPipelineValueCents: qualifiedLeadValue + qualifiedWorkOrderValue,
+        weightedPipelineValueCents: weightedLeadValue + weightedWorkOrderValue,
+        proposals: qualifiedLeads.filter((lead) => lead.stage === 'PROPOSAL').length + proposalWorkOrders.length,
+        proposalLeadCount: qualifiedLeads.filter((lead) => lead.stage === 'PROPOSAL').length,
+        proposalWorkOrderCount: proposalWorkOrders.length,
+        closedWonLeads: wonLeads,
+        closedLostLeads: lostLeads,
+        closedDecisionCount: closedDecisions,
+        closedWonConversionRatePercent: closedDecisions ? Math.round(wonLeads / closedDecisions * 1000) / 10 : null,
         orderCounts,
         leadStages: stageCounts,
         totalLeads: Object.values(stageCounts).reduce((sum, count) => sum + count, 0),
         openLeads: stageCounts.NEW + stageCounts.QUALIFIED + stageCounts.CONTACTED + stageCounts.PROPOSAL,
-        proposals: stageCounts.PROPOSAL,
-        closedWonLeads: stageCounts.WON,
         followUpsDue,
-        revenueDefinition: 'Database orders marked PAID, excluding local test accounts and sample datasets. This is not processor settlement or net revenue.',
-        pipelineDefinition: 'Lead counts are workflow activity only. Supplier award amounts are not sales or forecast revenue.',
+        revenueDefinition: 'Collected revenue is recorded PAID marketplace orders plus work orders with a paidAt timestamp. This is a database measure, not processor settlement reconciliation, refunds, fees, or net profit.',
+        pipelineDefinition: 'Qualified pipeline value includes only external buyer-inquiry leads with recorded contact consent and work orders with rights, buyer-permission, and data-safety confirmations. It excludes supplier records, public award values, anonymous searches, internal/test inquiries, and unqualified NEW leads.',
+        recurringRevenueDefinition: 'Monthly recurring revenue is the monthly equivalent of active, non-demo USD subscriptions. It is a run-rate estimate, not proof that the current month has been collected.',
+        conversionDefinition: 'Closed-deal conversion is won divided by won plus lost among consented external buyer-inquiry leads with a recorded final stage. It is not calculated when there are no closed decisions.',
       });
     } catch (error) {
       console.error('Revenue pipeline summary failed', error);
