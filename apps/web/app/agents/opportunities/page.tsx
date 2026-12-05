@@ -7,7 +7,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Opportunity = {
   id: string; source: string; title: string; company: string; description: string;
   location: string; url: string; postedAt: string | null; compensation: string;
-  type: 'remote-role' | 'government-solicitation'; applicationRequired: boolean;
+  type: 'government-solicitation' | 'grant-opportunity'; applicationRequired: boolean; opportunityFit?: string;
 };
 
 type SearchResult = {
@@ -72,18 +72,18 @@ export default function OpportunitiesPage() {
           <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>AI OPPORTUNITY HUNTER</p>
           <h1 style={{ fontSize: 'clamp(30px, 5vw, 42px)', margin: '8px 0' }}>Find paid work online</h1>
           <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 800 }}>
-            Search public remote roles and previously collected federal solicitation notices. The agent finds listings and organizes them; you review the source terms and submit applications or bids yourself.
+            Search saved public procurement and funding notices that may contain service opportunities for our AI workforce. Human review is required before qualification, bidding, or fulfillment.
           </p>
         </header>
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
           <label htmlFor="opportunity-query" style={{ display: 'block', marginBottom: 8, fontWeight: 700 }}>What kind of work should we look for?</label>
           <input id="opportunity-query" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void search(); }}
-            placeholder="Try: data entry, research, spreadsheet, AI training…" style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid #475569', background: '#0b1220', color: '#fff', marginBottom: 12 }} />
+            placeholder="Try: AI data processing RFP, labeling contract, research, weather…" style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid #475569', background: '#0b1220', color: '#fff', marginBottom: 12 }} />
           <button onClick={() => void search()} disabled={busy} style={{ padding: '11px 18px', border: 0, borderRadius: 8, background: busy ? '#475569' : '#2563eb', color: 'white', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }}>
-            {busy ? 'Searching public listings…' : 'Start Opportunity Hunter'}
+            {busy ? 'Searching procurement and funding notices…' : 'Find AI-deliverable opportunities'}
           </button>
-          <p style={{ color: '#93a4bd', fontSize: 12, marginBottom: 0 }}>Leave the search blank to find all supported categories. Search uses public listings; it does not create an account or submit applications.</p>
+          <p style={{ color: '#93a4bd', fontSize: 12, marginBottom: 0 }}>Search expands related terms and matches relevant words instead of requiring an exact phrase. Blank search shows all saved supported notices.</p>
         </section>
 
         {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
@@ -98,18 +98,19 @@ export default function OpportunitiesPage() {
                 <div><span style={{ color: '#93c5fd', fontSize: 11, fontWeight: 700 }}>{item.source.toUpperCase()}</span><h2 style={{ margin: '6px 0', fontSize: 19 }}>{item.title}</h2><div style={{ color: '#cbd5e1' }}>{item.company} · {item.location}</div></div>
                 <div style={{ color: '#bbf7d0', fontWeight: 700 }}>{item.compensation}</div>
               </div>
-              <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>{item.description || 'Open the original listing for full requirements and terms.'}</p>
+              <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>{item.description || 'Open the official notice for full requirements and terms.'}</p>
+              {item.opportunityFit && <p style={{ color: '#fcd9a5', lineHeight: 1.5, fontSize: 13 }}>{item.opportunityFit}</p>}
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ color: '#93a4bd', fontSize: 12 }}>{item.postedAt ? `Listed: ${new Date(item.postedAt).toLocaleDateString()}` : 'Posting date not supplied'} · Apply or bid on source site</span>
+                <span style={{ color: '#93a4bd', fontSize: 12 }}>{item.postedAt ? `Listed: ${new Date(item.postedAt).toLocaleDateString()}` : 'Posting date not supplied'} · Verify official notice</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => void saveOpportunity(item)} disabled={saving === item.id || saved.includes(item.id)} style={{ padding: '9px 13px', borderRadius: 7, border: '1px solid #475569', background: saved.includes(item.id) ? '#14532d' : '#1e293b', color: 'white', fontWeight: 700, cursor: 'pointer' }}>
                     {saved.includes(item.id) ? 'Saved to pipeline' : saving === item.id ? 'Saving…' : 'Save to sales pipeline'}
                   </button>
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ background: '#2563eb', color: 'white', padding: '9px 13px', borderRadius: 7, textDecoration: 'none', fontWeight: 700 }}>Review original listing ↗</a>
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ background: '#2563eb', color: 'white', padding: '9px 13px', borderRadius: 7, textDecoration: 'none', fontWeight: 700 }}>Review official notice ↗</a>
                 </div>
               </div>
             </article>)}
-          </section> : <p style={{ color: '#a8b6ca' }}>No matching listings were returned. Try a broader search or check again later.</p>}
+          </section> : <p style={{ color: '#a8b6ca' }}>No matching saved notices were found. The source feeds may need a refresh or the search may need broader terms.</p>}
           <p style={{ color: '#93a4bd', fontSize: 12, lineHeight: 1.6, marginTop: 18 }}>{result.note}</p>
         </>}
       </div>
