@@ -29,6 +29,7 @@ type ExecutiveScorecard = {
   independentAudit: { flags: string[]; conclusion: string };
 };
 type ExecutiveRole = { id: string; title: string; mandate: string; frameworks: string[]; authority: string };
+type SpecialistTeam = { id: string; name: string; mission: string; skills: string[] };
 
 const defaultExecutiveCouncil: ExecutiveRole[] = [
   { id: 'ceo_chief_of_staff', title: 'AI CEO / Chief of Staff', mandate: 'Set evidence-based priorities, coordinate executive reviews, and resolve conflicting recommendations.', frameworks: ['balanced scorecard', 'OKRs', 'scenario planning'], authority: 'Read-only synthesis; cannot override approval gates.' },
@@ -73,6 +74,8 @@ export default function AgentActivityPage() {
   const [runFeedback, setRunFeedback] = useState('');
   const [executive, setExecutive] = useState<ExecutiveScorecard | null>(null);
   const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>(defaultExecutiveCouncil);
+  const [specialistTeams, setSpecialistTeams] = useState<SpecialistTeam[]>([]);
+  const [capabilityDisclosure, setCapabilityDisclosure] = useState<{ configuredProfiles: number; status: string; note: string } | null>(null);
   const [executiveBusy, setExecutiveBusy] = useState(false);
   const [executiveFeedback, setExecutiveFeedback] = useState('');
   const [workforceTasks, setWorkforceTasks] = useState<Task[]>([]);
@@ -114,6 +117,12 @@ export default function AgentActivityPage() {
       if (councilResult.status === 'fulfilled' && councilResult.value.ok) {
         const councilData = await councilResult.value.json();
         setExecutiveCouncil(Array.isArray(councilData.executiveCouncil) ? councilData.executiveCouncil : Array.isArray(councilData.council) ? councilData.council : []);
+      }
+      const catalogResult = await fetch(`${API}/agents/catalog`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
+      if (catalogResult?.ok) {
+        const catalogData = await catalogResult.json();
+        setSpecialistTeams(Array.isArray(catalogData.specialistTeams) ? catalogData.specialistTeams : []);
+        setCapabilityDisclosure(catalogData.capabilityDisclosure || null);
       }
       const workforceResult = await fetch(`${API}/agents/ceo/workforce`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
       if (workforceResult?.ok) {
@@ -300,6 +309,23 @@ export default function AgentActivityPage() {
           </div> : null}
           {executiveFeedback && <p role="status" aria-live="polite" style={{ color: '#bfdbfe', background: '#17263a', padding: 11, borderRadius: 8, lineHeight: 1.45 }}>{executiveFeedback}</p>}
           <p style={{ color: '#8291a7', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>Production uptime and Stripe settlement are not certified by database counts. No messages, publishing, purchases, deployments, or money movement are enabled.</p>
+        </section>
+
+        <section style={{ background: '#101a2b', border: '1px solid #0f766e', borderRadius: 12, padding: 18, marginBottom: 18 }}>
+          <p style={{ color: '#5eead4', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>CROSS-INDUSTRY SPECIALIST NETWORK</p>
+          <h2 style={{ margin: '0 0 8px' }}>12 specialist teams · broad skill coverage</h2>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>The CEO can route approved work to research, data, engineering, software, marketing, customer success, operations, geospatial, creative, risk, finance administration and e-commerce specialists. Each team has a task profile and quality checklist.</p>
+          {capabilityDisclosure && <p style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Capability status: {capabilityDisclosure.status.replaceAll('_',' ')} · {capabilityDisclosure.configuredProfiles} task profiles. These are configured instructions—not independent certifications or proof of connected tools. Current worker mode drafts from supplied evidence; unavailable actions must be flagged, not simulated.</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(235px,1fr))', gap: 9 }}>
+            {specialistTeams.map(team => <article key={team.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
+              <strong style={{ fontSize: 13 }}>{team.name}</strong>
+              <p style={{ color: '#a8b6ca', fontSize: 11, lineHeight: 1.45, margin: '6px 0' }}>{team.mission}</p>
+              <p style={{ color: '#93c5fd', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>{team.skills.join(' · ')}</p>
+            </article>)}
+          </div>
+          <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <a href="/agents/work-orders" style={{ color: '#99f6e4', fontWeight: 700 }}>Create a specialist work order →</a>
+          </div>
         </section>
 
         <section style={{ background: '#101a2b', border: '1px solid #2563eb', borderRadius: 12, padding: 16, marginBottom: 18 }}>

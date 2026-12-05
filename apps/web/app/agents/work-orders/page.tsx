@@ -140,7 +140,20 @@ export default function AgentWorkOrdersPage() {
           <label>Buyer website (optional)<input value={draft.buyerWebsite} onChange={e => update('buyerWebsite', e.target.value)} style={inputStyle} /></label>
           <label>Original request / RFP URL<input required type="url" value={draft.opportunityUrl} onChange={e => update('opportunityUrl', e.target.value)} style={inputStyle} /></label>
           <label>Service category<select value={draft.serviceType} onChange={e => update('serviceType', e.target.value)} style={inputStyle}>
-            <option value="RESEARCH_BRIEF">Research brief</option><option value="DATA_CLEANUP">Data cleanup</option><option value="BUSINESS_CLASSIFICATION">Business classification</option><option value="WEATHER_IMPACT_BRIEF">Weather impact brief</option><option value="AI_RESPONSE_EVALUATION">AI response evaluation</option>
+            <option value="RESEARCH_BRIEF">Research brief</option>
+            <option value="DATA_CLEANUP">Data cleanup</option><option value="BUSINESS_CLASSIFICATION">Business classification</option>
+            <option value="WEATHER_IMPACT_BRIEF">Weather impact brief</option><option value="AI_RESPONSE_EVALUATION">AI response evaluation</option>
+            <option value="DATA_LABELING">Data labeling & annotation</option><option value="SPREADSHEET_AUTOMATION">Spreadsheet & Excel automation</option>
+            <option value="BUSINESS_INTELLIGENCE">Business intelligence & KPI analysis</option><option value="DATA_ENGINEERING">Data engineering & SQL</option>
+            <option value="SOFTWARE_DEVELOPMENT">Software development & API drafting</option><option value="QA_TESTING">QA & test planning</option>
+            <option value="DOCUMENTATION">Documentation & SOP writing</option><option value="CONTENT_WRITING">Content writing & editing</option>
+            <option value="MARKETING_SEO">Marketing & SEO</option><option value="CUSTOMER_SUPPORT_DRAFTS">Customer support drafts</option>
+            <option value="OPERATIONS_ANALYSIS">Business operations analysis</option><option value="PROJECT_MANAGEMENT">Project management</option>
+            <option value="PROCUREMENT_RESEARCH">Procurement & vendor research</option><option value="GRANT_RESEARCH">Grant research & eligibility triage</option>
+            <option value="GIS_GEOSPATIAL">GIS & geospatial analysis</option><option value="ECOMMERCE_OPERATIONS">E-commerce operations</option>
+            <option value="TRANSLATION_LOCALIZATION">Translation & localization drafts</option><option value="PRESENTATION_DESIGN">Presentations & visual briefs</option>
+            <option value="CYBERSECURITY_REVIEW">Defensive cybersecurity review</option><option value="FINANCE_OPERATIONS">Finance & administrative analysis</option>
+            <option value="HR_ADMIN_SUPPORT">HR & administrative documentation</option>
           </select></label>
           <label>Proposed quote (USD)<input required type="number" min="1" step="0.01" value={draft.quoteAmount} onChange={e => update('quoteAmount', e.target.value)} style={inputStyle} /></label>
           <label style={{ gridColumn: '1 / -1' }}>Work-order title<input required minLength={5} value={draft.title} onChange={e => update('title', e.target.value)} style={inputStyle} /></label>

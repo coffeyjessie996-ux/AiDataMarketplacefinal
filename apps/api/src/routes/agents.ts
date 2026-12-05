@@ -5,6 +5,7 @@ import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
 import { classifyCommercialQualification } from '../services/opportunity-qualification';
+import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -43,6 +44,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       { id: 'buyer_pipeline_audit', name: 'Buyer & Sales Support Agent', purpose: 'Summarizes buyer inquiries and sales-pipeline stages for human follow-up.', actions: 'Read-only pipeline analysis; cannot send messages or change deal stages.' },
     ],
     executiveCouncil,
+    specialistTeams,
+    workSkillProfiles: getAllWorkSkillProfiles(),
+    capabilityDisclosure: { configuredProfiles: getAllWorkSkillProfiles().length, specialistTeams: specialistTeams.length, status: 'configured_not_independently_certified', executionMode: 'draft_from_supplied_evidence', note: 'The catalog describes configured task profiles, not independently tested credentials or proof of external tool access. Work requiring browsing, file mutation, software deployment, customer account access, or third-party actions remains unavailable unless a supported connector is separately enabled and approved.' },
     governance: { externalActionsEnabled: false, paymentExecutionEnabled: false, productionDeploymentEnabled: false, operatingMode: 'read_only' },
     executionMode: 'manual_on_demand',
     externalActionsEnabled: false,
