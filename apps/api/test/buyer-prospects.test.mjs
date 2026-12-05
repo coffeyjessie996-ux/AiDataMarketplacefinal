@@ -65,3 +65,8 @@ test('AI scout excludes sensitive government, defense, and regulated supplier wo
   assert.match(route, /Department of Defense/);
   assert.match(route, /Department of Energy/);
 });
+
+test('AI scout requires a structured sensitive-work classification from the research model', () => {
+  assert.match(route, /sensitiveOrRegulatedWork, dataEvidenceUrl/);
+  assert.match(route, /data\.sensitiveOrRegulatedWork \|\| !data\.hasRelevantData/);
+});
