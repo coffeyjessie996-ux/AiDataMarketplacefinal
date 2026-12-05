@@ -6,7 +6,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 type Opportunity = {
   id: string; source: string; title: string; company: string; description: string;
-  location: string; url: string; postedAt: string | null; compensation: string;
+  location: string; url: string; postedAt: string | null; retrievedAt: string; closingDate: string | null;
+  noticeStatus: string | null; compensation: string;
   type: 'government-solicitation' | 'grant-opportunity'; applicationRequired: boolean; opportunityFit?: string;
 };
 
@@ -100,8 +101,26 @@ export default function OpportunitiesPage() {
               </div>
               <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>{item.description || 'Open the official notice for full requirements and terms.'}</p>
               {item.opportunityFit && <p style={{ color: '#fcd9a5', lineHeight: 1.5, fontSize: 13 }}>{item.opportunityFit}</p>}
+              <div style={{ background: '#0b1220', border: '1px solid #334155', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                <div style={{ color: '#cbd5e1', fontSize: 12 }}>
+                  {item.postedAt ? `Source posted/opened: ${new Date(item.postedAt).toLocaleDateString()}` : 'Source posting date not supplied'}
+                  {item.closingDate ? ` · Deadline/closing: ${item.closingDate}` : ' · Deadline: verify official notice'}
+                  {item.noticeStatus ? ` · Source status: ${item.noticeStatus}` : ''}
+                </div>
+                <div style={{ color: '#93a4bd', fontSize: 12, marginTop: 5 }}>
+                  {(() => {
+                    const retrieved = new Date(item.retrievedAt);
+                    const ageHours = (Date.now() - retrieved.getTime()) / 3600000;
+                    const freshness = !Number.isFinite(ageHours) ? 'Retrieval age unavailable'
+                      : ageHours <= 36 ? 'Recently retrieved'
+                      : ageHours <= 72 ? 'Aging data' : 'Stale data';
+                    return `Data retrieved: ${Number.isFinite(retrieved.getTime()) ? retrieved.toLocaleString() : 'date unavailable'} · ${freshness}`;
+                  })()}
+                </div>
+                <div style={{ color: '#93a4bd', fontSize: 11, marginTop: 4 }}>Retrieval freshness does not confirm that the notice is still open. Check the official source before acting.</div>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ color: '#93a4bd', fontSize: 12 }}>{item.postedAt ? `Listed: ${new Date(item.postedAt).toLocaleDateString()}` : 'Posting date not supplied'} · Verify official notice</span>
+                <span style={{ color: '#93a4bd', fontSize: 12 }}>Verify eligibility, requirements, rights, and current status on the official notice.</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => void saveOpportunity(item)} disabled={saving === item.id || saved.includes(item.id)} style={{ padding: '9px 13px', borderRadius: 7, border: '1px solid #475569', background: saved.includes(item.id) ? '#14532d' : '#1e293b', color: 'white', fontWeight: 700, cursor: 'pointer' }}>
                     {saved.includes(item.id) ? 'Saved to pipeline' : saving === item.id ? 'Saving…' : 'Save to sales pipeline'}
