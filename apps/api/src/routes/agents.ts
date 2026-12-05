@@ -263,78 +263,95 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   });
 
 
-  // Discover real, publicly listed remote roles and previously collected SAM.gov notices.
-  // This is discovery only: no applications, bids, outreach, or paid work are submitted.
+  // Discover AI-deliverable procurement and funding opportunities from saved official notices.
+  // Search terms are OR-matched after synonym expansion; this avoids exact-phrase false negatives.
+  // Discovery only: no applications, bids, outreach, contracts, or payments are submitted.
   router.get('/opportunities/search', async (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const taskPattern = /data entry|data analyst|data engineer|research|market research|spreadsheet|virtual assistant|ai trainer|annotation|transcription|lead generation|web researcher|business intelligence|freelance|contractor|remote/i;
+    const stopWords = new Set(['a', 'an', 'and', 'for', 'in', 'of', 'or', 'the', 'to', 'work', 'opportunity', 'opportunities']);
+    const rawTerms = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    const terms = [...new Set(rawTerms.filter((term) => !stopWords.has(term)))];
+    const aliases: Record<string, string[]> = {
+      ai: ['artificial intelligence', 'machine learning', 'llm', 'model'],
+      data: ['dataset', 'data processing', 'data management', 'analytics', 'database'],
+      processing: ['cleaning', 'validation', 'enrichment', 'transformation', 'etl'],
+      labeling: ['annotation', 'classification', 'tagging'],
+      evaluation: ['model evaluation', 'testing', 'quality assurance', 'qa'],
+      research: ['market research', 'business intelligence', 'competitive intelligence'],
+      rfp: ['request for proposal', 'solicitation', 'procurement'],
+      contract: ['contractor', 'procurement', 'solicitation'],
+      weather: ['forecast', 'meteorological', 'climate', 'storm', 'flood'],
+    };
+    const expandedTerms = [...new Set(terms.flatMap((term) => [term, ...(aliases[term] ?? [])]))];
+    const matchesQuery = (value: string) => !expandedTerms.length || expandedTerms.some((term) => value.includes(term));
     const taskId = await prisma.agentTaskRun.create({
-      data: { agentName: 'Opportunity Hunter', agentType: 'ai_agent', taskName: 'Search public paid-work opportunities', status: 'RUNNING', message: 'Searching public job listings and saved government notices.' },
+      data: { agentName: 'Opportunity Hunter', agentType: 'ai_agent', taskName: 'Search AI-deliverable buyer opportunities', status: 'RUNNING', message: 'Searching public procurement and funding notices.' },
       select: { id: true },
     }).then((task) => task.id).catch(() => null);
 
     try {
-      const remoteResponse = await fetch('https://remoteok.com/api', {
-        headers: { accept: 'application/json', 'user-agent': 'AI-Data-Marketplace/1.0 (opportunity discovery; contact: support@aidatamarketplacefinal.vercel.app)' },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!remoteResponse.ok) throw new Error(`RemoteOK returned HTTP ${remoteResponse.status}`);
-      const remotePayload = await remoteResponse.json() as Array<Record<string, unknown>>;
-      const remoteRows = Array.isArray(remotePayload) ? remotePayload.slice(1) : [];
-      const remoteJobs = remoteRows.flatMap((row) => {
-        const title = typeof row.position === 'string' ? row.position : '';
-        const company = typeof row.company === 'string' ? row.company : 'Company not listed';
-        const description = typeof row.description === 'string' ? row.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 500) : '';
-        const tags = Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string') : [];
-        const searchable = `${title} ${company} ${description} ${tags.join(' ')}`.toLowerCase();
-        if (!title || !taskPattern.test(searchable) || (terms.length && !terms.every((term) => searchable.includes(term)))) return [];
-        const url = typeof row.url === 'string' ? row.url : (typeof row.id === 'string' ? `https://remoteok.com/remote-jobs/${row.id}` : 'https://remoteok.com');
-        const salary = [row.salary_min, row.salary_max].filter((value) => typeof value === 'number' && value > 0);
-        return [{
-          id: `remoteok:${String(row.id ?? url)}`, source: 'Remote OK', title, company, description,
-          location: typeof row.location === 'string' ? row.location : 'Remote',
-          url, postedAt: typeof row.date === 'string' ? row.date : null,
-          compensation: salary.length ? salary.map((value) => `$ ${Number(value).toLocaleString()}`).join('–') : 'Not disclosed',
-          type: 'remote-role', applicationRequired: true,
-        }];
-      });
-
-      const samRecords = await prisma.supplierResearchRecord.findMany({
-        where: { source: 'sam.gov_opportunities' },
-        orderBy: { retrievedAt: 'desc' },
-        take: 100,
-        select: { sourceRecordId: true, supplierName: true, sourceUrl: true, payload: true, retrievedAt: true },
-      });
+      const [samRecords, grantRecords] = await Promise.all([
+        prisma.supplierResearchRecord.findMany({
+          where: { source: 'sam.gov_opportunities' },
+          orderBy: { retrievedAt: 'desc' }, take: 150,
+          select: { sourceRecordId: true, supplierName: true, sourceUrl: true, payload: true, retrievedAt: true },
+        }),
+        prisma.supplierResearchRecord.findMany({
+          where: { source: 'grants.gov_opportunities' },
+          orderBy: { retrievedAt: 'desc' }, take: 100,
+          select: { sourceRecordId: true, supplierName: true, sourceUrl: true, payload: true, retrievedAt: true },
+        }),
+      ]);
+      const toPayload = (value: unknown): Record<string, unknown> =>
+        value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
       const samOpportunities = samRecords.flatMap((record) => {
-        const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
-          ? record.payload as Record<string, unknown> : {};
+        const payload = toPayload(record.payload);
         const title = String(payload.title ?? payload.noticeTitle ?? 'Federal solicitation').slice(0, 220);
-        const searchable = `${title} ${String(payload.department ?? '')} ${String(payload.naicsCode ?? '')} ${String(payload.setAside ?? '')}`.toLowerCase();
-        if (terms.length && !terms.every((term) => searchable.includes(term))) return [];
+        const description = [
+          payload.description, payload.department, payload.naicsCode, payload.setAside,
+          payload.type, payload.solicitationNumber, payload.responseDeadline,
+        ].filter(Boolean).map(String).join(' ').replace(/<[^>]*>/g, ' ').slice(0, 700);
+        if (!matchesQuery((title + ' ' + description).toLowerCase())) return [];
         return [{
-          id: `sam.gov:${record.sourceRecordId}`, source: 'SAM.gov', title,
+          id: 'sam.gov:' + record.sourceRecordId, source: 'SAM.gov', title,
           company: typeof payload.department === 'string' ? payload.department : 'U.S. federal agency',
-          description: `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. Type: ${String(payload.type ?? 'Not specified')}. Response deadline: ${String(payload.responseDeadline ?? 'Check the official notice')}. Set-aside: ${String(payload.setAside ?? 'Not specified')}.`.replace(/<[^>]*>/g, ' ').slice(0, 500),
+          description: ('Solicitation ' + String(payload.solicitationNumber ?? record.sourceRecordId) + '. ' + description).slice(0, 900),
           location: payload.placeOfPerformance ? JSON.stringify(payload.placeOfPerformance).slice(0, 180) : 'See official notice',
           url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
           compensation: 'Contract value varies; see solicitation',
           type: 'government-solicitation', applicationRequired: true,
+          opportunityFit: 'Potential service contract; verify scope, eligibility, registration, deadline, and subcontracting rules.',
         }];
       });
-
-      const opportunities = [...samOpportunities, ...remoteJobs].slice(0, 100);
+      const grantOpportunities = grantRecords.flatMap((record) => {
+        const payload = toPayload(record.payload);
+        const title = String(payload.title ?? payload.opportunityTitle ?? payload.opportunityName ?? 'Grant funding notice').slice(0, 220);
+        const description = [payload.description, payload.agency, payload.opportunityNumber, payload.category]
+          .filter(Boolean).map(String).join(' ').replace(/<[^>]*>/g, ' ').slice(0, 700);
+        if (!matchesQuery((title + ' ' + description).toLowerCase())) return [];
+        return [{
+          id: 'grants.gov:' + record.sourceRecordId, source: 'Grants.gov', title,
+          company: typeof payload.agency === 'string' ? payload.agency : 'U.S. grant-making agency',
+          description, location: 'See official funding notice', url: record.sourceUrl,
+          postedAt: record.retrievedAt.toISOString(),
+          compensation: 'Funding amount and allowable costs vary; see notice',
+          type: 'grant-opportunity', applicationRequired: true,
+          opportunityFit: 'Funding opportunity, not a customer contract or guaranteed revenue; verify applicant eligibility and allowable costs.',
+        }];
+      });
+      const opportunities = [...samOpportunities, ...grantOpportunities].slice(0, 100);
       if (taskId) await prisma.agentTaskRun.update({ where: { id: taskId }, data: {
-        status: 'COMPLETED', message: `Opportunity search completed: ${opportunities.length} matching public listings (${remoteJobs.length} Remote OK roles, ${samOpportunities.length} saved SAM.gov notices). Listings are leads to evaluate, not guaranteed work or income.`,
-        recordsFetched: remoteRows.length + samRecords.length, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
+        status: 'COMPLETED',
+        message: 'Opportunity search completed: ' + opportunities.length + ' public notices (' + samOpportunities.length + ' SAM.gov solicitations, ' + grantOpportunities.length + ' Grants.gov funding notices). No buyer, award, or revenue is assumed.',
+        recordsFetched: samRecords.length + grantRecords.length, recordsSaved: 0, recordsFailed: 0, completedAt: new Date(),
       } });
       return res.json({
         ok: true, opportunities,
         sources: [
-          { name: 'Remote OK', url: 'https://remoteok.com', count: remoteJobs.length, note: 'Public remote job listings; apply through the original listing.' },
-          { name: 'SAM.gov', url: 'https://sam.gov/content/opportunities', count: samOpportunities.length, note: 'Previously collected notices only. Refresh remains subject to SAM.gov API authorization and source terms.' },
+          { name: 'SAM.gov', url: 'https://sam.gov/content/opportunities', count: samOpportunities.length, note: 'Saved federal solicitations; contract potential only, subject to eligibility and official notice review.' },
+          { name: 'Grants.gov', url: 'https://www.grants.gov', count: grantOpportunities.length, note: 'Saved grant notices; funding is not customer revenue and may not permit commercial activity.' },
         ],
-        note: 'Discovery only. Listings may expire or change. Verify pay, eligibility, deadlines, and terms on the source site. No applications, bids, outreach, or payments are automated.',
+        note: 'Search expands related terms and matches any relevant term instead of requiring every word. Results come from previously collected public notices and may be stale. Verify official notices, deadlines, eligibility, source rights, and commercial scope. Remote job listings are excluded because they generally require a person to apply or perform the role. No bids, applications, outreach, contracts, or payments are automated.',
       });
     } catch (error) {
       if (taskId) await prisma.agentTaskRun.update({ where: { id: taskId }, data: {
@@ -342,10 +359,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         recordsFailed: 1, completedAt: new Date(),
       } }).catch(() => undefined);
       console.error('Opportunity search failed', error);
-      return res.status(502).json({ error: 'Could not retrieve public opportunities. Try again later.' });
+      return res.status(502).json({ error: 'Could not retrieve saved public procurement and funding notices. Try again later.' });
     }
   });
-
 
   // Save a reviewed public opportunity to the signed-in user's sales pipeline.
   // Only allow source URLs from the two sources surfaced by Opportunity Hunter.
@@ -353,20 +369,20 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     const user = (req as AuthReq).user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     const body = req.body ?? {};
-    const source = body.source === 'Remote OK' ? 'Remote OK' : body.source === 'SAM.gov' ? 'SAM.gov' : null;
+    const source = body.source === 'SAM.gov' ? 'SAM.gov' : body.source === 'Grants.gov' ? 'Grants.gov' : null;
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 220) : '';
     const company = typeof body.company === 'string' ? body.company.trim().slice(0, 180) : '';
     const description = typeof body.description === 'string' ? body.description.trim().slice(0, 1500) : '';
     const opportunityId = typeof body.id === 'string' ? body.id.trim().slice(0, 300) : '';
     let sourceUrl: URL;
     try { sourceUrl = new URL(String(body.url ?? '')); } catch { return res.status(400).json({ error: 'A valid source listing URL is required.' }); }
-    const allowedHost = source === 'Remote OK'
-      ? sourceUrl.hostname === 'remoteok.com' || sourceUrl.hostname === 'www.remoteok.com'
-      : source === 'SAM.gov'
-        ? sourceUrl.hostname === 'sam.gov' || sourceUrl.hostname === 'www.sam.gov'
+    const allowedHost = source === 'SAM.gov'
+      ? sourceUrl.hostname === 'sam.gov' || sourceUrl.hostname === 'www.sam.gov'
+      : source === 'Grants.gov'
+        ? sourceUrl.hostname === 'grants.gov' || sourceUrl.hostname === 'www.grants.gov'
         : false;
     if (!source || !title || !company || !opportunityId || sourceUrl.protocol !== 'https:' || !allowedHost) {
-      return res.status(400).json({ error: 'Only valid Remote OK or SAM.gov listings can be saved.' });
+      return res.status(400).json({ error: 'Only valid SAM.gov or Grants.gov notices can be saved.' });
     }
     const sourceKey = `opportunity:${user.id}:${source}:${opportunityId}`;
     try {
