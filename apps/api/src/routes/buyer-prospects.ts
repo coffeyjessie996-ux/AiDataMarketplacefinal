@@ -216,8 +216,13 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
           awardCount: number;
           awardValue: number;
           supplierRecordUrl: string;
+          awardDescription: string;
+          naicsCode: string;
+          naicsDescription: string;
+          awardingAgency: string;
+          awardId: string;
         }>>(
-          "SELECT \"supplierName\", COUNT(*)::int AS \"awardCount\", COALESCE(SUM(\"awardAmount\"), 0)::float8 AS \"awardValue\", MAX(\"sourceUrl\") AS \"supplierRecordUrl\" FROM \"SupplierResearchRecord\" WHERE \"source\" = 'usaspending.gov' AND \"supplierName\" IS NOT NULL AND BTRIM(\"supplierName\") <> '' AND (NULLIF(\"payload\"->>'buyerProspectScoutAttemptAt', '') IS NULL OR (\"payload\"->>'buyerProspectScoutAttemptAt')::timestamptz < $1::timestamptz) GROUP BY \"supplierName\" ORDER BY SUM(\"awardAmount\") DESC NULLS LAST LIMIT 3",
+          "SELECT \"supplierName\", COUNT(*)::int AS \"awardCount\", COALESCE(SUM(\"awardAmount\"), 0)::float8 AS \"awardValue\", MAX(\"sourceUrl\") AS \"supplierRecordUrl\", MAX(\"payload\"->>'description') AS \"awardDescription\", MAX(\"payload\"->'naics'->>'code') AS \"naicsCode\", MAX(\"payload\"->'naics'->>'description') AS \"naicsDescription\", MAX(\"payload\"->>'awardingAgency') AS \"awardingAgency\", MAX(\"payload\"->>'awardId') AS \"awardId\" FROM \"SupplierResearchRecord\" WHERE \"source\" = 'usaspending.gov' AND \"supplierName\" IS NOT NULL AND BTRIM(\"supplierName\") <> '' AND \"payload\"->'naics'->>'code' IN ('541512', '236220', '541330', '541519', '541990', '511210') AND COALESCE(\"payload\"->>'description', '') !~* '(nuclear|missile|weapon|defense|intelligence|classified|CUI|ITAR|hazardous|radioactive|biomedical|clinical|patient|law enforcement|security)' AND COALESCE(\"payload\"->>'awardingAgency', '') !~* '(Department of Defense|Department of Energy|Department of Homeland Security|Department of Justice|Department of Health and Human Services|National Security)' AND (NULLIF(\"payload\"->>'buyerProspectScoutAttemptAt', '') IS NULL OR (\"payload\"->>'buyerProspectScoutAttemptAt')::timestamptz < $1::timestamptz) GROUP BY \"supplierName\" ORDER BY SUM(\"awardAmount\") DESC NULLS LAST LIMIT 3",
           cutoff.toISOString(),
         );
 
@@ -238,6 +243,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
           yearsOperating: z.number().int().min(0).max(500).nullable(),
           operatingEvidenceUrl: httpsUrl.nullable(),
           hasRelevantData: z.boolean(),
+          sensitiveOrRegulatedWork: z.boolean(),
           dataEvidenceUrl: httpsUrl.nullable(),
           summary: z.string().trim().min(40).max(5000),
           sources: z.array(z.object({ url: httpsUrl, claim: z.string().trim().min(5).max(500) })).min(1).max(8),
@@ -264,6 +270,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
               publicFederalAwardRecordCount: candidate.awardCount,
               aggregateAwardValueUsd: candidate.awardValue,
               sourceRecordUrl: candidate.supplierRecordUrl,
+              awardContext: { awardId: candidate.awardId, naicsCode: candidate.naicsCode, naicsDescription: candidate.naicsDescription, awardDescription: candidate.awardDescription, awardingAgency: candidate.awardingAgency },
             };
             const response = await fetch('https://api.openai.com/v1/chat/completions', {
               method: 'POST',
@@ -277,7 +284,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
                 messages: [
                   {
                     role: 'system',
-                    content: 'You are an evidence-only company research agent. Use public web search. Research the named organization only. Identify its official website, a documented full-time employee count, years operating, and whether public sources explicitly establish relevant operational data assets such as SOPs, project histories, support records, logistics/operations records, or structured datasets. Only return an employeeCount when a source explicitly documents full-time headcount; do not infer it from LinkedIn ranges, total staff estimates, or industry size. Do not infer a data asset from industry alone. Do not infer buyer intent, willingness to share data, consent, contract eligibility, or referral acceptance. Do not return personal names, emails, phone numbers, or personal contact details. Use null for any unsupported employee count, years operating, or evidence URL; use false when relevant data assets are not directly documented. Return JSON only with organizationName, website, employeeCount, employeeEvidenceUrl, yearsOperating, operatingEvidenceUrl, hasRelevantData, dataEvidenceUrl, summary, and sources (array of {url, claim}). Every source URL must be a public HTTPS URL you actually opened through web search and cited in the answer. Never fabricate URLs or figures. If the supplier is a government agency, individual, nonprofit, or cannot be matched to a private operating company, return null website, null evidence fields, false, and a short explanation in summary.'
+                    content: 'You are an evidence-only company research agent. Use public web search. Research the named organization only. Identify its official website, a documented full-time employee count, years operating, and whether public sources explicitly establish relevant operational data assets such as SOPs, project histories, support records, logistics/operations records, or structured datasets. Only return an employeeCount when a source explicitly documents full-time headcount; do not infer it from LinkedIn ranges, total staff estimates, or industry size. Do not infer a data asset from industry alone. If award context or public research indicates defense, intelligence, nuclear, classified, CUI, ITAR/export-controlled, hazardous/radioactive materials, biomedical/clinical/health, financial-account, law-enforcement, critical-infrastructure, or other regulated/sensitive work, set sensitiveOrRegulatedWork=true and hasRelevantData=false; do not qualify those organizations. Do not infer buyer intent, willingness to share data, consent, contract eligibility, or referral acceptance. Do not return personal names, emails, phone numbers, or personal contact details. Use null for any unsupported employee count, years operating, or evidence URL; use false when relevant data assets are not directly documented. Return JSON only with organizationName, website, employeeCount, employeeEvidenceUrl, yearsOperating, operatingEvidenceUrl, hasRelevantData, dataEvidenceUrl, summary, and sources (array of {url, claim}). Every source URL must be a public HTTPS URL you actually opened through web search and cited in the answer. Never fabricate URLs or figures. If the supplier is a government agency, individual, nonprofit, or cannot be matched to a private operating company, return null website, null evidence fields, false, and a short explanation in summary.'
                   },
                   { role: 'user', content: JSON.stringify(prompt) },
                 ],
@@ -298,7 +305,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
             if (data.employeeCount !== null && (!data.employeeEvidenceUrl || !cited.has(data.employeeEvidenceUrl))) { skipped++; continue; }
             if (data.yearsOperating !== null && (!data.operatingEvidenceUrl || !cited.has(data.operatingEvidenceUrl))) { skipped++; continue; }
             if (data.hasRelevantData && (!data.dataEvidenceUrl || !cited.has(data.dataEvidenceUrl))) { skipped++; continue; }
-            if (!data.hasRelevantData) { skipped++; continue; }
+            if (data.sensitiveOrRegulatedWork || !data.hasRelevantData) { skipped++; continue; }
 
             const channel: 'MICRO1_REFERRAL' | 'HANDSHAKE_REFERRAL' | null = (data.employeeCount ?? 0) >= 30
               ? 'MICRO1_REFERRAL'
@@ -318,6 +325,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
               employeeCount: data.employeeCount,
               yearsOperating: data.yearsOperating,
               hasRelevantData: data.hasRelevantData,
+              sensitiveOrRegulatedWork: data.sensitiveOrRegulatedWork,
               buyerIntentEvidenceUrl: null,
             };
             const fit = calculateFit(fitInput);
