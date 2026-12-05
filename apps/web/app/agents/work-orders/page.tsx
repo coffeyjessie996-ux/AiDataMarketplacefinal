@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } 
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type EventItem = { id: string; eventType: string; note: string; createdAt: string };
+type QueueTask = { id: string; taskName: string; status: string; message: string; startedAt: string; completedAt: string | null };
+type QueueState = { queue: { queued: number; running: number; completed: number; failed: number }; tasks: QueueTask[] };
 type WorkOrder = {
   id: string; buyerName: string; buyerEmail: string; opportunityUrl: string; demandEvidence: string;
   serviceType: string; title: string; scope: string; sourceEvidence: string; quoteAmountCents: number;
@@ -34,6 +36,7 @@ export default function AgentWorkOrdersPage() {
   const [notice, setNotice] = useState('');
   const [expanded, setExpanded] = useState('');
   const [checkoutUrl, setCheckoutUrl] = useState('');
+  const [queue, setQueue] = useState<QueueState | null>(null);
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -49,7 +52,21 @@ export default function AgentWorkOrdersPage() {
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load work orders.'); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  const loadQueue = useCallback(async () => {
+    try {
+      const response = await fetch(`${API}/agent-work-queue`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load the production queue.');
+      setQueue(data as QueueState);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load the production queue.');
+    }
+  }, []);
+  useEffect(() => {
+    void load(); void loadQueue();
+    const timer = window.setInterval(() => { void load(); void loadQueue(); }, 10000);
+    return () => window.clearInterval(timer);
+  }, [load, loadQueue]);
   const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -73,14 +90,15 @@ export default function AgentWorkOrdersPage() {
     finally { setBusy(''); }
   }
 
-  async function act(item: WorkOrder, action: 'qualify' | 'approve' | 'execute' | 'checkout') {
+  async function act(item: WorkOrder, action: 'qualify' | 'approve' | 'enqueue' | 'checkout') {
     setBusy(item.id + action); setError(''); setNotice('');
     try {
-      const suffix = action === 'qualify' ? '/review' : action === 'approve' ? '/approve' : action === 'execute' ? '/execute' : '/checkout';
+      const suffix = action === 'qualify' ? '/review' : action === 'approve' ? '/approve' : '/checkout';
       const body = action === 'qualify' ? { status: 'QUALIFIED', note: 'Administrator reviewed the supplied buyer-demand evidence.' }
         : action === 'approve' ? { approved: true, note: 'Human approved this scoped agent production run.' }
         : action === 'checkout' ? { approved: true } : {};
-      const response = await fetch(`${API}/agent-work-orders/${item.id}${suffix}`, {
+      const url = action === 'enqueue' ? `${API}/agent-work-queue/${item.id}/enqueue` : `${API}/agent-work-orders/${item.id}${suffix}`;
+      const response = await fetch(url, {
         method: action === 'qualify' ? 'PATCH' : 'POST', headers: authHeaders(), body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
@@ -89,7 +107,7 @@ export default function AgentWorkOrdersPage() {
         setCheckoutUrl(data.checkoutUrl);
         setNotice('Hosted Stripe Checkout is ready. Copy or open the link yourself; it has not been sent to the buyer. Payment is not revenue until the signed Stripe webhook confirms settlement.');
       } else setNotice(data.message || 'Work order updated.');
-      await load();
+      await Promise.all([load(), loadQueue()]);
     } catch (e) { setError(e instanceof Error ? e.message : 'Action could not be completed.'); }
     finally { setBusy(''); }
   }
@@ -143,6 +161,17 @@ export default function AgentWorkOrdersPage() {
 
       {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
       {notice && <p role="status" style={{ padding: 12, background: '#17263a', color: '#bfdbfe', borderRadius: 8 }}>{notice}</p>}
+      {queue && <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>Autonomous production queue</h2>
+          <button type="button" onClick={() => void loadQueue()} style={secondary}>Refresh queue</button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 10, margin: '14px 0' }}>
+          {Object.entries(queue.queue).map(([key, value]) => <div key={key} style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12, textTransform: 'capitalize' }}>{key}</div><strong style={{ fontSize: 24 }}>{value}</strong></div>)}
+        </div>
+        <p style={{ color: '#a8b6ca', fontSize: 13, lineHeight: 1.5 }}>Approved work is picked up by the scheduled production worker. Each task gets up to three recorded attempts, followed by independent AI QA. A human must still review and approve any external delivery, buyer contact or payment action.</p>
+        {!queue.tasks.length ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No queued worker tasks yet.</p> : queue.tasks.slice(0, 8).map(task => <div key={task.id} style={{ borderTop: '1px solid #334155', padding: '10px 0' }}><strong>{task.status.replaceAll('_', ' ')}</strong><div style={{ color: '#cbd5e1', fontSize: 13 }}>{task.taskName}</div><div style={{ color: '#94a3b8', fontSize: 12 }}>{task.message}</div></div>)}
+      </section>}
       {checkoutUrl && <p style={{ padding: 12, background: '#101a2b', border: '1px solid #334155', borderRadius: 8, overflowWrap: 'anywhere' }}><a href={checkoutUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open hosted Stripe Checkout ↗</a> · <button type="button" onClick={() => { void navigator.clipboard?.writeText(checkoutUrl); }} style={secondary}>Copy payment link</button></p>}
       <section>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><h2>Work orders · {items.length}</h2><button type="button" onClick={() => void load()} style={secondary}>Refresh</button></div>
@@ -159,7 +188,7 @@ export default function AgentWorkOrdersPage() {
               <button type="button" onClick={() => setExpanded(expanded === item.id ? '' : item.id)} style={secondary}>{expanded === item.id ? 'Hide details' : 'Evidence & audit trail'}</button>
               {item.status === 'DISCOVERED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'qualify')} style={primary}>Mark qualified</button>}
               {['QUALIFIED', 'APPROVAL_REQUIRED'].includes(item.status) && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'approve')} style={primary}>Approve agent production</button>}
-              {item.status === 'APPROVED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'execute')} style={primary}>{busy === item.id + 'execute' ? 'Agents working…' : 'Run production + independent QA'}</button>}
+              {item.status === 'APPROVED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'enqueue')} style={primary}>{busy === item.id + 'enqueue' ? 'Queuing…' : 'Queue approved production'}</button>}
               {item.status === 'QA_PASSED' && <button type="button" disabled={Boolean(busy)} onClick={() => void act(item, 'checkout')} style={primary}>Create Stripe payment link</button>}
               {item.deliverableMarkdown && <button type="button" onClick={() => download(item)} style={secondary}>Download deliverable</button>}
             </div>
