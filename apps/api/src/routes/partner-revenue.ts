@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
+import { createBuyerProspectsRouter } from './buyer-prospects';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -115,5 +116,6 @@ export function createPartnerRevenueRouter(prisma: PrismaClient, auth: express.R
     }
   });
 
+  router.use('/buyer-prospects', createBuyerProspectsRouter(prisma, auth));
   return router;
 }
