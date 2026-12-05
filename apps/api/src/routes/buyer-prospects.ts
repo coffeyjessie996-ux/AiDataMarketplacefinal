@@ -24,12 +24,368 @@ const reviewInput = z.object({
   note: z.string().trim().max(2000).default(''),
 });
 
-const scoutInput = z.object({ limit: z.number().int().min(1).max(3).default(3) });
-const httpsUrl = (maxLength = 1000) => z.string().url().max(maxLength).refine(value => {
-  try { return new URL(value).protocol === 'https:'; } catch { return false; }
-}, 'Evidence URLs must use HTTPS.');
+function parseNotes(notes: string | null | undefined): Record<string, any> {
+  try {
+    const value = JSON.parse(notes || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
 
-const webResearchSchema = z.object({
-  organizationName: z.string().trim().min(2).max(160).nullable(),
-  website: httpsUrl(500).nullable(),
-  employeeCount: z.number(ֻǱ˞
+function calculateFit(input: z.infer<typeof prospectInput>) {
+  let score = 0;
+  const reasons: string[] = [];
+  if (input.channel === 'MICRO1_REFERRAL') {
+    if ((input.employeeCount ?? -1) >= 30) { score += 35; reasons.push('Public evidence indicates 30+ employees'); }
+    if (input.hasRelevantData) { score += 35; reasons.push('Relevant operational data assets indicated'); }
+    if (input.evidenceSummary.length >= 80) { score += 15; reasons.push('Detailed public evidence supplied'); }
+    if (input.sourceUrl) { score += 15; reasons.push('Source URL supplied'); }
+  } else if (input.channel === 'HANDSHAKE_REFERRAL') {
+    if ((input.employeeCount ?? -1) >= 20) { score += 30; reasons.push('Public evidence indicates 20+ employees'); }
+    if ((input.yearsOperating ?? -1) >= 3) { score += 20; reasons.push('Public evidence indicates 3+ years operating'); }
+    if (input.hasRelevantData) { score += 30; reasons.push('Relevant operational data assets indicated'); }
+    if (input.evidenceSummary.length >= 80) { score += 10; reasons.push('Detailed public evidence supplied'); }
+    if (input.sourceUrl) { score += 10; reasons.push('Source URL supplied'); }
+  } else {
+    if (input.buyerIntentEvidenceUrl) { score += 50; reasons.push('Buyer-demand evidence URL supplied; human verification still required'); }
+    if (input.hasRelevantData) { score += 20; reasons.push('Potential data/service fit indicated'); }
+    if (input.evidenceSummary.length >= 80) { score += 15; reasons.push('Detailed public evidence supplied'); }
+    if (input.sourceUrl) { score += 15; reasons.push('Source URL supplied'); }
+  }
+  const qualificationStatus = score >= 75 ? 'STRONG_RESEARCH_MATCH' : score >= 45 ? 'POSSIBLE_MATCH' : 'INSUFFICIENT_EVIDENCE';
+  return { score: Math.min(100, score), qualificationStatus, reasons };
+}
+
+export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.RequestHandler) {
+  const router = express.Router();
+  router.use(auth);
+  router.use((req, res, next) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+    return next();
+  });
+
+  router.get('/', async (_req, res) => {
+    try {
+      const leads = await prisma.lead.findMany({
+        where: { source: 'buyer_prospect_research' },
+        orderBy: [{ score: 'desc' }, { updatedAt: 'desc' }],
+        take: 250,
+      });
+      const prospects: Array<Record<string, any>> = leads.map(lead => ({
+        id: lead.id,
+        organizationName: lead.companyName,
+        website: lead.website,
+        sourceUrl: parseNotes(lead.notes).sourceUrl || lead.website,
+        evidenceSummary: lead.description || '',
+        score: lead.score,
+        stage: lead.stage,
+        createdAt: lead.createdAt,
+        updatedAt: lead.updatedAt,
+        ...parseNotes(lead.notes),
+      }));
+      return res.json({
+        source: 'live_database',
+        prospects,
+        counts: {
+          total: prospects.length,
+          strongResearchMatches: prospects.filter(item => item.qualificationStatus === 'STRONG_RESEARCH_MATCH').length,
+          buyerIntentVerified: prospects.filter(item => item.buyerIntentStatus === 'VERIFIED').length,
+          consentVerified: prospects.filter(item => item.consentStatus === 'VERIFIED').length,
+          contactable: prospects.filter(item => item.buyerIntentStatus === 'VERIFIED' && item.consentStatus === 'VERIFIED').length,
+        },
+        policy: 'Research match is not buyer intent. Buyer intent is not consent. No contact, outreach, work order, proposal submission, or revenue is created by this queue.',
+      });
+    } catch (error) {
+      console.error('Buyer prospect list failed', error);
+      return res.status(500).json({ error: 'Unable to load buyer prospects.' });
+    }
+  });
+
+  router.post('/', async (req, res) => {
+    const parsed = prospectInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid prospect evidence.', details: parsed.error.flatten() });
+    const user = (req as AuthReq).user!;
+    const input = parsed.data;
+    const fit = calculateFit(input);
+    const sourceKey = 'buyer-prospect:' + createHash('sha256').update(input.sourceUrl.trim().toLowerCase()).digest('hex');
+    const notes = {
+      channel: input.channel,
+      sourceUrl: input.sourceUrl,
+      employeeCount: input.employeeCount ?? null,
+      yearsOperating: input.yearsOperating ?? null,
+      hasRelevantData: input.hasRelevantData,
+      qualificationStatus: fit.qualificationStatus,
+      qualificationReasons: fit.reasons,
+      buyerIntentStatus: input.buyerIntentEvidenceUrl ? 'EVIDENCE_REVIEW_REQUIRED' : 'NOT_VERIFIED',
+      buyerIntentEvidenceUrl: input.buyerIntentEvidenceUrl || null,
+      consentStatus: 'NOT_GRANTED',
+      consentEvidenceUrl: null,
+      lastEvidenceReviewAt: new Date().toISOString(),
+      externalContactAllowed: false,
+    };
+    try {
+      const lead = await prisma.lead.upsert({
+        where: { sourceKey },
+        create: {
+          ownerId: user.id, source: 'buyer_prospect_research', sourceRecordId: sourceKey, sourceKey,
+          companyName: input.organizationName, website: input.website, description: input.evidenceSummary,
+          score: fit.score, stage: 'NEW', notes: JSON.stringify(notes),
+        },
+        update: {
+          companyName: input.organizationName, website: input.website, description: input.evidenceSummary,
+          score: fit.score, notes: JSON.stringify(notes),
+        },
+      });
+      return res.status(201).json({ prospect: { id: lead.id, organizationName: lead.companyName, score: lead.score, ...notes }, fit });
+    } catch (error) {
+      console.error('Buyer prospect save failed', error);
+      return res.status(500).json({ error: 'Unable to save buyer prospect.' });
+    }
+  });
+
+  router.post('/:id/review', async (req, res) => {
+    const parsed = reviewInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid review evidence.', details: parsed.error.flatten() });
+    const user = (req as AuthReq).user!;
+    try {
+      const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
+      if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
+      const notes = parseNotes(lead.notes);
+      if (parsed.data.reviewType === 'BUYER_INTENT') {
+        notes.buyerIntentStatus = parsed.data.decision;
+        notes.buyerIntentEvidenceUrl = parsed.data.evidenceUrl;
+        notes.buyerIntentReviewedBy = user.id;
+        notes.buyerIntentReviewedAt = new Date().toISOString();
+      } else {
+        notes.consentStatus = parsed.data.decision;
+        notes.consentEvidenceUrl = parsed.data.evidenceUrl;
+        notes.consentReviewedBy = user.id;
+        notes.consentReviewedAt = new Date().toISOString();
+        notes.externalContactAllowed = parsed.data.decision === 'VERIFIED' && notes.buyerIntentStatus === 'VERIFIED';
+      }
+      notes.externalContactAllowed = notes.buyerIntentStatus === 'VERIFIED' && notes.consentStatus === 'VERIFIED';
+      notes.lastReviewNote = parsed.data.note;
+      const updated = await prisma.lead.update({ where: { id: lead.id }, data: { notes: JSON.stringify(notes) } });
+      return res.json({ prospect: { id: updated.id, organizationName: updated.companyName, ...notes } });
+    } catch (error) {
+      console.error('Buyer prospect review failed', error);
+      return res.status(500).json({ error: 'Unable to save prospect review.' });
+    }
+  });
+
+
+  router.post('/scout/run', async (_req, res) => {
+    const user = (_req as AuthReq).user!;
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) return res.status(503).json({ error: 'OpenAI research is not configured in this deployment.' });
+
+    const now = new Date();
+    const utcDayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    try {
+      const priorRun = await prisma.agentTaskRun.findFirst({
+        where: {
+          agentName: 'Buyer Prospect Scout',
+          taskName: 'Evidence-based supplier research',
+          status: { in: ['RUNNING', 'COMPLETED', 'FAILED'] },
+          startedAt: { gte: utcDayStart },
+        },
+        orderBy: { startedAt: 'desc' },
+      });
+      if (priorRun) return res.status(429).json({ error: 'The buyer prospect scout has already used its daily research allowance. Try again after 00:00 UTC.' });
+
+      const task = await prisma.agentTaskRun.create({
+        data: {
+          agentName: 'Buyer Prospect Scout',
+          agentType: 'ai_agent',
+          taskName: 'Evidence-based supplier research',
+          status: 'RUNNING',
+          message: 'Screening public USAspending supplier records for evidence-backed company data-partnership matches.',
+        },
+      });
+
+      try {
+        const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const candidates = await prisma.$queryRawUnsafe<Array<{
+          supplierName: string;
+          awardCount: number;
+          awardValue: number;
+          supplierRecordUrl: string;
+        }>>(
+          "SELECT \\"supplierName\\", COUNT(*)::int AS \\"awardCount\\", COALESCE(SUM(\\"awardAmount\\"), 0)::float8 AS \\"awardValue\\", MAX(\\"sourceUrl\\") AS \\"supplierRecordUrl\\" FROM \\"SupplierResearchRecord\\" WHERE \\"source\\" = 'usaspending' AND \\"supplierName\\" IS NOT NULL AND BTRIM(\\"supplierName\\") <> '' AND (NULLIF(\\"payload\\"->>'buyerProspectScoutAttemptAt', '') IS NULL OR (\\"payload\\"->>'buyerProspectScoutAttemptAt')::timestamptz < $1::timestamptz) GROUP BY \\"supplierName\\" ORDER BY SUM(\\"awardAmount\\") DESC NULLS LAST LIMIT 3",
+          cutoff.toISOString(),
+        );
+
+        let saved = 0;
+        let skipped = 0;
+        let failed = 0;
+        const savedNames: string[] = [];
+        const httpsUrl = z.string().url().max(1000).refine(value => {
+          try { return new URL(value).protocol === 'https:'; } catch { return false; }
+        }, 'HTTPS source required.');
+        const researchSchema = z.object({
+          organizationName: z.string().trim().min(2).max(160),
+          website: z.string().url().max(500).refine(value => {
+            try { return new URL(value).protocol === 'https:'; } catch { return false; }
+          }),
+          employeeCount: z.number().int().min(0).max(10000000).nullable(),
+          employeeEvidenceUrl: httpsUrl.nullable(),
+          yearsOperating: z.number().int().min(0).max(500).nullable(),
+          operatingEvidenceUrl: httpsUrl.nullable(),
+          hasRelevantData: z.boolean(),
+          dataEvidenceUrl: httpsUrl.nullable(),
+          summary: z.string().trim().min(40).max(5000),
+          sources: z.array(z.object({ url: httpsUrl, claim: z.string().trim().min(5).max(500) })).min(1).max(8),
+        });
+
+        const sameOfficialDomain = (website: string, citedUrl: string) => {
+          try {
+            const websiteHost = new URL(website).hostname.toLowerCase().replace(/^www\\./, '');
+            const citedHost = new URL(citedUrl).hostname.toLowerCase().replace(/^www\\./, '');
+            return citedHost === websiteHost || citedHost.endsWith('.' + websiteHost);
+          } catch { return false; }
+        };
+
+        for (const candidate of candidates) {
+          try {
+            await prisma.$executeRawUnsafe(
+              "UPDATE \\"SupplierResearchRecord\\" SET \\"payload\\" = jsonb_set(CASE WHEN jsonb_typeof(\\"payload\\") = 'object' THEN \\"payload\\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \\"updatedAt\\" = NOW() WHERE \\"source\\" = 'usaspending' AND LOWER(BTRIM(\\"supplierName\\")) = LOWER(BTRIM($2))",
+              now.toISOString(),
+              candidate.supplierName,
+            );
+
+            const prompt = {
+              supplierName: candidate.supplierName,
+              publicFederalAwardRecordCount: candidate.awardCount,
+              aggregateAwardValueUsd: candidate.awardValue,
+              sourceRecordUrl: candidate.supplierRecordUrl,
+            };
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+              signal: AbortSignal.timeout(45000),
+              body: JSON.stringify({
+                model: 'gpt-5-search-api',
+                web_search_options: { search_context_size: 'medium' },
+                max_completion_tokens: 1500,
+                response_format: { type: 'json_object' },
+                messages: [
+                  {
+                    role: 'system',
+                    content: 'You are an evidence-only company research agent. Use public web search. Research the named organization only. Identify its official website, a documented employee count, years operating, and whether public sources explicitly establish relevant operational data assets such as SOPs, project histories, support records, logistics/operations records, or structured datasets. Do not infer a data asset from industry alone. Do not infer buyer intent, willingness to share data, consent, contract eligibility, or referral acceptance. Do not return personal names, emails, phone numbers, or personal contact details. Use null for any unsupported employee count, years operating, or evidence URL; use false when relevant data assets are not directly documented. Return JSON only with organizationName, website, employeeCount, employeeEvidenceUrl, yearsOperating, operatingEvidenceUrl, hasRelevantData, dataEvidenceUrl, summary, and sources (array of {url, claim}). Every source URL must be a public HTTPS URL you actually opened through web search and cited in the answer. Never fabricate URLs or figures. If the supplier is a government agency, individual, nonprofit, or cannot be matched to a private operating company, return null website, null evidence fields, false, and a short explanation in summary.'
+                  },
+                  { role: 'user', content: JSON.stringify(prompt) },
+                ],
+              }),
+            });
+            if (!response.ok) throw new Error('OpenAI web research request failed: ' + response.status);
+            const completion = await response.json() as any;
+            const message = completion?.choices?.[0]?.message;
+            if (typeof message?.content !== 'string') { skipped++; continue; }
+            const research = researchSchema.safeParse(JSON.parse(message.content));
+            if (!research.success) { skipped++; continue; }
+            const data = research.data;
+            const citedUrls = (Array.isArray(message.annotations) ? message.annotations : [])
+              .flatMap((item: any) => item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []);
+            const cited = new Set(citedUrls);
+            if (!data.website || !data.sources.every(source => cited.has(source.url))) { skipped++; continue; }
+            if (!data.sources.some(source => cited.has(source.url) && sameOfficialDomain(data.website, source.url))) { skipped++; continue; }
+            if (data.employeeCount !== null && (!data.employeeEvidenceUrl || !cited.has(data.employeeEvidenceUrl))) { skipped++; continue; }
+            if (data.yearsOperating !== null && (!data.operatingEvidenceUrl || !cited.has(data.operatingEvidenceUrl))) { skipped++; continue; }
+            if (data.hasRelevantData && (!data.dataEvidenceUrl || !cited.has(data.dataEvidenceUrl))) { skipped++; continue; }
+            if (!data.hasRelevantData) { skipped++; continue; }
+
+            const channel = (data.employeeCount ?? 0) >= 30
+              ? 'MICRO1_REFERRAL'
+              : (data.employeeCount ?? 0) >= 20 && (data.yearsOperating ?? 0) >= 3
+                ? 'HANDSHAKE_REFERRAL'
+                : null;
+            if (!channel) { skipped++; continue; }
+
+            const sourceUrl = data.sources.find(source => sameOfficialDomain(data.website, source.url))?.url;
+            if (!sourceUrl) { skipped++; continue; }
+            const fitInput = {
+              organizationName: data.organizationName,
+              website: data.website,
+              channel,
+              sourceUrl,
+              evidenceSummary: data.summary,
+              employeeCount: data.employeeCount,
+              yearsOperating: data.yearsOperating,
+              hasRelevantData: data.hasRelevantData,
+              buyerIntentEvidenceUrl: null,
+            };
+            const fit = calculateFit(fitInput);
+            const sourceKey = 'buyer-prospect-scout:' + createHash('sha256')
+              .update(data.website.toLowerCase() + '|' + channel)
+              .digest('hex');
+            const existing = await prisma.lead.findUnique({ where: { sourceKey } });
+            if (existing) { skipped++; continue; }
+
+            const notes = {
+              channel,
+              sourceUrl,
+              supplierRecordUrl: candidate.supplierRecordUrl,
+              supplierAwardRecordCount: candidate.awardCount,
+              supplierAggregateAwardValueUsd: candidate.awardValue,
+              researchSource: 'USAspending supplier record + cited public web research',
+              researchModel: 'gpt-5-search-api',
+              researchedAt: now.toISOString(),
+              employeeCount: data.employeeCount,
+              employeeEvidenceUrl: data.employeeEvidenceUrl,
+              yearsOperating: data.yearsOperating,
+              operatingEvidenceUrl: data.operatingEvidenceUrl,
+              hasRelevantData: data.hasRelevantData,
+              dataEvidenceUrl: data.dataEvidenceUrl,
+              sources: data.sources,
+              qualificationStatus: fit.qualificationStatus,
+              qualificationReasons: fit.reasons,
+              buyerIntentStatus: 'NOT_VERIFIED',
+              buyerIntentEvidenceUrl: null,
+              consentStatus: 'NOT_GRANTED',
+              consentEvidenceUrl: null,
+              externalContactAllowed: false,
+            };
+            await prisma.lead.create({
+              data: {
+                ownerId: user.id,
+                source: 'buyer_prospect_research',
+                sourceRecordId: candidate.supplierRecordUrl,
+                sourceKey,
+                companyName: data.organizationName,
+                website: data.website,
+                description: data.summary,
+                score: fit.score,
+                stage: 'NEW',
+                notes: JSON.stringify(notes),
+              },
+            });
+            saved++;
+            savedNames.push(data.organizationName);
+          } catch (error) {
+            failed++;
+            console.error('Buyer prospect scout candidate failed', error instanceof Error ? error.message : 'unknown error');
+          }
+        }
+
+        const message = 'Completed: ' + candidates.length + ' supplier records screened; ' + saved + ' prospects saved; ' + skipped + ' skipped for insufficient/duplicate evidence; ' + failed + ' errors. Buyer intent and consent remain unverified.';
+        await prisma.agentTaskRun.update({
+          where: { id: task.id },
+          data: { status: 'COMPLETED', completedAt: new Date(), recordsFetched: candidates.length, recordsSaved: saved, recordsFailed: failed, message },
+        });
+        return res.json({ taskRunId: task.id, recordsFetched: candidates.length, recordsSaved: saved, recordsSkipped: skipped, recordsFailed: failed, prospects: savedNames, message });
+      } catch (error) {
+        await prisma.agentTaskRun.update({
+          where: { id: task.id },
+          data: { status: 'FAILED', completedAt: new Date(), recordsFailed: 1, message: 'Buyer prospect research failed. See server logs for details.' },
+        });
+        throw error;
+      }
+    } catch (error) {
+      console.error('Buyer prospect scout failed', error instanceof Error ? error.message : 'unknown error');
+      return res.status(500).json({ error: 'Buyer prospect research failed. No outreach or external action was performed.' });
+    }
+  });
+
+  return router;
+}
