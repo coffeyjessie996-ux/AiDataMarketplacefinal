@@ -31,3 +31,17 @@ test('Deal Radar UI labels the budget spread as a non-profit signal and links to
   assert.match(page, /Self-attested/);
   assert.match(page, /candidate pairs/i);
 });
+
+
+test('SAM.gov opportunities distinguish active solicitations from research, presolicitation and awarded notices', () => {
+  assert.match(route, /const noticeType = asText\(payload\.type\)/);
+  assert.match(route, /MARKET_RESEARCH_ONLY/);
+  assert.match(route, /AWARD_ALREADY_MADE/);
+  assert.match(route, /PRE_SOLICITATION/);
+  assert.match(route, /DEADLINE_PASSED/);
+  assert.match(route, /workOrderEligible: false/);
+  assert.match(route, /classifyCommercialQualification\(/);
+  assert.match(page, /Procurement stage:/);
+  assert.match(page, /Work-order eligible: No — human verification required/);
+  assert.match(page, /item\.qualification\?\.blockers/);
+});
