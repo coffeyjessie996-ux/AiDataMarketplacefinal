@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/deal-radar/page.tsx', import.meta.url), 'utf8');
+const procurementPage = readFileSync(new URL('../../web/app/agents/opportunities/page.tsx', import.meta.url), 'utf8');
 
 test('Deal Radar is administrator-only and uses only opt-in buyer demand', () => {
   assert.match(route, /router\.get\('\/broker\/admin\/radar', requireBrokerAdmin/);
@@ -41,7 +42,7 @@ test('SAM.gov opportunities distinguish active solicitations from research, pres
   assert.match(route, /DEADLINE_PASSED/);
   assert.match(route, /workOrderEligible: false/);
   assert.match(route, /classifyCommercialQualification\(/);
-  assert.match(page, /Procurement stage:/);
-  assert.match(page, /Work-order eligible: No — human verification required/);
+  assert.match(procurementPage, /Procurement stage:/);
+  assert.match(procurementPage, /Work-order eligible: No — human verification required/);
   assert.match(page, /item\.qualification\?\.blockers/);
 });
