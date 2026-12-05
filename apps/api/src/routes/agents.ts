@@ -1446,7 +1446,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         } catch { /* malformed optional metadata is not evidence */ }
         const evidence = {
           contactConsent: Boolean(item.contactConsentAt),
-          validEmailPresent: Boolean(item.buyerEmail && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.buyerEmail)),
+          validEmailPresent: Boolean(item.buyerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.buyerEmail)),
           companyPresent: Boolean(item.companyName?.trim()),
           categoryOrInterestPresent: Boolean(item.category?.trim() || item.query.trim()),
           buyerNeedDescriptionPresent: Boolean(item.message?.trim()),
