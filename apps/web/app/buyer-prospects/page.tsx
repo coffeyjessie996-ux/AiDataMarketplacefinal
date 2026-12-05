@@ -129,7 +129,7 @@ export default function BuyerProspectsPage() {
           <p className="text-sm font-semibold uppercase tracking-widest text-cyan-300">Project EVERYTHING · Revenue engine</p>
           <h1 className="mt-2 text-3xl font-bold">Buyer & partner prospect queue</h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-400">Research organizations from public, attributable evidence. Keep referral programs, buyer demand, consent, work orders, and collected payments separate.</p>
-          <p className="mt-2 text-xs text-slate-500">The AI scout screens up to three supplier records per UTC day, requires cited official-company evidence, and never contacts prospects.</p>
+          <p className="mt-2 text-xs text-slate-500">The AI scout screens up to three supplier records per UTC day, requires cited official-company evidence, excludes sensitive or regulated work, and never contacts prospects. Buyer intent and consent remain separate human-review gates.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button disabled={scouting} onClick={() => void runScout()} title="Screens up to three public USAspending suppliers. One run per UTC day." className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold hover:bg-cyan-600 disabled:opacity-50">{scouting ? 'Researching…' : 'Run AI research scout'}</button>

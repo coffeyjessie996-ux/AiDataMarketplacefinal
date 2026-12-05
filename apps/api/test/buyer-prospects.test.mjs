@@ -57,3 +57,21 @@ test('buyer prospect page exposes a deliberate AI research action and daily limi
   assert.match(page, /scout\/run/);
   assert.match(page, /One run per UTC day/);
 });
+
+test('AI scout excludes sensitive government, defense, and regulated supplier work', () => {
+  assert.match(route, /541512/);
+  assert.match(route, /sensitiveOrRegulatedWork/);
+  assert.match(route, /do not qualify those organizations/);
+  assert.match(route, /Department of Defense/);
+  assert.match(route, /Department of Energy/);
+  assert.match(page, /excludes sensitive or regulated work/);
+});
+
+test('AI scout requires a structured sensitive-work classification from the research model', () => {
+  assert.match(route, /sensitiveOrRegulatedWork, dataEvidenceUrl/);
+  assert.match(route, /data\.sensitiveOrRegulatedWork \|\| !data\.hasRelevantData/);
+});
+
+test('scout does not mark a supplier as attempted when the web-search API fails', () => {
+  assert.ok(route.indexOf("await prisma.$executeRawUnsafe") > route.indexOf("if (!response.ok)"));
+});
