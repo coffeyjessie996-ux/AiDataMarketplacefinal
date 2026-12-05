@@ -22,9 +22,9 @@ test('repeat signals are limited to multiple listings in the current scan', () =
 test('API restricts source links to official procurement and grant domains and performs no external actions', () => {
   assert.ok(route.includes("router.get('/opportunities/scout', requireAgentRole"));
   const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(cron, /remoteok\\.com/i);
-  assert.match(cron, /sam\\.gov/);
-  assert.match(cron, /grants\\.gov/);
+  assert.doesNotMatch(cron, /remoteok\.com/i);
+  assert.match(cron, /sam\.gov/);
+  assert.match(cron, /grants\.gov/);
   assert.match(cron, /No applications, bids, messages, or payments are sent/);
   assert.match(cron, /persistOpportunityScoutScan\\(prisma, inputs, 2\\)/);
   assert.doesNotMatch(cron, /remoteAvailable/);
