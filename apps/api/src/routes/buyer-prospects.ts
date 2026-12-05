@@ -212,7 +212,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
           awardValue: number;
           supplierRecordUrl: string;
         }>>(
-          "SELECT \"supplierName\", COUNT(*)::int AS \"awardCount\", COALESCE(SUM(\"awardAmount\"), 0)::float8 AS \"awardValue\", MAX(\"sourceUrl\") AS \"supplierRecordUrl\" FROM \"SupplierResearchRecord\" WHERE \"source\" = 'usaspending' AND \"supplierName\" IS NOT NULL AND BTRIM(\"supplierName\") <> '' AND (NULLIF(\"payload\"->>'buyerProspectScoutAttemptAt', '') IS NULL OR (\"payload\"->>'buyerProspectScoutAttemptAt')::timestamptz < $1::timestamptz) GROUP BY \"supplierName\" ORDER BY SUM(\"awardAmount\") DESC NULLS LAST LIMIT 3",
+          "SELECT \"supplierName\", COUNT(*)::int AS \"awardCount\", COALESCE(SUM(\"awardAmount\"), 0)::float8 AS \"awardValue\", MAX(\"sourceUrl\") AS \"supplierRecordUrl\" FROM \"SupplierResearchRecord\" WHERE \"source\" = 'usaspending.gov' AND \"supplierName\" IS NOT NULL AND BTRIM(\"supplierName\") <> '' AND (NULLIF(\"payload\"->>'buyerProspectScoutAttemptAt', '') IS NULL OR (\"payload\"->>'buyerProspectScoutAttemptAt')::timestamptz < $1::timestamptz) GROUP BY \"supplierName\" ORDER BY SUM(\"awardAmount\") DESC NULLS LAST LIMIT 3",
           cutoff.toISOString(),
         );
 
@@ -249,7 +249,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
         for (const candidate of candidates) {
           try {
             await prisma.$executeRawUnsafe(
-              "UPDATE \"SupplierResearchRecord\" SET \"payload\" = jsonb_set(CASE WHEN jsonb_typeof(\"payload\") = 'object' THEN \"payload\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \"updatedAt\" = NOW() WHERE \"source\" = 'usaspending' AND LOWER(BTRIM(\"supplierName\")) = LOWER(BTRIM($2))",
+              "UPDATE \"SupplierResearchRecord\" SET \"payload\" = jsonb_set(CASE WHEN jsonb_typeof(\"payload\") = 'object' THEN \"payload\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \"updatedAt\" = NOW() WHERE \"source\" = 'usaspending.gov' AND LOWER(BTRIM(\"supplierName\")) = LOWER(BTRIM($2))",
               now.toISOString(),
               candidate.supplierName,
             );
