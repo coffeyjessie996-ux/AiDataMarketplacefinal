@@ -289,7 +289,6 @@ export default function AgentActivityPage() {
           <p style={{ color: '#8291a7', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>Production uptime and Stripe settlement are not certified by database counts. No messages, publishing, purchases, deployments, or money movement are enabled.</p>
         </section>
 
-        <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>
         <section style={{ background: '#101a2b', border: '1px solid #2563eb', borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div>
@@ -314,6 +313,7 @@ export default function AgentActivityPage() {
           {!workforceTasks.length && <p style={{ color: '#93a4bd', fontSize: 12 }}>No CEO specialist dispatches have been recorded yet. Use the button to start the first work cycle.</p>}
         </section>
 
+        <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>
           <h2 style={{ marginTop: 0 }}>Run AI research enrichment</h2>
           <p style={{ color: '#a8b6ca', lineHeight: 1.55 }}>Manually analyze up to 10 unanalyzed Data Bank records using the configured OpenAI or Gemini provider, or the no-cost rules fallback. This is authenticated and does not send emails, publish listings, or make payments.</p>
           <button disabled={Boolean(runningAgent)} onClick={() => void runResearchEnrichment()} style={{ padding: '10px 15px', border: 0, borderRadius: 7, background: runningAgent === 'research_enrichment' ? '#475569' : '#0f766e', color: 'white', cursor: runningAgent ? 'wait' : 'pointer' }}>{runningAgent === 'research_enrichment' ? 'Analyzing up to 10 records…' : 'Run AI Research Now'}</button>
