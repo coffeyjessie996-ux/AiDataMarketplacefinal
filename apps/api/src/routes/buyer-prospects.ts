@@ -183,26 +183,31 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     const now = new Date();
     const utcDayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     try {
-      const priorRun = await prisma.agentTaskRun.findFirst({
-        where: {
-          agentName: 'Buyer Prospect Scout',
-          taskName: 'Evidence-based supplier research',
-          status: { in: ['RUNNING', 'COMPLETED', 'FAILED'] },
-          startedAt: { gte: utcDayStart },
-        },
-        orderBy: { startedAt: 'desc' },
+      const reservation = await prisma.$transaction(async tx => {
+        await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(5512307)');
+        const priorRun = await tx.agentTaskRun.findFirst({
+          where: {
+            agentName: 'Buyer Prospect Scout',
+            taskName: 'Evidence-based supplier research',
+            status: { in: ['RUNNING', 'COMPLETED', 'FAILED'] },
+            startedAt: { gte: utcDayStart },
+          },
+          orderBy: { startedAt: 'desc' },
+        });
+        if (priorRun) return { blocked: true as const };
+        const task = await tx.agentTaskRun.create({
+          data: {
+            agentName: 'Buyer Prospect Scout',
+            agentType: 'ai_agent',
+            taskName: 'Evidence-based supplier research',
+            status: 'RUNNING',
+            message: 'Screening public USAspending supplier records for evidence-backed company data-partnership matches.',
+          },
+        });
+        return { blocked: false as const, task };
       });
-      if (priorRun) return res.status(429).json({ error: 'The buyer prospect scout has already used its daily research allowance. Try again after 00:00 UTC.' });
-
-      const task = await prisma.agentTaskRun.create({
-        data: {
-          agentName: 'Buyer Prospect Scout',
-          agentType: 'ai_agent',
-          taskName: 'Evidence-based supplier research',
-          status: 'RUNNING',
-          message: 'Screening public USAspending supplier records for evidence-backed company data-partnership matches.',
-        },
-      });
+      if (reservation.blocked) return res.status(429).json({ error: 'The buyer prospect scout has already used its daily research allowance. Try again after 00:00 UTC.' });
+      const task = reservation.task;
 
       try {
         const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
