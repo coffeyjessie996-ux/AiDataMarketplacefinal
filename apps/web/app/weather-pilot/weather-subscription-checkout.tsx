@@ -19,7 +19,7 @@ type Subscription = {
 
 export default function WeatherSubscriptionCheckout() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [available, setAvailable] = useState(false);
+  const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -164,6 +164,8 @@ export default function WeatherSubscriptionCheckout() {
           <button type="button" style={buttonStyle} disabled={Boolean(busy)} onClick={() => void download(active.id)}>{busy === 'download' ? 'Preparing…' : 'Download current forecast'}</button>
           <button type="button" style={{ ...buttonStyle, background: '#172a40', color: '#e2e8f0', border: '1px solid #64748b' }} disabled={Boolean(busy)} onClick={() => void openPortal(active.id)}>{busy === 'portal' ? 'Opening…' : 'Manage or cancel'}</button>
         </div>
+      ) : available === null ? (
+        <p role="status" style={{ color: '#cbd5e1', marginBottom: 0 }}>Checking secure monthly checkout availability…</p>
       ) : available ? (
         <button type="button" style={buttonStyle} disabled={Boolean(busy)} onClick={() => void startCheckout()}>{busy === 'checkout' ? 'Opening secure checkout…' : signedIn ? 'Subscribe for $29/month' : 'Sign in to subscribe — $29/month'}</button>
       ) : (
