@@ -62,6 +62,9 @@ export default function AgentActivityPage() {
   const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>([]);
   const [executiveBusy, setExecutiveBusy] = useState(false);
   const [executiveFeedback, setExecutiveFeedback] = useState('');
+  const [workforceTasks, setWorkforceTasks] = useState<Task[]>([]);
+  const [dispatchBusy, setDispatchBusy] = useState(false);
+  const [dispatchFeedback, setDispatchFeedback] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +102,11 @@ export default function AgentActivityPage() {
         const councilData = await councilResult.value.json();
         setExecutiveCouncil(Array.isArray(councilData.executiveCouncil) ? councilData.executiveCouncil : Array.isArray(councilData.council) ? councilData.council : []);
       }
+      const workforceResult = await fetch(`${API}/agents/ceo/workforce`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
+      if (workforceResult?.ok) {
+        const workforceData = await workforceResult.json();
+        setWorkforceTasks(Array.isArray(workforceData.tasks) ? workforceData.tasks : []);
+      }
     } catch {
       // Keep the last successfully loaded executive snapshot visible during transient failures.
     }
@@ -128,6 +136,30 @@ export default function AgentActivityPage() {
   };
 
 
+
+  const dispatchWorkforce = async () => {
+    setDispatchBusy(true);
+    setDispatchFeedback('CEO assigning three specialist work orders…');
+    setError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(`${API}/agents/ceo/dispatch`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Dispatch finished with ${result.completed ?? 0} completed and ${result.failed ?? 0} failed.`);
+      setDispatchFeedback(`CEO dispatch complete: ${result.completed}/${result.assigned} specialist work orders completed.`);
+      await Promise.all([load(), loadExecutive()]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'CEO dispatch failed.';
+      setDispatchFeedback(`Dispatch did not complete: ${message}`);
+    } finally {
+      setDispatchBusy(false);
+    }
+  };
 
   const runExecutiveReview = async () => {
     setExecutiveBusy(true);
@@ -255,6 +287,30 @@ export default function AgentActivityPage() {
           </div> : null}
           {executiveFeedback && <p role="status" aria-live="polite" style={{ color: '#bfdbfe', background: '#17263a', padding: 11, borderRadius: 8, lineHeight: 1.45 }}>{executiveFeedback}</p>}
           <p style={{ color: '#8291a7', fontSize: 11, lineHeight: 1.5, marginBottom: 0 }}>Production uptime and Stripe settlement are not certified by database counts. No messages, publishing, purchases, deployments, or money movement are enabled.</p>
+        </section>
+
+        <section style={{ background: '#101a2b', border: '1px solid #2563eb', borderRadius: 12, padding: 16, marginBottom: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <p style={{ color: '#60a5fa', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>CEO WORKFORCE CONTROL</p>
+              <h2 style={{ margin: 0 }}>Specialist work orders</h2>
+            </div>
+            <button disabled={dispatchBusy || executiveBusy || Boolean(runningAgent)} onClick={() => void dispatchWorkforce()} style={{ padding: '10px 14px', border: 0, borderRadius: 7, background: dispatchBusy ? '#475569' : '#0f766e', color: 'white', cursor: dispatchBusy ? 'wait' : 'pointer' }}>{dispatchBusy ? 'Dispatching agents…' : 'CEO: Dispatch specialist team'}</button>
+          </div>
+          <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>The CEO assigns Research, Rights & Compliance, and CRO/Sales audit work. Each specialist writes an individual production task record; the CEO records the combined result. This first dispatch cycle is database-backed and read-only—no emails, public web actions, publishing, bids, payments, or CRM changes.</p>
+          {dispatchFeedback && <p role="status" aria-live="polite" style={{ color: '#bfdbfe', background: '#17263a', padding: 11, borderRadius: 8, lineHeight: 1.45 }}>{dispatchFeedback}</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 9, marginTop: 12 }}>
+            {workforceTasks.slice(0, 9).map(task => <article key={task.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 11 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <strong style={{ fontSize: 12 }}>{task.agentName}</strong>
+                <span style={{ color: task.status === 'FAILED' ? '#fca5a5' : task.status === 'RUNNING' ? '#fbbf24' : '#86efac', fontSize: 10 }}>{task.status}</span>
+              </div>
+              <p style={{ color: '#cbd5e1', fontSize: 12, margin: '7px 0' }}>{task.taskName}</p>
+              <p style={{ color: '#a8b6ca', fontSize: 11, lineHeight: 1.45, margin: 0 }}>{task.message}</p>
+              <div style={{ color: '#93a4bd', fontSize: 10, marginTop: 7 }}>Fetched {task.recordsFetched} · Saved {task.recordsSaved} · Failed {task.recordsFailed}</div>
+            </article>)}
+          </div>
+          {!workforceTasks.length && <p style={{ color: '#93a4bd', fontSize: 12 }}>No CEO specialist dispatches have been recorded yet. Use the button to start the first work cycle.</p>}
         </section>
 
         <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 18 }}>

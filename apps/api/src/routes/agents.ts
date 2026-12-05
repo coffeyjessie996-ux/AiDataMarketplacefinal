@@ -1519,5 +1519,169 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+
+  // CEO dispatch: assign three bounded, read-only work orders to specialist agents,
+  // persist each result, and record a CEO roll-up. No outreach, publishing, payments,
+  // CRM changes, bidding, or deployment actions are available to these workers.
+  router.post('/ceo/dispatch', requireBrokerAdmin, async (_req, res) => {
+    const dispatchId = randomUUID();
+    const workers = [
+      { key: 'research', agentName: 'Research & Opportunity Agent', taskName: 'Research inventory and source coverage' },
+      { key: 'rights', agentName: 'Data Production & Rights Agent', taskName: 'Dataset provenance and rights register audit' },
+      { key: 'sales', agentName: 'CRO / Buyer & Sales Support Agent', taskName: 'Buyer demand and sales pipeline audit' },
+    ] as const;
+    let executiveTaskId: string | null = null;
+    try {
+      const executiveTask = await prisma.agentTaskRun.create({
+        data: {
+          agentName: 'AI CEO / Chief of Staff',
+          agentType: 'executive_dispatch',
+          taskName: `CEO workforce dispatch ${dispatchId}`,
+          status: 'RUNNING',
+          message: 'CEO assigned three bounded specialist work orders. Read-only execution.',
+        },
+        select: { id: true },
+      });
+      executiveTaskId = executiveTask.id;
+
+      const assigned = await Promise.all(workers.map(async (worker) => {
+        const task = await prisma.agentTaskRun.create({
+          data: {
+            agentName: worker.agentName,
+            agentType: 'specialist_work_order',
+            taskName: `[${dispatchId}] ${worker.taskName}`,
+            status: 'RUNNING',
+            message: 'Assigned by AI CEO; specialist audit started.',
+          },
+          select: { id: true },
+        });
+        return { ...worker, taskId: task.id };
+      }));
+
+      const outcomes = await Promise.all(assigned.map(async (worker) => {
+        try {
+          let message = '';
+          let recordsFetched = 0;
+          if (worker.key === 'research') {
+            const [total, bySource, namedSuppliers] = await Promise.all([
+              prisma.supplierResearchRecord.count(),
+              prisma.supplierResearchRecord.groupBy({
+                by: ['source'], _count: { _all: true },
+                orderBy: { _count: { source: 'desc' } },
+              }),
+              prisma.supplierResearchRecord.count({ where: { supplierName: { not: null } } }),
+            ]);
+            recordsFetched = total;
+            const sources = bySource.map((item) => `${item.source}: ${item._count._all}`).join('; ') || 'No saved source records';
+            message = `Research inventory: ${total} records; ${namedSuppliers} include supplier names. Source counts: ${sources}. Research records are not verified buyers or revenue.`;
+          } else if (worker.key === 'rights') {
+            const datasets = await prisma.dataset.findMany({ select: { id: true, tags: true, status: true } });
+            const sourceNames = new Set<string>();
+            for (const dataset of datasets) for (const tag of dataset.tags) {
+              if (tag.startsWith('source:')) sourceNames.add(tag.slice(7));
+            }
+            const approved = [...sourceNames].filter((source) => SOURCE_RIGHTS_POLICY[source]?.status === 'commercial_reuse_approved');
+            const unresolved = [...sourceNames].filter((source) => SOURCE_RIGHTS_POLICY[source]?.status !== 'commercial_reuse_approved');
+            recordsFetched = datasets.length;
+            message = `Rights audit: ${datasets.length} datasets; ${sourceNames.size} tagged sources; ${approved.length} sources marked approved in the policy register; ${unresolved.length} unresolved/unregistered. Human legal review remains required; no publication changes made.`;
+          } else {
+            const [externalBuyerLeads, supplierOtherLeads, consentedInquiries, stageGroups] = await Promise.all([
+              prisma.lead.count({
+                where: { source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } },
+              }),
+              prisma.lead.count({ where: { source: { not: 'buyer_inquiry' } } }),
+              prisma.buyerDemandEvent.count({ where: { contactConsentAt: { not: null }, status: { not: 'SEARCH' } } }),
+              prisma.lead.groupBy({
+                by: ['stage'],
+                where: { source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } },
+                _count: { _all: true },
+              }),
+            ]);
+            recordsFetched = externalBuyerLeads + supplierOtherLeads + consentedInquiries;
+            const stages = stageGroups.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No external buyer inquiry leads';
+            message = `Sales audit: ${consentedInquiries} consented buyer inquiries; ${externalBuyerLeads} external buyer-inquiry leads; ${supplierOtherLeads} supplier/other leads. Buyer stages: ${stages}. No outreach or CRM changes.`;
+          }
+          await prisma.agentTaskRun.update({
+            where: { id: worker.taskId },
+            data: { status: 'COMPLETED', message: message.slice(0, 500), recordsFetched, recordsSaved: 0, recordsFailed: 0, completedAt: new Date() },
+          });
+          return { agent: worker.agentName, taskId: worker.taskId, status: 'COMPLETED', recordsFetched, message };
+        } catch (error) {
+          console.error('CEO specialist work order failed', { dispatchId, agent: worker.agentName, error });
+          await prisma.agentTaskRun.update({
+            where: { id: worker.taskId },
+            data: { status: 'FAILED', message: 'Specialist work order failed. No external actions were taken.', recordsFailed: 1, completedAt: new Date() },
+          }).catch(() => undefined);
+          return { agent: worker.agentName, taskId: worker.taskId, status: 'FAILED', recordsFetched: 0, message: 'Specialist audit failed; inspect task history.' };
+        }
+      }));
+
+      const completed = outcomes.filter((item) => item.status === 'COMPLETED').length;
+      const failed = outcomes.length - completed;
+      const summary = `Dispatch ${dispatchId}: ${completed}/${outcomes.length} specialist audits completed; ${failed} failed. This dispatch performs internal read-only analysis only.`;
+      await prisma.agentTaskRun.update({
+        where: { id: executiveTaskId },
+        data: {
+          status: failed === outcomes.length ? 'FAILED' : 'COMPLETED',
+          message: summary,
+          recordsFetched: outcomes.reduce((total, item) => total + item.recordsFetched, 0),
+          recordsSaved: 0,
+          recordsFailed: failed,
+          completedAt: new Date(),
+        },
+      });
+      return res.status(failed === outcomes.length ? 500 : 200).json({
+        ok: failed === 0,
+        dispatchId,
+        executiveTaskId,
+        assigned: outcomes.length,
+        completed,
+        failed,
+        outcomes,
+        governance: {
+          mode: 'read_only_specialist_dispatch',
+          externalContactAllowed: false,
+          crmStageChangesAllowed: false,
+          publicationAllowed: false,
+          biddingAllowed: false,
+          paymentExecutionAllowed: false,
+          productionDeploymentAllowed: false,
+        },
+      });
+    } catch (error) {
+      console.error('CEO workforce dispatch failed', error);
+      if (executiveTaskId) await prisma.agentTaskRun.update({
+        where: { id: executiveTaskId },
+        data: { status: 'FAILED', message: 'CEO dispatch failed before all specialist assignments completed.', recordsFailed: 1, completedAt: new Date() },
+      }).catch(() => undefined);
+      return res.status(500).json({ error: 'CEO could not complete the workforce dispatch. Check the task history.' });
+    }
+  });
+
+  router.get('/ceo/workforce', requireBrokerAdmin, async (_req, res) => {
+    try {
+      const tasks = await prisma.agentTaskRun.findMany({
+        where: { agentType: { in: ['executive_dispatch', 'specialist_work_order'] } },
+        orderBy: { startedAt: 'desc' },
+        take: 40,
+        select: { id: true, agentName: true, agentType: true, taskName: true, status: true, message: true, recordsFetched: true, recordsSaved: true, recordsFailed: true, startedAt: true, completedAt: true },
+      });
+      return res.json({
+        ok: true,
+        source: 'production_agent_task_runs',
+        tasks,
+        summary: {
+          total: tasks.length,
+          completed: tasks.filter((task) => task.status === 'COMPLETED').length,
+          running: tasks.filter((task) => task.status === 'RUNNING').length,
+          failed: tasks.filter((task) => task.status === 'FAILED').length,
+        },
+      });
+    } catch (error) {
+      console.error('CEO workforce history failed', error);
+      return res.status(500).json({ error: 'Unable to load CEO workforce history.' });
+    }
+  });
+
   return router;
 }
