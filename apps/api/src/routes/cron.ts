@@ -6,6 +6,7 @@ import { PostgresRateLimitStore } from '../lib/postgres-rate-limit-store';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
+import { processQueuedAgentWorkOrder } from '../services/agent-work-order-worker';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -716,6 +717,93 @@ export function createCronRouter(prisma: PrismaClient) {
         finishAgentTask(prisma, reliabilityTaskId, 'FAILED', { message: 'Production reliability audit failed during production data read.', recordsFailed: 1 }),
       ]);
       return res.status(500).json({ error: 'Daily executive and specialist operating reviews failed; failures were recorded when task logging was available.' });
+    }
+  });
+
+
+  // Durable production worker: one atomically claimed, human-approved work order per cron tick.
+  // Model inputs are bounded by the approved work order's supplied evidence. No outbound actions.
+  router.get('/agents/work-orders/process', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled agent production is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled agent production request.' });
+    if (process.env.AGENT_WORK_QUEUE_ENABLED !== 'true') {
+      return res.json({ ok: true, skipped: true, reason: 'Agent work queue is paused. Enable it only after verifying the production OpenAI key and worker budget.' });
+    }
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - 4 * 60 * 1000);
+    try {
+      const stale = await prisma.agentTaskRun.findMany({
+        where: { agentType: 'work_order_queue', status: 'RUNNING', startedAt: { lt: staleBefore } },
+        orderBy: { startedAt: 'asc' }, take: 5,
+        select: { id: true, taskName: true, startedAt: true },
+      });
+      for (const task of stale) {
+        const staleMatch = /^work_order:([^:]+):attempt:([0-9]+)$/.exec(task.taskName);
+        if (!staleMatch) continue;
+        const staleOrderId = staleMatch[1];
+        const staleAttempt = Number(staleMatch[2]);
+        const marked = await prisma.agentTaskRun.updateMany({
+          where: { id: task.id, status: 'RUNNING', startedAt: task.startedAt },
+          data: { status: 'FAILED', message: 'Recovered an abandoned worker claim after its execution window expired.', recordsFailed: 1, completedAt: now },
+        });
+        if (marked.count !== 1) continue;
+        if (staleAttempt < 3) {
+          const reopened = await prisma.agentWorkOrder.updateMany({ where: { id: staleOrderId, status: 'IN_PROGRESS' }, data: { status: 'QUEUED' } });
+          if (reopened.count === 1) await prisma.agentTaskRun.create({
+            data: { agentName: 'AI Service Delivery Team', agentType: 'work_order_queue', taskName: `work_order:${staleOrderId}:attempt:${staleAttempt + 1}`, status: 'QUEUED', message: `Automatic recovery queued retry ${staleAttempt + 1} of 3 after an interrupted worker run.` },
+          });
+        } else {
+          await prisma.agentWorkOrder.updateMany({ where: { id: staleOrderId, status: 'IN_PROGRESS' }, data: { status: 'QA_FAILED' } });
+        }
+      }
+
+      const candidate = await prisma.agentTaskRun.findFirst({
+        where: { agentType: 'work_order_queue', status: 'QUEUED', taskName: { startsWith: 'work_order:' } },
+        orderBy: { createdAt: 'asc' }, select: { id: true, taskName: true },
+      });
+      if (!candidate) return res.json({ ok: true, idle: true, recoveredStaleClaims: stale.length, message: 'No approved work is waiting in the queue.' });
+      const match = /^work_order:([^:]+):attempt:([0-9]+)$/.exec(candidate.taskName);
+      if (!match) {
+        await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'FAILED', message: 'Queue task identifier was invalid.', recordsFailed: 1, completedAt: now } });
+        return res.status(422).json({ error: 'Invalid queue task identifier; task marked failed.' });
+      }
+      const workOrderId = match[1];
+      const claim = await prisma.agentTaskRun.updateMany({
+        where: { id: candidate.id, status: 'QUEUED' },
+        data: { status: 'RUNNING', startedAt: now, message: 'Worker claimed approved work; production and independent QA are running.' },
+      });
+      if (claim.count !== 1) return res.json({ ok: true, claimed: false, message: 'Another worker claimed this task first.' });
+      const orderClaim = await prisma.agentWorkOrder.updateMany({ where: { id: workOrderId, status: 'QUEUED' }, data: { status: 'IN_PROGRESS' } });
+      if (orderClaim.count !== 1) {
+        await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'RUNNING' }, data: { status: 'FAILED', message: 'Work order was no longer queued when claimed.', recordsFailed: 1, completedAt: new Date() } });
+        return res.status(409).json({ error: 'Work order was not in QUEUED state; task marked failed.' });
+      }
+
+      try {
+        const result = await processQueuedAgentWorkOrder(prisma, workOrderId, candidate.id);
+        return res.json({ ok: true, processed: true, result, note: 'Draft production and independent AI QA completed. Human review is still required before external delivery, invoicing, or buyer contact.' });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.slice(0, 350) : 'Worker execution failed.';
+        await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'RUNNING' }, data: { status: 'FAILED', message: reason, recordsFailed: 1, completedAt: new Date() } });
+        const attempt = Number(match[2]);
+        if (attempt < 3) {
+          const reopened = await prisma.agentWorkOrder.updateMany({ where: { id: workOrderId, status: 'IN_PROGRESS' }, data: { status: 'QUEUED' } });
+          if (reopened.count === 1) await prisma.agentTaskRun.create({
+            data: { agentName: 'AI Service Delivery Team', agentType: 'work_order_queue', taskName: `work_order:${workOrderId}:attempt:${attempt + 1}`, status: 'QUEUED', message: `Automatic retry ${attempt + 1} of 3 queued after worker failure: ${reason}` },
+          });
+        } else {
+          await prisma.agentWorkOrder.updateMany({ where: { id: workOrderId, status: 'IN_PROGRESS' }, data: { status: 'QA_FAILED' } });
+          const order = await prisma.agentWorkOrder.findUnique({ where: { id: workOrderId }, select: { approvedByUserId: true, createdByUserId: true } });
+          if (order) await prisma.agentWorkOrderEvent.create({
+            data: { workOrderId, actorUserId: order.approvedByUserId || order.createdByUserId, eventType: 'WORKER_RETRIES_EXHAUSTED', note: `Three production attempts failed. Human review required before retry: ${reason}` },
+          });
+        }
+        return res.status(502).json({ error: 'Agent worker failed. The failure was recorded and a retry queued or the order moved to QA_FAILED.', attempt, reason });
+      }
+    } catch (error) {
+      console.error('Scheduled agent work queue runner failed', error);
+      return res.status(500).json({ error: 'Unable to run the agent work queue.' });
     }
   });
 
