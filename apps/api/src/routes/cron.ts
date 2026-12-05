@@ -6,7 +6,7 @@ import { PostgresRateLimitStore } from '../lib/postgres-rate-limit-store';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
-import { processQueuedAgentWorkOrder } from '../services/agent-work-order-worker';
+import { processQueuedAgentWorkOrder, verifyOpenAiWorkerCredential } from '../services/agent-work-order-worker';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -757,6 +757,15 @@ export function createCronRouter(prisma: PrismaClient) {
           await prisma.agentWorkOrder.updateMany({ where: { id: staleOrderId, status: 'IN_PROGRESS' }, data: { status: 'QA_FAILED' } });
         }
       }
+
+      // Recovery above is always allowed; the daily cap applies only to actual started attempts.
+      // Validate the Production key without spending model tokens or claiming a new job.
+      await verifyOpenAiWorkerCredential();
+      const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const dailyAttempts = await prisma.agentTaskRun.count({
+        where: { agentType: 'work_order_queue', startedAt: { gte: dayStart } },
+      });
+      if (dailyAttempts >= 1) return res.json({ ok: true, capped: true, dailyLimit: 1, message: 'Daily production worker limit reached; remaining work waits until the next UTC day.' });
 
       const candidate = await prisma.agentTaskRun.findFirst({
         where: { agentType: 'work_order_queue', status: 'QUEUED', taskName: { startsWith: 'work_order:' } },
