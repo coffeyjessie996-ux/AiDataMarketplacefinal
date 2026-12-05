@@ -11,8 +11,8 @@ const page = readFileSync(new URL('../../web/app/agents/work-orders/page.tsx', i
 test('workforce exposes broad cross-industry specialist teams and task profiles', () => {
   const teams = [...skillSource.matchAll(/\{ id: '[a-z_]+', name:/g)];
   const profiles = [...skillSource.matchAll(/^  [A-Z_]+: \{ serviceType:/gm)];
-  assert.ok(teams.length >= 13, `expected at least 10 specialist teams, got ${teams.length}`);
-  assert.ok(profiles.length >= 29, `expected at least 24 service profiles, got ${profiles.length}`);
+  assert.ok(teams.length >= 13, `expected at least 13 specialist teams, got ${teams.length}`);
+  assert.ok(profiles.length >= 29, `expected at least 29 service profiles, got ${profiles.length}`);
   for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships']) {
     assert.ok(skillSource.includes(domain), `missing specialist domain: ${domain}`);
   }
