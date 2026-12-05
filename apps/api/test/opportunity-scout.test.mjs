@@ -31,6 +31,15 @@ test('API restricts source links to official procurement and grant domains and p
   assert.match(cron, /opportunityScoutRateLimit/);
   assert.match(cron, /Too many Opportunity Scout requests/);
 });
+test('executive review counts only pre-existing running tasks, not its own audit tasks', () => {
+  const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
+  const executive = cron.slice(cron.indexOf("router.get('/executive/daily'"));
+  const runningCount = executive.indexOf("const runningJobs = await prisma.agentTaskRun.count({ where: { status: 'RUNNING' } });");
+  const taskCreation = executive.indexOf("await startAgentTask(prisma, 'AI CEO / Chief of Staff'");
+  assert.ok(runningCount >= 0 && runningCount < taskCreation);
+  assert.doesNotMatch(executive, /failedJobs, runningJobs, rightsReviews/);
+  assert.match(executive, /currentlyRunningJobs: runningJobs/);
+});
 test('dashboard shows source rights, acquisition effort and economics caveat', () => {
   assert.match(page, /Source and rights register/);
   assert.match(page, /Acquisition effort/);
