@@ -1141,7 +1141,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   });
 
 
-  // Demand-side discovery scout: public job listings plus previously collected public notices.
+  // Demand-side discovery scout: official procurement and grant notices only.
   // It does not persist scraped content, contact anyone, bid, apply, or claim profitability.
   router.get('/opportunities/scout', requireAgentRole, async (_req, res) => {
     try {
@@ -1154,7 +1154,6 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         return res.json({
           ok: true, summary: { listings: 0, categories: 0, multipleListingCategories: 0 },
           groups: [], sources: [
-            { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Public listing metadata is retained for internal lead triage only; identify Remote OK as source and link to each original job.' },
             { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
             { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
           ],
@@ -1162,7 +1161,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           updatedAt: null, scanId: null,
         });
       }
-      const rows = scan.items.map(({ item }) => {
+      const rows = scan.items.filter(({ item }) => item.source !== 'Remote OK').map(({ item }) => {
         const daysObserved = Math.max(0, (item.lastSeenAt.getTime() - item.firstSeenAt.getTime()) / 86400000);
         const recurring = item.observationCount >= 3 && daysObserved >= 7;
         return {
@@ -1200,7 +1199,6 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         },
         groups,
         sources: [
-          { name: 'Remote OK', rights: 'internal research only', termsUrl: 'https://remoteok.com/legal', note: 'Listing metadata is used only for internal lead triage. Each item identifies Remote OK as the source and links to the original posting; no resale rights are asserted.' },
           { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
           { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
         ],

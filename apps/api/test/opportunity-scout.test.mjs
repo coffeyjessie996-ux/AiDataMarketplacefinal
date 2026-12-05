@@ -19,14 +19,15 @@ test('repeat signals are limited to multiple listings in the current scan', () =
   assert.match(route, /item\.observationCount >= 3 && daysObserved >= 7/);
   assert.match(route, /not confirmed repeat demand/);
 });
-test('API restricts source links to allowlisted public domains and performs no external actions', () => {
+test('API restricts source links to official procurement and grant domains and performs no external actions', () => {
   assert.ok(route.includes("router.get('/opportunities/scout', requireAgentRole"));
   const cron = readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8');
-  assert.match(cron, /remoteok\.com/);
+  assert.doesNotMatch(cron, /remoteok\.com/i);
   assert.match(cron, /sam\.gov/);
+  assert.match(cron, /grants\.gov/);
   assert.match(cron, /No applications, bids, messages, or payments are sent/);
-  assert.match(cron, /Remote OK was unavailable/);
-  assert.match(cron, /remoteAvailable \? 3 : 2/);
+  assert.match(cron, /persistOpportunityScoutScan\(prisma, inputs, 2\)/);
+  assert.doesNotMatch(cron, /remoteAvailable/);
   assert.match(cron, /opportunityScoutRateLimit/);
   assert.match(cron, /Too many Opportunity Scout requests/);
 });
