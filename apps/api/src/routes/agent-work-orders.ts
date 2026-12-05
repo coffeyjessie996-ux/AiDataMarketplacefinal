@@ -3,17 +3,18 @@ import Stripe from 'stripe';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
+import { serviceTypeOptions } from '../services/agent-workforce-skills';
 
 type AuthReq = express.Request & { user?: User };
 
-const serviceTypes = ['RESEARCH_BRIEF', 'DATA_CLEANUP', 'BUSINESS_CLASSIFICATION', 'WEATHER_IMPACT_BRIEF', 'AI_RESPONSE_EVALUATION'] as const;
+const supportedServiceTypes = new Set(serviceTypeOptions.map((option) => option.value));
 const createInput = z.object({
   buyerName: z.string().trim().min(2).max(160),
   buyerEmail: z.string().trim().email().max(254),
   buyerWebsite: z.string().url().max(500).optional().or(z.literal('')),
   opportunityUrl: z.string().url().max(1000),
   demandEvidence: z.string().trim().min(30).max(5000),
-  serviceType: z.enum(serviceTypes),
+  serviceType: z.string().min(3).max(64).refine((value) => supportedServiceTypes.has(value), 'Choose a supported workforce service category.'),
   title: z.string().trim().min(5).max(180),
   scope: z.string().trim().min(40).max(5000),
   sourceEvidence: z.string().trim().min(50).max(20000),
