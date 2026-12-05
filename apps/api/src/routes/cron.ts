@@ -601,6 +601,8 @@ export function createCronRouter(prisma: PrismaClient) {
     if (!secret) return res.status(503).json({ error: 'Scheduled executive review is not configured: CRON_SECRET is missing.' });
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled executive review.' });
 
+    // Capture pre-existing work before this review creates its own audit tasks.
+    const runningJobs = await prisma.agentTaskRun.count({ where: { status: 'RUNNING' } });
     const taskId = await startAgentTask(prisma, 'AI CEO / Chief of Staff', 'Daily production, buyer pipeline, revenue and risk operating review', 'ai_agent');
     const salesTaskId = await startAgentTask(prisma, 'CRO / Revenue Operations', 'Daily buyer-demand and sales-pipeline evidence audit');
     const productTaskId = await startAgentTask(prisma, 'Product & Rights Operations', 'Daily published-product, listing and rights-record audit');
@@ -608,7 +610,7 @@ export function createCronRouter(prisma: PrismaClient) {
     const reliabilityTaskId = await startAgentTask(prisma, 'COO / Production Reliability', 'Daily failed-job and stuck-run audit');
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     try {
-      const [publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobs, runningJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions] = await Promise.all([
+      const [publishedProducts, listings, paidOrders, qualifiedBuyers, openLeads, failedJobs, rightsReviews, contactableBuyerInquiries, qualifiedBuyerLeads, overdueBuyerFollowUps, activeSubscriptions] = await Promise.all([
         prisma.dataset.count({ where: { status: 'PUBLISHED' } }),
         prisma.listing.count(),
         prisma.order.count({ where: { status: 'PAID' } }),
@@ -616,7 +618,6 @@ export function createCronRouter(prisma: PrismaClient) {
           NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
         prisma.lead.count({ where: { stage: { in: ['NEW', 'CONTACTED', 'QUALIFIED'] } } }),
         prisma.agentTaskRun.count({ where: { status: 'FAILED', startedAt: { gte: since } } }),
-        prisma.agentTaskRun.count({ where: { status: 'RUNNING' } }),
         prisma.datasetRightsReview.count(),
         prisma.buyerDemandEvent.count({ where: { contactConsentAt: { not: null }, buyerEmail: { not: null },
           OR: [{ companyName: null }, { NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }] } }),
