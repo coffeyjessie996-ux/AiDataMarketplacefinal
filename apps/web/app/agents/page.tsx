@@ -30,6 +30,19 @@ type ExecutiveScorecard = {
 };
 type ExecutiveRole = { id: string; title: string; mandate: string; frameworks: string[]; authority: string };
 
+const defaultExecutiveCouncil: ExecutiveRole[] = [
+  { id: 'ceo_chief_of_staff', title: 'AI CEO / Chief of Staff', mandate: 'Set evidence-based priorities, coordinate executive reviews, and resolve conflicting recommendations.', frameworks: ['balanced scorecard', 'OKRs', 'scenario planning'], authority: 'Read-only synthesis; cannot override approval gates.' },
+  { id: 'cfo', title: 'Chief Financial Officer', mandate: 'Reconcile paid orders, refunds, fees, costs, and contribution margin; separate actuals from forecasts.', frameworks: ['cash-flow analysis', 'unit economics', 'contribution margin'], authority: 'Read-only financial reporting; cannot move money or alter prices.' },
+  { id: 'coo', title: 'Chief Operating Officer', mandate: 'Monitor production reliability, job execution, incidents, release readiness, and operational bottlenecks.', frameworks: ['SOPs', 'service-level objectives', 'root-cause analysis'], authority: 'Read-only operations review; cannot deploy or change production.' },
+  { id: 'cro', title: 'Chief Revenue Officer', mandate: 'Prioritize qualified buyer demand, pipeline conversion, sales-cycle health, and buyer feedback.', frameworks: ['customer discovery', 'pipeline management', 'MEDDIC qualification'], authority: 'Draft recommendations only; cannot contact prospects or change deal stages.' },
+  { id: 'cmo', title: 'Chief Marketing Officer', mandate: 'Evaluate positioning, acquisition channels, product messaging, and measurable acquisition efficiency.', frameworks: ['STP', 'positioning', 'funnel analysis', 'CAC/LTV'], authority: 'Draft recommendations only; no public posting or ad spend.' },
+  { id: 'chief_product_data', title: 'Chief Product & Data Officer', mandate: 'Evaluate buyer value, data quality, freshness, geographic coverage, provenance, and product-market fit.', frameworks: ['jobs-to-be-done', 'RICE prioritization', 'data quality'], authority: 'Read-only product review; cannot publish listings.' },
+  { id: 'chief_risk_compliance', title: 'Chief Risk, Rights & Compliance Officer', mandate: 'Identify source-rights, privacy, terms, marketing-consent, and product-claims risks.', frameworks: ['risk register', 'control testing', 'data provenance'], authority: 'May flag a hold; only a human can clear legal or rights holds.' },
+  { id: 'chief_technology_security', title: 'Chief Technology & Security Officer', mandate: 'Review application security, access controls, secrets hygiene, dependency risk, backups, and deployment integrity.', frameworks: ['threat modeling', 'least privilege', 'secure SDLC'], authority: 'Read-only technical review; cannot alter secrets or deploy.' },
+  { id: 'independent_auditor', title: 'Independent Audit / Red Team', mandate: 'Challenge executive conclusions, identify missing evidence, double counting, contradictions, and unsafe assumptions.', frameworks: ['three lines of defense', 'evidence sampling', 'adversarial review'], authority: 'Can mark a recommendation BLOCKED for human review; cannot execute actions.' },
+];
+
+
 type ActivityResponse = {
   updatedAt: string;
   tasks: Task[];
@@ -59,7 +72,7 @@ export default function AgentActivityPage() {
   const [runningAgent, setRunningAgent] = useState('');
   const [runFeedback, setRunFeedback] = useState('');
   const [executive, setExecutive] = useState<ExecutiveScorecard | null>(null);
-  const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>([]);
+  const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>(defaultExecutiveCouncil);
   const [executiveBusy, setExecutiveBusy] = useState(false);
   const [executiveFeedback, setExecutiveFeedback] = useState('');
   const [workforceTasks, setWorkforceTasks] = useState<Task[]>([]);
