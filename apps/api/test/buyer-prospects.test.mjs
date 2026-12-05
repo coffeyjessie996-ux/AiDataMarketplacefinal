@@ -70,3 +70,7 @@ test('AI scout requires a structured sensitive-work classification from the rese
   assert.match(route, /sensitiveOrRegulatedWork, dataEvidenceUrl/);
   assert.match(route, /data\.sensitiveOrRegulatedWork \|\| !data\.hasRelevantData/);
 });
+
+test('scout does not mark a supplier as attempted when the web-search API fails', () => {
+  assert.ok(route.indexOf("await prisma.$executeRawUnsafe") > route.indexOf("if (!response.ok)"));
+});
