@@ -733,14 +733,6 @@ export function createCronRouter(prisma: PrismaClient) {
     const now = new Date();
     const staleBefore = new Date(now.getTime() - 4 * 60 * 1000);
     try {
-      // Validate the Production key without spending model tokens or claiming a job.
-      await verifyOpenAiWorkerCredential();
-      // Conservative default budget guard: at most one bounded work order per UTC day.
-      const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-      const dailyAttempts = await prisma.agentTaskRun.count({
-        where: { agentType: 'work_order_queue', createdAt: { gte: dayStart } },
-      });
-      if (dailyAttempts >= 1) return res.json({ ok: true, capped: true, dailyLimit: 1, message: 'Daily production worker limit reached; remaining work waits until the next UTC day.' });
       const stale = await prisma.agentTaskRun.findMany({
         where: { agentType: 'work_order_queue', status: 'RUNNING', startedAt: { lt: staleBefore } },
         orderBy: { startedAt: 'asc' }, take: 5,
@@ -765,6 +757,15 @@ export function createCronRouter(prisma: PrismaClient) {
           await prisma.agentWorkOrder.updateMany({ where: { id: staleOrderId, status: 'IN_PROGRESS' }, data: { status: 'QA_FAILED' } });
         }
       }
+
+      // Recovery above is always allowed; the daily cap applies only to actual started attempts.
+      // Validate the Production key without spending model tokens or claiming a new job.
+      await verifyOpenAiWorkerCredential();
+      const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const dailyAttempts = await prisma.agentTaskRun.count({
+        where: { agentType: 'work_order_queue', startedAt: { gte: dayStart } },
+      });
+      if (dailyAttempts >= 1) return res.json({ ok: true, capped: true, dailyLimit: 1, message: 'Daily production worker limit reached; remaining work waits until the next UTC day.' });
 
       const candidate = await prisma.agentTaskRun.findFirst({
         where: { agentType: 'work_order_queue', status: 'QUEUED', taskName: { startsWith: 'work_order:' } },
