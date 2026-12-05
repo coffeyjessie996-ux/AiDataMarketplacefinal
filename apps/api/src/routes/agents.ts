@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
+import { classifyCommercialQualification } from '../services/opportunity-qualification';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -1176,6 +1177,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
             ? 'Seen in 3+ scans across at least 7 days; still not proof of recurring buyer demand'
             : `Seen in ${item.observationCount} scan(s); persistence threshold not yet met`,
           rightsStatus: item.rightsStatus,
+          qualification: classifyCommercialQualification({ source: item.source, title: item.title, description: item.description, company: item.company, url: item.sourceUrl, postedAt: item.postedAt?.toISOString() ?? null, compensation: item.compensation }),
           economics: { status: 'not_established', note: 'No verified buyer price, delivery cost, fees, taxes, or supplier quote are available; profit and margin cannot be estimated yet.' },
         };
       });
@@ -1196,6 +1198,15 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           listings: rows.length, categories: groups.length,
           multipleListingCategories: groups.filter((group) => group.listingCount > 1).length,
           recurringObservedListings: rows.filter((item) => item.recurringObservation).length,
+          qualification: {
+            procurement: rows.filter((item) => item.qualification.kind === 'GOVERNMENT_PROCUREMENT').length,
+            grants: rows.filter((item) => item.qualification.kind === 'GRANT_FUNDING').length,
+            employeeJobs: rows.filter((item) => item.qualification.kind === 'INDIVIDUAL_EMPLOYMENT').length,
+            individualContractRoles: rows.filter((item) => item.qualification.kind === 'INDIVIDUAL_CONTRACT_ROLE').length,
+            possibleVendorWork: rows.filter((item) => item.qualification.kind === 'TASK_VENDOR_OR_SUBCONTRACT').length,
+            humanVerificationRequired: rows.filter((item) => item.qualification.status === 'HUMAN_VERIFICATION_REQUIRED').length,
+            readyForWorkOrder: 0,
+          },
         },
         groups,
         sources: [
