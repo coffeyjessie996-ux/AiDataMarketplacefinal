@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
+const scoutRoute = readFileSync(new URL('../src/routes/buyer-prospects.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/deal-radar/page.tsx', import.meta.url), 'utf8');
 const procurementPage = readFileSync(new URL('../../web/app/agents/opportunities/page.tsx', import.meta.url), 'utf8');
 
@@ -55,4 +56,10 @@ test('Opportunity Hunter restores saved lead IDs and saved status after page rel
   assert.match(procurementPage, /const opportunityId = lead\.sourceRecordId/);
   assert.match(procurementPage, /setSavedLeadIds\(restored\)/);
   assert.match(procurementPage, /setSaved\(savedIds\)/);
+});
+
+
+test('Buyer Prospect Scout acquires its daily advisory lock without selecting PostgreSQL void', () => {
+  assert.ok(scoutRoute.includes("await tx.$executeRawUnsafe('DO $ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $')"));
+  assert.doesNotMatch(scoutRoute, /\$queryRawUnsafe\('SELECT pg_advisory_xact_lock/);
 });
