@@ -552,15 +552,7 @@ export function createCronRouter(prisma: PrismaClient) {
         if (['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName)) { skippedInternal++; continue; }
         try {
           const budgetRange = inquiry.message?.match(/budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
-          const intent = inquiry.intentTier !== 'UNASSESSED' && inquiry.intentScoredAt
-            ? {
-                score: inquiry.intentScore,
-                tier: inquiry.intentTier,
-                status: inquiry.intentTier === 'HIGH' ? 'HIGH_INTENT_REVIEW_REQUIRED' : inquiry.intentTier === 'MEDIUM' ? 'POTENTIAL_INTENT_REVIEW_REQUIRED' : 'LOW_SIGNAL',
-                signals: Array.isArray(inquiry.intentSignals) ? inquiry.intentSignals : [],
-                scoredAt: inquiry.intentScoredAt.toISOString(),
-              }
-            : scoreBuyerIntent({ interest: inquiry.interest, message: inquiry.message, budgetRange });
+          const intent = scoreBuyerIntent({ interest: inquiry.interest, message: inquiry.message, budgetRange });
           const score = intent.score;
           const companyName = inquiry.companyName?.trim() || inquiry.buyerName?.trim() || 'Marketplace buyer inquiry';
           const sourceKey = `buyer-inquiry:${inquiry.id}`;
