@@ -224,7 +224,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
       }
 
       if (!provider && geminiKey) {
-        const model = process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash';
+        const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash';
         const response = await fetch(
           'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
           {
