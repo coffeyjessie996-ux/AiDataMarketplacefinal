@@ -46,3 +46,13 @@ test('SAM.gov opportunities distinguish active solicitations from research, pres
   assert.match(procurementPage, /Work-order eligible: No — human verification required/);
   assert.match(procurementPage, /item\.qualification\?\.blockers/);
 });
+
+test('Opportunity Hunter restores saved lead IDs and saved status after page reload', () => {
+  assert.match(route, /router\.get\('\/opportunities\/saved'/);
+  assert.match(route, /ownerId: user\.id, source: \{ in: \['SAM\.gov', 'Grants\.gov'\] \}/);
+  assert.match(route, /sourceKey: \{ startsWith: `opportunity:\$\{user\.id\}:` \}/);
+  assert.match(procurementPage, /restoreSavedOpportunities/);
+  assert.match(procurementPage, /const opportunityId = lead\.sourceRecordId/);
+  assert.match(procurementPage, /setSavedLeadIds\(restored\)/);
+  assert.match(procurementPage, /setSaved\(savedIds\)/);
+});

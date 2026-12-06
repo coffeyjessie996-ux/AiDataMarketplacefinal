@@ -454,6 +454,24 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
   });
 
+  // Restore this user's previously saved notices so bid preparation survives page reloads.
+  router.get('/opportunities/saved', async (req, res) => {
+    const user = (req as AuthReq).user;
+    if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const leads = await prisma.lead.findMany({
+        where: { ownerId: user.id, source: { in: ['SAM.gov', 'Grants.gov'] }, sourceKey: { startsWith: `opportunity:${user.id}:` } },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: { id: true, source: true, sourceRecordId: true, createdAt: true },
+      });
+      return res.json({ ok: true, leads });
+    } catch (error) {
+      console.error('Saved opportunity restore failed', error);
+      return res.status(500).json({ error: 'Could not load saved opportunities.' });
+    }
+  });
+
   // Save a reviewed public opportunity to the signed-in user's sales pipeline.
   // Only allow source URLs from the two sources surfaced by Opportunity Hunter.
   router.post('/opportunities/save', async (req, res) => {
