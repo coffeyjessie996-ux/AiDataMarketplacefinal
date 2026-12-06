@@ -76,6 +76,7 @@ export default function AgentActivityPage() {
   const [executiveCouncil, setExecutiveCouncil] = useState<ExecutiveRole[]>(defaultExecutiveCouncil);
   const [specialistTeams, setSpecialistTeams] = useState<SpecialistTeam[]>([]);
   const [capabilityDisclosure, setCapabilityDisclosure] = useState<{ configuredProfiles: number; status: string; note: string } | null>(null);
+  const [operatingAuthority, setOperatingAuthority] = useState<{ status: string; standingPermissions: Array<{ id: string; scope: string }>; approvalRequired: string[]; safeguards: string[] } | null>(null);
   const [executiveBusy, setExecutiveBusy] = useState(false);
   const [executiveFeedback, setExecutiveFeedback] = useState('');
   const [workforceTasks, setWorkforceTasks] = useState<Task[]>([]);
@@ -123,6 +124,7 @@ export default function AgentActivityPage() {
         const catalogData = await catalogResult.json();
         setSpecialistTeams(Array.isArray(catalogData.specialistTeams) ? catalogData.specialistTeams : []);
         setCapabilityDisclosure(catalogData.capabilityDisclosure || null);
+        setOperatingAuthority(catalogData.operatingAuthority || null);
       }
       const workforceResult = await fetch(`${API}/agents/ceo/workforce`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
       if (workforceResult?.ok) {
@@ -315,7 +317,19 @@ export default function AgentActivityPage() {
           <p style={{ color: '#5eead4', letterSpacing: 1.5, fontSize: 11, fontWeight: 700, margin: '0 0 5px' }}>CROSS-INDUSTRY SPECIALIST NETWORK</p>
           <h2 style={{ margin: '0 0 8px' }}>13 specialist teams · broad skill coverage</h2>
           <p style={{ color: '#a8b6ca', lineHeight: 1.5 }}>The work-order router matches approved jobs to research, data, engineering, software, marketing, customer success, operations, geospatial, creative, risk, finance administration, e-commerce, sales and partnerships skill profiles. Each profile has a task workflow and quality checklist.</p>
-          {capabilityDisclosure && <p style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Capability status: {capabilityDisclosure.status.replaceAll('_',' ')} · {capabilityDisclosure.configuredProfiles} task profiles. These are configured instructions—not independent certifications or proof of connected tools. Current worker mode drafts from supplied evidence; unavailable actions must be flagged, not simulated.</p>}
+          {operatingAuthority && <section className="rounded-xl border border-cyan-900 bg-slate-900/70 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">AI workforce operating authority</h2>
+          <span className="rounded-full border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Owner-authorized bounded outreach & bidding</span>
+        </div>
+        <p className="mt-2 text-sm text-slate-400">Owner-authorized scope includes buyer research, lawful prospect outreach, preliminary non-binding negotiation, and bids that pass all preapproved limits. Actual sending and submission remain disabled until the required integrations and safeguards are implemented and verified.</p>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div><h3 className="text-sm font-semibold text-emerald-300">Agents may do independently</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">{operatingAuthority.standingPermissions.map(item => <li key={item.id}>{item.scope}</li>)}</ul></div>
+          <div><h3 className="text-sm font-semibold text-amber-300">Your approval is still required</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">{operatingAuthority.approvalRequired.map(item => <li key={item}>{item}</li>)}</ul></div>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">{operatingAuthority.safeguards.join(' ')}</p>
+      </section>}
+      {capabilityDisclosure && <p style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Capability status: {capabilityDisclosure.status.replaceAll('_',' ')} · {capabilityDisclosure.configuredProfiles} task profiles. These are configured instructions—not independent certifications or proof of connected tools. Current worker mode drafts from supplied evidence; unavailable actions must be flagged, not simulated.</p>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(235px,1fr))', gap: 9 }}>
             {specialistTeams.map(team => <article key={team.id} style={{ background: '#17263a', border: '1px solid #334155', borderRadius: 8, padding: 12 }}>
               <strong style={{ fontSize: 13 }}>{team.name}</strong>

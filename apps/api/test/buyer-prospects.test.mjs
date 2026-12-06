@@ -5,10 +5,11 @@ import { readFileSync } from 'node:fs';
 const route = readFileSync(new URL('../src/routes/buyer-prospects.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/buyer-prospects/page.tsx', import.meta.url), 'utf8');
 
-test('buyer prospect queue is admin-only and stores organization-level research without contact details', () => {
+test('buyer prospect queue is admin-only and stores business contact details behind separate permission gates', () => {
   assert.match(route, /user\.role !== 'admin'/);
   assert.match(route, /source: 'buyer_prospect_research'/);
-  assert.doesNotMatch(route, /contactName|email:/);
+  assert.match(route, /email: z\.string\(\)\.email/);
+  assert.match(route, /externalContactAllowed: false/);
   assert.match(route, /sourceKey/);
 });
 
@@ -18,6 +19,28 @@ test('buyer intent and consent remain separate verification gates', () => {
   assert.match(route, /notes\.externalContactAllowed = notes\.buyerIntentStatus === 'VERIFIED' && notes\.consentStatus === 'VERIFIED'/);
   assert.match(route, /buyerIntentVerified/);
   assert.match(route, /consentVerified/);
+});
+
+test('outreach drafts and sends require verified buyer intent, separate permission, suppression checks, and verified contact', () => {
+  assert.match(route, /router\.post\('\/:id\/outreach-draft'/);
+  assert.match(route, /notes\.buyerIntentStatus !== 'VERIFIED'/);
+  assert.match(route, /notes\.consentStatus !== 'VERIFIED'/);
+  assert.match(route, /notes\.externalContactAllowed !== true/);
+  assert.match(route, /emailSuppression\.findUnique/);
+  const gmail = readFileSync(new URL('../src/routes/gmail.ts', import.meta.url), 'utf8');
+  assert.match(gmail, /Buyer prospect outreach is blocked until buyer intent and separate contact permission are verified/);
+  assert.match(gmail, /EMAIL_SENDING_ENABLED !== 'true'/);
+  assert.match(gmail, /sendCount: \{ lt: 5 \}/);
+});
+
+test('bid readiness requires configured owner limits and verified eligibility, scope, rights, delivery, and terms', () => {
+  assert.match(route, /AI_BID_MAX_VALUE_CENTS/);
+  assert.match(route, /AI_BID_MIN_MARGIN_PERCENT/);
+  assert.match(route, /AI_BID_ALLOWED_CATEGORIES/);
+  assert.match(route, /eligibilityConfirmed: z\.literal\(true\)/);
+  assert.match(route, /dataRightsConfirmed: z\.literal\(true\)/);
+  assert.match(route, /READY_FOR_PORTAL_ADAPTER/);
+  assert.match(route, /NOT_SUBMITTED/);
 });
 
 test('prospect research does not create outreach, work orders, or revenue', () => {

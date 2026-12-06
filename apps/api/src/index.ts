@@ -29,6 +29,7 @@ import { createDropshippingRouter } from './routes/dropshipping';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from './services/source-rights';
+import { scoreBuyerIntent } from './services/buyer-intent';
 
 dotenv.config();
 
@@ -561,6 +562,13 @@ app.post('/buyer-inquiries', async (req, res) => {
     });
     if (recent >= 3) return res.status(429).json({ error: 'We have received your recent requests. Please wait before submitting again.' });
 
+    const budgetNote = parsed.data.budgetRange !== 'not-sure' ? `Budget range: ${parsed.data.budgetRange}` : '';
+    const inquiryMessage = [parsed.data.message, budgetNote].filter(Boolean).join('\\n\\n') || null;
+    const intent = scoreBuyerIntent({
+      interest: parsed.data.interest,
+      message: inquiryMessage,
+      budgetRange: parsed.data.budgetRange,
+    });
     await prisma.buyerDemandEvent.create({
       data: {
         query: 'buyer_inquiry',
@@ -570,12 +578,15 @@ app.post('/buyer-inquiries', async (req, res) => {
         buyerEmail: email,
         companyName: parsed.data.company,
         interest: parsed.data.interest,
-        message: [parsed.data.message, parsed.data.interest === 'weather-planning' ? `Monthly budget interest: ${parsed.data.budgetRange}` : ''].filter(Boolean).join('\n\n') || null,
+        message: inquiryMessage,
         status: 'NEW',
         contactConsentAt: new Date(),
       },
     });
-    return res.status(201).json({ message: 'Your request has been received. Our team can follow up using the contact details you provided.' });
+    return res.status(201).json({
+      message: 'Your request has been received. Our team can follow up using the contact details you provided.',
+      intentAssessment: { score: intent.score, tier: intent.tier, status: intent.status },
+    });
   } catch (error) {
     console.error('Buyer inquiry submission failed', error);
     return res.status(500).json({ error: 'We could not save your request. Please try again later.' });
@@ -594,7 +605,12 @@ app.get('/buyer-inquiries', requireAuth, requireRole(['seller', 'admin']), async
         interest: true, message: true, status: true, createdAt: true,
       },
     });
-    return res.json({ inquiries });
+    const scoredInquiries = inquiries.map(inquiry => {
+      const budgetRange = inquiry.message?.match(/budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
+      const intent = scoreBuyerIntent({ interest: inquiry.interest, message: inquiry.message, budgetRange });
+      return { ...inquiry, intentScore: intent.score, intentTier: intent.tier, intentSignals: intent.signals, intentScoredAt: intent.scoredAt, buyerIntentStatus: intent.status };
+    });
+    return res.json({ inquiries: scoredInquiries });
   } catch (error) {
     console.error('Buyer inquiry inbox failed', error);
     return res.status(500).json({ error: 'Unable to load buyer inquiries.' });

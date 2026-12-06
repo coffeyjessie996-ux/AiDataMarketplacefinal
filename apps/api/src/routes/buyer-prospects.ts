@@ -8,6 +8,7 @@ type AuthReq = express.Request & { user?: User };
 
 const prospectInput = z.object({
   organizationName: z.string().trim().min(2).max(160),
+  email: z.string().email().max(254).nullable().optional(),
   website: z.string().url().max(500),
   channel: z.enum(['DIRECT_BUYER', 'MICRO1_REFERRAL', 'HANDSHAKE_REFERRAL']),
   sourceUrl: z.string().url().max(1000),
@@ -76,6 +77,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
         id: lead.id,
         organizationName: lead.companyName,
         website: lead.website,
+        email: lead.email,
         sourceUrl: parseNotes(lead.notes).sourceUrl || lead.website,
         evidenceSummary: lead.description || '',
         score: lead.score,
@@ -129,11 +131,11 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
         where: { sourceKey },
         create: {
           ownerId: user.id, source: 'buyer_prospect_research', sourceRecordId: sourceKey, sourceKey,
-          companyName: input.organizationName, website: input.website, description: input.evidenceSummary,
+          companyName: input.organizationName, website: input.website, email: input.email || null, description: input.evidenceSummary,
           score: fit.score, stage: 'NEW', notes: JSON.stringify(notes),
         },
         update: {
-          companyName: input.organizationName, website: input.website, description: input.evidenceSummary,
+          companyName: input.organizationName, website: input.website, email: input.email || null, description: input.evidenceSummary,
           score: fit.score, notes: JSON.stringify(notes),
         },
       });
@@ -323,6 +325,93 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     }
   });
 
+
+
+  const outreachDraftInput = z.object({
+    subject: z.string().trim().min(3).max(180),
+    body: z.string().trim().min(30).max(5000),
+  });
+  const bidReadinessInput = z.object({
+    solicitationUrl: z.string().url().max(1000).refine(value => value.startsWith('https://'), 'HTTPS source required'),
+    solicitationTitle: z.string().trim().min(5).max(240),
+    category: z.string().trim().min(2).max(100),
+    deadline: z.string().datetime(),
+    bidAmountCents: z.number().int().positive().max(100000000000),
+    estimatedCostCents: z.number().int().positive().max(100000000000),
+    eligibilityConfirmed: z.literal(true),
+    scopeConfirmed: z.literal(true),
+    deliveryCapabilityConfirmed: z.literal(true),
+    dataRightsConfirmed: z.literal(true),
+    termsReviewed: z.literal(true),
+    deliveryPlan: z.string().trim().min(100).max(5000),
+    evidenceUrls: z.array(z.string().url().refine(value => value.startsWith('https://'))).min(1).max(10),
+  });
+
+  // Prepare a compliant, single-recipient outreach draft. Sending is performed
+  // only through the Gmail route, which enforces suppression and rate limits.
+  router.post('/:id/outreach-draft', async (req, res) => {
+    const parsed = outreachDraftInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid outreach draft.', details: parsed.error.flatten() });
+    try {
+      const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
+      if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
+      const notes = parseNotes(lead.notes);
+      if (!lead.email || notes.buyerIntentStatus !== 'VERIFIED' || notes.consentStatus !== 'VERIFIED' || notes.externalContactAllowed !== true) {
+        return res.status(409).json({ error: 'Outreach is blocked until a business email, verified buyer intent, and separately verified contact permission are recorded.' });
+      }
+      const recipient = lead.email.trim().toLowerCase();
+      if (await prisma.emailSuppression.findUnique({ where: { email: recipient } })) {
+        return res.status(409).json({ error: 'Recipient is suppressed and cannot be contacted.' });
+      }
+      notes.outreachDraft = { ...parsed.data, recipient, status: 'DRAFT_READY', createdAt: new Date().toISOString() };
+      await prisma.lead.update({ where: { id: lead.id }, data: { notes: JSON.stringify(notes) } });
+      await prisma.leadActivity.create({ data: { leadId: lead.id, type: 'outreach_draft_created', description: 'A single-recipient outreach draft was prepared; no email was sent.' } });
+      return res.status(201).json({ draft: notes.outreachDraft, sent: false });
+    } catch (error) {
+      console.error('Buyer outreach draft failed', error);
+      return res.status(500).json({ error: 'Unable to prepare outreach draft.' });
+    }
+  });
+
+  // Bid readiness is evaluated against owner-configured hard limits. This creates
+  // a reviewable submission package, not a claim that a procurement portal accepted it.
+  router.post('/:id/bid-readiness', async (req, res) => {
+    const parsed = bidReadinessInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Bid package is incomplete or invalid.', details: parsed.error.flatten() });
+    const maxBidCents = Number(process.env.AI_BID_MAX_VALUE_CENTS || 0);
+    const minMarginPercent = Number(process.env.AI_BID_MIN_MARGIN_PERCENT || 0);
+    const allowedCategories = (process.env.AI_BID_ALLOWED_CATEGORIES || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+    if (!Number.isSafeInteger(maxBidCents) || maxBidCents <= 0 || !Number.isFinite(minMarginPercent) || minMarginPercent < 0 || minMarginPercent > 95 || allowedCategories.length === 0) {
+      return res.status(503).json({ error: 'Owner bid limits are not configured. Set AI_BID_MAX_VALUE_CENTS, AI_BID_MIN_MARGIN_PERCENT, and AI_BID_ALLOWED_CATEGORIES before any autonomous bid can qualify.' });
+    }
+    const input = parsed.data;
+    const deadline = new Date(input.deadline);
+    if (deadline.getTime() <= Date.now()) return res.status(409).json({ error: 'The solicitation deadline has passed.' });
+    if (input.bidAmountCents > maxBidCents) return res.status(409).json({ error: 'Bid exceeds the owner-approved maximum value.' });
+    if (!allowedCategories.includes(input.category.toLowerCase())) return res.status(409).json({ error: 'This category is outside the owner-approved bid scope.' });
+    const marginPercent = ((input.bidAmountCents - input.estimatedCostCents) / input.bidAmountCents) * 100;
+    if (marginPercent < minMarginPercent) return res.status(409).json({ error: 'Bid margin is below the owner-approved minimum.' });
+    try {
+      const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
+      if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
+      const notes = parseNotes(lead.notes);
+      const packageRecord = {
+        ...input,
+        marginPercent: Math.round(marginPercent * 100) / 100,
+        ownerLimitsApplied: { maxBidCents, minMarginPercent, allowedCategories },
+        status: 'READY_FOR_PORTAL_ADAPTER',
+        portalSubmissionStatus: 'NOT_SUBMITTED',
+        preparedAt: new Date().toISOString(),
+      };
+      notes.bidPackages = [...(Array.isArray(notes.bidPackages) ? notes.bidPackages : []), packageRecord].slice(-20);
+      await prisma.lead.update({ where: { id: lead.id }, data: { notes: JSON.stringify(notes) } });
+      await prisma.leadActivity.create({ data: { leadId: lead.id, type: 'bid_package_prepared', description: 'Bid package passed configured owner limits and readiness checks; it has not been submitted.' } });
+      return res.status(201).json({ bidPackage: packageRecord, submitted: false, nextRequirement: 'A supported procurement portal submission adapter and credentials are required for external submission.' });
+    } catch (error) {
+      console.error('Bid readiness evaluation failed', error);
+      return res.status(500).json({ error: 'Unable to evaluate bid readiness.' });
+    }
+  });
 
   router.post('/scout/run', async (_req, res) => {
     const user = (_req as AuthReq).user!;

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-type BuyerInquiry = { id: string; buyerName: string | null; buyerEmail: string | null; companyName: string | null; interest: string | null; message: string | null; status: string; createdAt: string };
+type BuyerInquiry = { id: string; buyerName: string | null; buyerEmail: string | null; companyName: string | null; interest: string | null; message: string | null; status: string; createdAt: string; intentScore: number; intentTier: string; intentSignals: string[] | null; intentScoredAt: string | null };
 
 type DemandSummary = {
   source: string;
@@ -106,6 +106,11 @@ export default function BuyerDemandPage() {
                       <strong>{item.companyName || 'Company not provided'}</strong>
                       <p style={{ color: '#cbd5e1', margin: '4px 0' }}>{item.buyerName || 'Buyer'} · <a href={item.buyerEmail ? `mailto:${item.buyerEmail}` : '#'} style={{ color: '#7dd3fc' }}>{item.buyerEmail || 'No email'}</a></p>
                       <span style={{ color: '#94a3b8', fontSize: 12 }}>{(item.interest || '').replaceAll('-', ' ')} · {new Date(item.createdAt).toLocaleString()}</span>
+                      <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <strong style={{ color: item.intentTier === 'HIGH' ? '#86efac' : item.intentTier === 'MEDIUM' ? '#fcd34d' : '#cbd5e1', fontSize: 13 }}>Buyer intent: {item.intentScore}/100 · {item.intentTier || 'UNASSESSED'}</strong>
+                        <span style={{ color: '#94a3b8', fontSize: 11 }}>Automated estimate · human review required</span>
+                      </div>
+                      {!!item.intentSignals?.length && <p style={{ color: '#94a3b8', fontSize: 12, margin: '5px 0 0' }}>Signals: {item.intentSignals.join(' · ')}</p>}
                     </div>
                     <select aria-label="Inquiry status" value={item.status} disabled={updatingInquiry === item.id} onChange={event => void updateInquiry(item.id, event.target.value as 'NEW' | 'CONTACTED' | 'CLOSED')} style={{ height: 36, padding: '0 9px', borderRadius: 6, background: '#0b1220', color: '#e5edf8', border: '1px solid #475569' }}>
                       <option value="NEW">New</option><option value="CONTACTED">Contacted</option><option value="CLOSED">Closed</option>

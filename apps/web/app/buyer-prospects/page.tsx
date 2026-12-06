@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Prospect = {
-  id: string; organizationName: string; website: string; sourceUrl: string; evidenceSummary: string;
+  id: string; organizationName: string; website: string; email?: string | null; sourceUrl: string; evidenceSummary: string;
   score: number; stage: string; channel: string; employeeCount: number | null; yearsOperating: number | null;
   hasRelevantData: boolean; qualificationStatus: string; qualificationReasons: string[];
   buyerIntentStatus: string; buyerIntentEvidenceUrl: string | null; consentStatus: string;
   consentEvidenceUrl: string | null; externalContactAllowed: boolean; updatedAt: string;
+  buyerIntentCandidates?: Array<{ url: string; title: string; evidence: string; sourceType?: string; publishedDate?: string | null }>;
+  buyerIntentResearchAt?: string; buyerIntentResearchFinding?: string;
 };
 type Counts = { total: number; strongResearchMatches: number; buyerIntentVerified: number; consentVerified: number; contactable: number };
 const channels = [
@@ -30,6 +32,7 @@ export default function BuyerProspectsPage() {
   const [notice, setNotice] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [website, setWebsite] = useState('');
+  const [businessEmail, setBusinessEmail] = useState('');
   const [channel, setChannel] = useState('MICRO1_REFERRAL');
   const [sourceUrl, setSourceUrl] = useState('');
   const [evidenceSummary, setEvidenceSummary] = useState('');
@@ -40,6 +43,8 @@ export default function BuyerProspectsPage() {
   const [reviewEvidence, setReviewEvidence] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState<Record<string, boolean>>({});
   const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
+  const [outreachDrafts, setOutreachDrafts] = useState<Record<string, { subject: string; body: string }>>({});
+  const [contactVerified, setContactVerified] = useState<Record<string, boolean>>({});
 
   async function request(path: string, init: RequestInit = {}) {
     const token = localStorage.getItem('auth_token');
@@ -58,7 +63,17 @@ export default function BuyerProspectsPage() {
     setLoading(true);
     try {
       const data = await request('/partner-revenue/buyer-prospects');
-      setItems(data.prospects || []);
+      const prospects = (data.prospects || []) as Prospect[];
+      setItems(prospects);
+      setReviewEvidence(current => {
+        const next = { ...current };
+        for (const prospect of prospects) {
+          const candidate = prospect.buyerIntentCandidates?.[0];
+          const key = prospect.id + ':BUYER_INTENT';
+          if (candidate?.url && !next[key]) next[key] = candidate.url;
+        }
+        return next;
+      });
       setCounts(data.counts || { total: 0, strongResearchMatches: 0, buyerIntentVerified: 0, consentVerified: 0, contactable: 0 });
       setError('');
     } catch (err) {
@@ -92,14 +107,14 @@ export default function BuyerProspectsPage() {
       await request('/partner-revenue/buyer-prospects', {
         method: 'POST',
         body: JSON.stringify({
-          organizationName, website, channel, sourceUrl, evidenceSummary,
+          organizationName, website, email: businessEmail || null, channel, sourceUrl, evidenceSummary,
           employeeCount: employeeCount ? Number(employeeCount) : null,
           yearsOperating: yearsOperating ? Number(yearsOperating) : null,
           hasRelevantData,
           buyerIntentEvidenceUrl: buyerIntentEvidenceUrl || null,
         }),
       });
-      setOrganizationName(''); setWebsite(''); setSourceUrl(''); setEvidenceSummary('');
+      setOrganizationName(''); setWebsite(''); setBusinessEmail(''); setSourceUrl(''); setEvidenceSummary('');
       setEmployeeCount(''); setYearsOperating(''); setHasRelevantData(false); setBuyerIntentEvidenceUrl('');
       setNotice('Prospect saved as research-only. Buyer intent and consent remain unverified.');
       await load();
@@ -127,6 +142,49 @@ export default function BuyerProspectsPage() {
     } finally {
       setReviewing(old => ({ ...old, [key]: false }));
     }
+  }
+
+
+  function defaultOutreach(item: Prospect) {
+    return {
+      subject: 'A question about data and AI services for ' + item.organizationName,
+      body: 'Hello ' + item.organizationName + ' team,\\n\\nI am reaching out on behalf of AI Data Marketplace. We help organizations source and work with data products, research, analytics, and AI data services.\\n\\nAre you currently evaluating outside data or research partners for any active project? If so, I would be glad to learn what requirements you are looking to fill and whether there may be a fit.\\n\\nIf this is not relevant, please let us know and we will not contact you again.',
+    };
+  }
+
+  async function prepareOutreach(item: Prospect) {
+    const draft = outreachDrafts[item.id] || defaultOutreach(item);
+    setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: true }));
+    setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Checking permission and saving draft…' }));
+    try {
+      await request('/partner-revenue/buyer-prospects/' + item.id + '/outreach-draft', {
+        method: 'POST', body: JSON.stringify(draft),
+      });
+      setOutreachDrafts(old => ({ ...old, [item.id]: draft }));
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Draft saved. It has not been sent.' }));
+    } catch (err) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: err instanceof Error ? err.message : 'Unable to save outreach draft.' }));
+    } finally { setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: false })); }
+  }
+
+  async function sendOutreach(item: Prospect) {
+    const draft = outreachDrafts[item.id];
+    if (!draft || !contactVerified[item.id]) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Verify this business email address and save the draft before sending.' }));
+      return;
+    }
+    setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: true }));
+    try {
+      const result = await request('/gmail/send', {
+        method: 'POST',
+        body: JSON.stringify({ leadId: item.id, ...draft, approved: true, contactVerified: true, idempotencyKey: crypto.randomUUID() }),
+      });
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: result.message || 'Message sent.' }));
+      setNotice('Outreach send result recorded by Gmail.');
+      await load();
+    } catch (err) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: err instanceof Error ? err.message : 'Unable to send message.' }));
+    } finally { setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: false })); }
   }
 
   async function review(item: Prospect, reviewType: 'BUYER_INTENT' | 'CONSENT', decision: 'VERIFIED' | 'REJECTED') {
@@ -209,6 +267,7 @@ export default function BuyerProspectsPage() {
           <div><h2 className="text-xl font-semibold">Add a company prospect</h2><p className="mt-1 text-sm text-slate-400">Use organization-level public evidence only. Do not enter personal contact details.</p></div>
           <label className="block text-sm">Organization name<input required minLength={2} value={organizationName} onChange={e => setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Official website<input required type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://example.com" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <label className="block text-sm">Verified business email, if publicly listed<input type="email" value={businessEmail} onChange={e => setBusinessEmail(e.target.value)} placeholder="procurement@example.com" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Qualification route<select value={channel} onChange={e => setChannel(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2"><option value="MICRO1_REFERRAL">micro1 company referral</option><option value="HANDSHAKE_REFERRAL">Handshake AI company referral</option><option value="DIRECT_BUYER">Direct buyer demand</option></select></label>
           <label className="block text-sm">Primary public evidence URL<input required type="url" value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://..." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Evidence summary<textarea required minLength={40} value={evidenceSummary} onChange={e => setEvidenceSummary(e.target.value)} rows={4} placeholder="Summarize only what the cited public source actually establishes." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
@@ -229,10 +288,30 @@ export default function BuyerProspectsPage() {
             <div className="flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-slate-800 px-2 py-1">{channelName(item.channel)}</span><span className="rounded-full bg-slate-800 px-2 py-1">{item.qualificationStatus}</span></div>
             <p className="text-sm text-slate-300">{item.evidenceSummary}</p>
             <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 underline">Evidence source</a>
+            {item.buyerIntentCandidates?.length ? <div className="space-y-2 rounded-lg border border-cyan-900/60 bg-cyan-950/20 p-3">
+              <p className="text-xs font-semibold text-cyan-200">Automatically discovered buyer-demand evidence · review required</p>
+              {item.buyerIntentCandidates.map((candidate, index) => <div key={candidate.url + index} className="text-xs">
+                <a href={candidate.url} target="_blank" rel="noreferrer" className="font-semibold text-cyan-300 underline">{candidate.title}</a>
+                <p className="mt-1 text-slate-300">{candidate.evidence}</p>
+                <span className="text-slate-500">{candidate.sourceType || 'Public source'}{candidate.publishedDate ? ' · ' + candidate.publishedDate : ''}</span>
+              </div>)}
+              {item.buyerIntentResearchAt && <p className="text-[11px] text-slate-500">Last automated scan: {moneylessDate(item.buyerIntentResearchAt)}</p>}
+            </div> : null}
             <div className="grid gap-2 text-xs sm:grid-cols-2">
               <div>Buyer intent: <strong className={statusColor(item.buyerIntentStatus)}>{item.buyerIntentStatus}</strong></div>
               <div>Consent: <strong className={statusColor(item.consentStatus)}>{item.consentStatus}</strong></div>
             </div>
+            {item.email ? <div className="rounded-lg border border-slate-800 p-3 text-xs">
+              <p>Business email: <strong>{item.email}</strong></p>
+              <div className="mt-2 space-y-2">
+                <input aria-label="Outreach subject" value={(outreachDrafts[item.id] || defaultOutreach(item)).subject} onChange={e => setOutreachDrafts(old => ({ ...old, [item.id]: { ...(old[item.id] || defaultOutreach(item)), subject: e.target.value } }))} className="w-full rounded border border-slate-700 bg-slate-950 p-2" />
+                <textarea aria-label="Outreach message" rows={5} value={(outreachDrafts[item.id] || defaultOutreach(item)).body} onChange={e => setOutreachDrafts(old => ({ ...old, [item.id]: { ...(old[item.id] || defaultOutreach(item)), body: e.target.value } }))} className="w-full rounded border border-slate-700 bg-slate-950 p-2" />
+                <button type="button" disabled={!!reviewing[item.id + ':OUTREACH']} onClick={() => void prepareOutreach(item)} className="rounded border border-cyan-700 px-3 py-2 font-semibold disabled:opacity-50">Save outreach draft</button>
+                <label className="flex items-start gap-2 text-slate-400"><input type="checkbox" checked={!!contactVerified[item.id]} onChange={e => setContactVerified(old => ({ ...old, [item.id]: e.target.checked }))} className="mt-0.5" /><span>I independently verified this is a current business contact address.</span></label>
+                <button type="button" disabled={!!reviewing[item.id + ':OUTREACH'] || !contactVerified[item.id] || item.buyerIntentStatus !== 'VERIFIED' || item.consentStatus !== 'VERIFIED'} onClick={() => void sendOutreach(item)} className="rounded bg-cyan-800 px-3 py-2 font-semibold disabled:opacity-40">Send authorized email</button>
+                {reviewFeedback[item.id + ':OUTREACH'] && <p role="status" className="text-cyan-200">{reviewFeedback[item.id + ':OUTREACH']}</p>}
+              </div>
+            </div> : <p className="text-xs text-slate-500">No business email recorded; outreach is unavailable.</p>}
             <div className="space-y-2 rounded-lg border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2"><label className="block text-xs text-slate-400">Evidence URL for human review<input type="url" inputMode="url" value={reviewEvidence[item.id + ':BUYER_INTENT'] || ''} onChange={e => { setReviewEvidence(old => ({ ...old, [item.id + ':BUYER_INTENT']: e.target.value })); setReviewFeedback(old => ({ ...old, [item.id + ':BUYER_INTENT']: '' })); }} placeholder="https://..." className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label><button type="button" disabled={!!reviewing[item.id + ':BUYER_INTENT']} onPointerDown={() => setReviewFeedback(old => ({ ...old, [item.id + ':BUYER_INTENT']: 'Button pressed — starting evidence search…' }))} onClick={() => { void findEvidence(item); }} aria-label="Find supporting URL for buyer intent" className="mt-2 min-h-11 touch-manipulation rounded border border-cyan-700 px-4 py-3 text-sm font-semibold disabled:opacity-50">{reviewing[item.id + ':BUYER_INTENT'] ? 'Searching…' : 'Find supporting URL'}</button></div>
               {reviewFeedback[item.id + ':BUYER_INTENT'] && <p role="status" aria-live="polite" className="text-xs text-cyan-200">{reviewFeedback[item.id + ':BUYER_INTENT']}</p>}
