@@ -436,7 +436,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     const utcDayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     try {
       const reservation = await prisma.$transaction(async tx => {
-        await tx.$executeRawUnsafe('DO $ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $');
+        await tx.$executeRawUnsafe('DO $$ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $$');
         const priorRun = await tx.agentTaskRun.findFirst({
           where: {
             agentName: 'Buyer Prospect Scout',
