@@ -146,60 +146,150 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
 
 
   router.post('/:id/evidence-search', async (req, res) => {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: 'Automated evidence research is not configured.' });
+    const openAiKey = process.env.OPENAI_API_KEY;
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!openAiKey && !geminiKey) {
+      return res.status(503).json({ error: 'Evidence research is not configured. Add an OpenAI or Gemini API key to the production API environment.' });
+    }
+
     try {
       const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
       if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
       const notes = parseNotes(lead.notes);
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({
-          model: 'gpt-5-search-api',
-          web_search_options: { search_context_size: 'medium' },
-          max_completion_tokens: 1200,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: 'Research public evidence for the named company. Find actual, specific public buyer-demand evidence: an open RFP/procurement notice, explicit public request for data/services, supplier sourcing notice, or company statement explicitly seeking the relevant service. Search official company procurement/newsroom pages and official procurement portals. Do not treat company size, expansion, hiring, industry fit, general services, supplier registration pages, or a homepage as proof of buyer intent. Do not infer consent. Return JSON { "candidates": [{ "url": "https HTTPS URL", "title": "page title", "evidence": "what the source explicitly says", "sourceType": "RFP|procurement_notice|explicit_request|company_statement", "publishedDate": "YYYY-MM-DD or null" }] , "finding": "short result" }. Return only source URLs you actually found via web search. If no direct evidence exists, return an empty candidates array. Never invent a URL, buyer, budget, deadline, or purchase intent.' },
-            { role: 'user', content: JSON.stringify({ company: lead.companyName, officialWebsite: lead.website, productContext: 'data products, data research, analytics, AI data services and operational datasets', existingEvidence: lead.description || '', channel: notes.channel || '' }) }
-          ]
-        })
+      const researchPrompt = [
+        'Research public evidence for the named company. Find actual, specific public buyer-demand evidence: an open RFP/procurement notice, explicit public request for data/services, supplier sourcing notice, or company statement explicitly seeking the relevant service.',
+        'Search official company procurement/newsroom pages and official procurement portals. Do not treat company size, expansion, hiring, industry fit, general services, supplier registration pages, or a homepage as proof of buyer intent. Do not infer consent.',
+        'Return JSON with keys candidates and finding. Each candidate must include url, title, evidence, sourceType (RFP|procurement_notice|explicit_request|company_statement), and publishedDate (YYYY-MM-DD or null).',
+        'Only return URLs actually found in grounded web search results. If no direct evidence exists, return an empty candidates array. Never invent a URL, buyer, budget, deadline, or purchase intent.',
+      ].join(' ');
+      const researchInput = JSON.stringify({
+        company: lead.companyName,
+        officialWebsite: lead.website,
+        productContext: 'data products, data research, analytics, AI data services and operational datasets',
+        existingEvidence: lead.description || '',
+        channel: notes.channel || '',
       });
-      if (!response.ok) {
-        const providerError = await response.json().catch(() => null) as any;
-        const providerCode = typeof providerError?.error?.code === 'string' ? providerError.error.code : '';
-        const providerType = typeof providerError?.error?.type === 'string' ? providerError.error.type : '';
-        const quotaExceeded = ['insufficient_quota', 'billing_hard_limit_reached'].includes(providerCode) || ['insufficient_quota'].includes(providerType);
-        console.error('Buyer prospect evidence provider rejected request', {
-          status: response.status,
-          code: providerCode || null,
-          type: providerType || null,
-        });
-        if (response.status === 429) {
-          return res.status(quotaExceeded ? 503 : 429).json({
-            error: quotaExceeded
-              ? 'OpenAI API quota or billing limit is exhausted. Check the API project billing and usage limits, then try again.'
-              : 'OpenAI API rate limit reached. Wait briefly, then try again.',
-            providerCode: providerCode || providerType || 'rate_limit',
+
+      let provider = '';
+      let parsed: any = null;
+      let citedUrls = new Set<string>();
+      let openAiFailure: { status: number; quotaExceeded: boolean } | null = null;
+
+      if (openAiKey) {
+        try {
+          const response = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+              model: 'gpt-5-search-api',
+              web_search_options: { search_context_size: 'medium' },
+              max_completion_tokens: 1200,
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: researchPrompt },
+                { role: 'user', content: researchInput },
+              ],
+            }),
+          });
+          if (response.ok) {
+            const completion = await response.json() as any;
+            const message = completion?.choices?.[0]?.message;
+            if (typeof message?.content !== 'string') throw new Error('OpenAI returned no usable result.');
+            parsed = JSON.parse(message.content);
+            const annotations = Array.isArray(message.annotations) ? message.annotations : [];
+            citedUrls = new Set(annotations.flatMap((item: any) =>
+              item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []
+            ));
+            provider = 'openai';
+          } else {
+            const providerError = await response.json().catch(() => null) as any;
+            const providerCode = typeof providerError?.error?.code === 'string' ? providerError.error.code : '';
+            const providerType = typeof providerError?.error?.type === 'string' ? providerError.error.type : '';
+            const quotaExceeded = ['insufficient_quota', 'billing_hard_limit_reached'].includes(providerCode) || providerType === 'insufficient_quota';
+            openAiFailure = { status: response.status, quotaExceeded };
+            console.warn('Buyer prospect evidence OpenAI provider unavailable; trying Gemini fallback', {
+              status: response.status, code: providerCode || providerType || null,
+            });
+            if (!geminiKey && response.status !== 429) {
+              return res.status(502).json({ error: 'OpenAI evidence research failed. Configure Gemini as a backup provider to keep this feature available.' });
+            }
+          }
+        } catch (error) {
+          console.warn('Buyer prospect evidence OpenAI request failed; trying Gemini fallback', error instanceof Error ? error.message : 'unknown error');
+          if (!geminiKey) {
+            return res.status(502).json({ error: 'OpenAI evidence research failed and no Gemini fallback is configured.' });
+          }
+        }
+      }
+
+      if (!provider && geminiKey) {
+        const model = process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash';
+        const response = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+          {
+            method: 'POST',
+            headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: researchPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: researchInput }] }],
+              tools: [{ google_search: {} }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 1600 },
+            }),
+          },
+        );
+        if (!response.ok) {
+          const providerBody = await response.text().catch(() => '');
+          const diagnostic = providerBody.replaceAll(geminiKey, '[redacted]').replace(/\s+/g, ' ').slice(0, 180);
+          console.error('Buyer prospect Gemini evidence provider rejected request', { status: response.status, diagnostic });
+          return res.status(502).json({
+            error: openAiFailure?.quotaExceeded
+              ? 'OpenAI quota is exhausted and the configured Gemini fallback is unavailable. Check Gemini API access, billing, and model availability.'
+              : 'Both evidence research providers are currently unavailable. Try again later.',
+            fallbackProvider: 'gemini',
+            providerStatus: response.status,
           });
         }
-        throw new Error('Evidence research provider returned HTTP ' + response.status);
+        const result = await response.json() as any;
+        const candidate = result?.candidates?.[0];
+        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+        const rawText = parts.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('').trim();
+        if (!rawText) return res.status(502).json({ error: 'Gemini returned no usable evidence research result.' });
+        const cleaned = rawText.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+        try { parsed = JSON.parse(cleaned); } catch {
+          console.error('Gemini evidence response was not valid JSON');
+          return res.status(502).json({ error: 'Gemini returned an unreadable evidence result. No URL was added.' });
+        }
+        const groundingChunks = candidate?.groundingMetadata?.groundingChunks || result?.groundingMetadata?.groundingChunks || [];
+        citedUrls = new Set(groundingChunks.flatMap((chunk: any) =>
+          typeof chunk?.web?.uri === 'string' ? [chunk.web.uri] : []
+        ));
+        provider = 'gemini';
       }
-      const completion = await response.json() as any;
-      const message = completion?.choices?.[0]?.message;
-      if (typeof message?.content !== 'string') return res.status(502).json({ error: 'Research returned no usable result.' });
-      const parsed = JSON.parse(message.content);
-      const annotations = Array.isArray(message.annotations) ? message.annotations : [];
-      const cited = new Set(annotations.flatMap((item: any) => item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []));
-      const candidates = (Array.isArray(parsed.candidates) ? parsed.candidates : []).filter((item: any) => {
-        try { return typeof item.url === 'string' && new URL(item.url).protocol === 'https:' && cited.has(item.url) && typeof item.evidence === 'string' && item.evidence.length >= 12; } catch { return false; }
+
+      const candidates = (Array.isArray(parsed?.candidates) ? parsed.candidates : []).filter((item: any) => {
+        try {
+          const url = new URL(item.url);
+          return url.protocol === 'https:' && citedUrls.has(item.url) &&
+            typeof item.title === 'string' && item.title.trim().length > 0 &&
+            typeof item.evidence === 'string' && item.evidence.trim().length >= 12;
+        } catch { return false; }
       }).slice(0, 5);
-      return res.json({ candidates, finding: typeof parsed.finding === 'string' ? parsed.finding : (candidates.length ? 'Potential buyer-demand evidence found. Review the source before use.' : 'No direct public buyer-demand evidence found. No URL was added.'), autoVerified: false, consentChanged: false });
+
+      return res.json({
+        candidates,
+        finding: typeof parsed?.finding === 'string'
+          ? parsed.finding
+          : (candidates.length ? 'Potential buyer-demand evidence found. Review the source before use.' : 'No direct public buyer-demand evidence found. No URL was added.'),
+        provider,
+        fallbackUsed: provider === 'gemini' && Boolean(openAiKey),
+        autoVerified: false,
+        consentChanged: false,
+      });
     } catch (error) {
       console.error('Buyer prospect evidence search failed', error instanceof Error ? error.message : 'unknown error');
-      return res.status(502).json({ error: 'Unable to research supporting evidence right now.' });
+      return res.status(502).json({ error: 'Unable to research supporting evidence right now. No buyer intent or consent status was changed.' });
     }
   });
 
