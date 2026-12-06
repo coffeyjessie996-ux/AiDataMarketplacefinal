@@ -21,6 +21,7 @@ export default function BuyerInquiryForm() {
       email: String(data.get('email') || ''),
       company: String(data.get('company') || ''),
       interest: String(data.get('interest') || ''),
+      budgetRange: String(data.get('budgetRange') || 'not-sure'),
       message: String(data.get('message') || ''),
       consent: data.get('consent') === 'on',
       website: String(data.get('website') || ''),
@@ -60,6 +61,16 @@ export default function BuyerInquiryForm() {
             <option value="agency-trends">Agency and competitor award trends</option>
             <option value="custom-research">Custom GovCon research</option>
             <option value="agent-services">AI agent services (research, data cleanup, classification, evaluation)</option>
+          </select>
+        </label>
+        <label style={{ display: 'grid', gap: 6, color: '#dbeafe', fontSize: 13 }}>Estimated budget range (optional)
+          <select name="budgetRange" defaultValue="not-sure" style={fieldStyle}>
+            <option value="not-sure">Not sure yet</option>
+            <option value="under-25">Under $25,000</option>
+            <option value="25-49">$25,000–$49,999</option>
+            <option value="50-99">$50,000–$99,999</option>
+            <option value="100-249">$100,000–$249,999</option>
+            <option value="250-plus">$250,000+</option>
           </select>
         </label>
         <label style={{ display: 'grid', gap: 6, color: '#dbeafe', fontSize: 13, gridColumn: '1 / -1' }}>What would help your team? <textarea name="message" rows={3} maxLength={1500} placeholder="Describe the deliverable, data you can lawfully provide, expected volume, format, deadline, and any budget range. Do not include sensitive personal data, passwords, or confidential records." style={{ ...fieldStyle, resize: 'vertical' }} /></label>
