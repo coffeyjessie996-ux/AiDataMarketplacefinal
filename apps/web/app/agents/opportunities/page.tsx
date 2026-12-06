@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
+const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 4, padding: 9, borderRadius: 7, border: '1px solid #475569', background: '#101a2b', color: '#fff' };
 
 type Opportunity = {
   id: string; source: string; title: string; company: string; description: string;
@@ -26,6 +27,10 @@ export default function OpportunitiesPage() {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
+  const [savedLeadIds, setSavedLeadIds] = useState<Record<string, string>>({});
+  const [bidDrafts, setBidDrafts] = useState<Record<string, { category: string; deadline: string; bidAmount: string; estimatedCost: string; eligibility: boolean; scope: boolean; delivery: boolean; rights: boolean; terms: boolean; deliveryPlan: string }>>({});
+  const [bidBusy, setBidBusy] = useState<string | null>(null);
+  const [bidFeedback, setBidFeedback] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
   async function search() {
@@ -59,9 +64,53 @@ export default function OpportunitiesPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || 'Could not save this opportunity.');
       setSaved(current => current.includes(item.id) ? current : [...current, item.id]);
+      if (body.lead?.id) setSavedLeadIds(current => ({ ...current, [item.id]: body.lead.id }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save this opportunity.');
     } finally { setSaving(null); }
+  }
+
+
+  function bidDraft(item: Opportunity) {
+    return bidDrafts[item.id] || {
+      category: '', deadline: item.closingDate ? new Date(item.closingDate).toISOString().slice(0, 16) : '',
+      bidAmount: '', estimatedCost: '', eligibility: false, scope: false, delivery: false,
+      rights: false, terms: false, deliveryPlan: '',
+    };
+  }
+
+  async function prepareBid(item: Opportunity) {
+    const leadId = savedLeadIds[item.id];
+    const draft = bidDraft(item);
+    if (!leadId) { setBidFeedback(old => ({ ...old, [item.id]: 'Save this official solicitation to the pipeline first.' })); return; }
+    const amount = Number(draft.bidAmount), cost = Number(draft.estimatedCost);
+    if (!draft.category.trim() || !draft.deadline || !Number.isFinite(amount) || amount <= 0 ||
+        !Number.isFinite(cost) || cost <= 0 || draft.deliveryPlan.trim().length < 100 ||
+        !draft.eligibility || !draft.scope || !draft.delivery || !draft.rights || !draft.terms) {
+      setBidFeedback(old => ({ ...old, [item.id]: 'Complete every field and confirm each eligibility, scope, delivery, rights, and terms check.' }));
+      return;
+    }
+    setBidBusy(item.id); setBidFeedback(old => ({ ...old, [item.id]: 'Checking owner limits and preparing the bid package…' }));
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(`${API}/partner-revenue/buyer-prospects/${leadId}/bid-readiness`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          solicitationUrl: item.url, solicitationTitle: item.title, category: draft.category.trim(),
+          deadline: new Date(draft.deadline).toISOString(), bidAmountCents: Math.round(amount * 100),
+          estimatedCostCents: Math.round(cost * 100), eligibilityConfirmed: draft.eligibility,
+          scopeConfirmed: draft.scope, deliveryCapabilityConfirmed: draft.delivery,
+          dataRightsConfirmed: draft.rights, termsReviewed: draft.terms,
+          deliveryPlan: draft.deliveryPlan.trim(), evidenceUrls: [item.url],
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Bid readiness check failed.');
+      setBidFeedback(old => ({ ...old, [item.id]: 'Bid package saved. It has NOT been submitted. A supported procurement portal adapter is still required.' }));
+    } catch (err) {
+      setBidFeedback(old => ({ ...old, [item.id]: err instanceof Error ? err.message : 'Unable to prepare bid package.' }));
+    } finally { setBidBusy(null); }
   }
 
   return (
@@ -136,6 +185,22 @@ export default function OpportunitiesPage() {
                   <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ background: '#2563eb', color: 'white', padding: '9px 13px', borderRadius: 7, textDecoration: 'none', fontWeight: 700 }}>Review official notice ↗</a>
                 </div>
               </div>
+              {item.source === 'SAM.gov' && item.procurementStage === 'ACTIVE_SOLICITATION' && savedLeadIds[item.id] && <section style={{ background: '#0b1220', border: '1px solid #475569', borderRadius: 9, padding: 13, marginTop: 14 }}>
+                <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Prepare bid package</h3>
+                <p style={{ color: '#93a4bd', fontSize: 12, lineHeight: 1.5 }}>This checks owner limits and saves a reviewable package. It does not submit the bid. Do not confirm a requirement unless it has been verified in the official solicitation.</p>
+                {(() => { const d = bidDraft(item); const set = (key: keyof typeof d, value: string | boolean) => setBidDrafts(old => ({ ...old, [item.id]: { ...bidDraft(item), [key]: value } })); return <div style={{ display: 'grid', gap: 9 }}>
+                  <label style={{ fontSize: 12 }}>Bid category<input value={d.category} onChange={e => set('category', e.target.value)} placeholder="Enter approved service category" style={fieldStyle} /></label>
+                  <label style={{ fontSize: 12 }}>Solicitation deadline<input type="datetime-local" value={d.deadline} onChange={e => set('deadline', e.target.value)} style={fieldStyle} /></label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
+                    <label style={{ fontSize: 12 }}>Bid amount (USD)<input type="number" min="0.01" step="0.01" value={d.bidAmount} onChange={e => set('bidAmount', e.target.value)} style={fieldStyle} /></label>
+                    <label style={{ fontSize: 12 }}>Estimated total cost (USD)<input type="number" min="0.01" step="0.01" value={d.estimatedCost} onChange={e => set('estimatedCost', e.target.value)} style={fieldStyle} /></label>
+                  </div>
+                  {([['eligibility','Eligibility verified'],['scope','Scope and deliverables verified'],['delivery','Delivery capability verified'],['rights','Data and intellectual-property rights verified'],['terms','Solicitation terms reviewed']] as const).map(([key,label]) => <label key={key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12 }}><input type="checkbox" checked={d[key]} onChange={e => set(key, e.target.checked)} />{label}</label>)}
+                  <label style={{ fontSize: 12 }}>Delivery plan (at least 100 characters)<textarea value={d.deliveryPlan} onChange={e => set('deliveryPlan', e.target.value)} rows={4} style={{ ...fieldStyle, resize: 'vertical' }} /></label>
+                  <button type="button" disabled={bidBusy === item.id} onClick={() => void prepareBid(item)} style={{ padding: '9px 13px', borderRadius: 7, border: 0, background: '#0e7490', color: 'white', fontWeight: 700 }}>{bidBusy === item.id ? 'Checking…' : 'Check limits & prepare bid'}</button>
+                  {bidFeedback[item.id] && <p role="status" aria-live="polite" style={{ color: '#bae6fd', fontSize: 12 }}>{bidFeedback[item.id]}</p>}
+                </div>; })()}
+              </section>}
             </article>)}
           </section> : <p style={{ color: '#a8b6ca' }}>No matching saved notices were found. The source feeds may need a refresh or the search may need broader terms.</p>}
           <p style={{ color: '#93a4bd', fontSize: 12, lineHeight: 1.6, marginTop: 18 }}>{result.note}</p>
