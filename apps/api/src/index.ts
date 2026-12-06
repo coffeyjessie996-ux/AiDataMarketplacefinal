@@ -581,10 +581,6 @@ app.post('/buyer-inquiries', async (req, res) => {
         message: inquiryMessage,
         status: 'NEW',
         contactConsentAt: new Date(),
-        intentScore: intent.score,
-        intentTier: intent.tier,
-        intentSignals: intent.signals,
-        intentScoredAt: new Date(intent.scoredAt),
       },
     });
     return res.status(201).json({
@@ -607,10 +603,14 @@ app.get('/buyer-inquiries', requireAuth, requireRole(['seller', 'admin']), async
       select: {
         id: true, buyerName: true, buyerEmail: true, companyName: true,
         interest: true, message: true, status: true, createdAt: true,
-        intentScore: true, intentTier: true, intentSignals: true, intentScoredAt: true,
       },
     });
-    return res.json({ inquiries });
+    const scoredInquiries = inquiries.map(inquiry => {
+      const budgetRange = inquiry.message?.match(/budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
+      const intent = scoreBuyerIntent({ interest: inquiry.interest, message: inquiry.message, budgetRange });
+      return { ...inquiry, intentScore: intent.score, intentTier: intent.tier, intentSignals: intent.signals, intentScoredAt: intent.scoredAt, buyerIntentStatus: intent.status };
+    });
+    return res.json({ inquiries: scoredInquiries });
   } catch (error) {
     console.error('Buyer inquiry inbox failed', error);
     return res.status(500).json({ error: 'Unable to load buyer inquiries.' });
