@@ -108,3 +108,10 @@ test('buyer prospect verification actions provide visible validation and save fe
   assert.match(page, /type="button" disabled=\{!!reviewing/);
   assert.match(page, /role="status" aria-live="polite"/);
 });
+
+test('bid readiness attaches only to the exact saved SAM.gov solicitation and requires the official URL as evidence', () => {
+  assert.match(route, /source: \{ in: \['buyer_prospect_research', 'SAM\.gov'\] \}/);
+  assert.match(route, /lead\.website !== input\.solicitationUrl/);
+  assert.match(route, /official solicitation URL in the supporting evidence list/);
+});
+

@@ -392,8 +392,22 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     const marginPercent = ((input.bidAmountCents - input.estimatedCostCents) / input.bidAmountCents) * 100;
     if (marginPercent < minMarginPercent) return res.status(409).json({ error: 'Bid margin is below the owner-approved minimum.' });
     try {
-      const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
-      if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
+      const lead = await prisma.lead.findFirst({
+        where: { id: req.params.id, source: { in: ['buyer_prospect_research', 'SAM.gov'] } },
+      });
+      if (!lead) return res.status(404).json({ error: 'Saved procurement opportunity not found.' });
+      if (lead.source === 'SAM.gov') {
+        let officialUrl: URL;
+        try { officialUrl = new URL(input.solicitationUrl); } catch { return res.status(400).json({ error: 'Invalid solicitation URL.' }); }
+        if (!['sam.gov', 'www.sam.gov'].includes(officialUrl.hostname) ||
+            lead.website !== input.solicitationUrl ||
+            !String(lead.description || '').includes('[' + input.solicitationTitle + ']')) {
+          return res.status(409).json({ error: 'The bid package must match the exact saved SAM.gov solicitation URL and title.' });
+        }
+      }
+      if (!input.evidenceUrls.includes(input.solicitationUrl)) {
+        return res.status(400).json({ error: 'Include the official solicitation URL in the supporting evidence list.' });
+      }
       const notes = parseNotes(lead.notes);
       const packageRecord = {
         ...input,
