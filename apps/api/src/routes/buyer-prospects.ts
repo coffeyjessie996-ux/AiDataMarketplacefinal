@@ -77,6 +77,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
         id: lead.id,
         organizationName: lead.companyName,
         website: lead.website,
+        email: lead.email,
         sourceUrl: parseNotes(lead.notes).sourceUrl || lead.website,
         evidenceSummary: lead.description || '',
         score: lead.score,
