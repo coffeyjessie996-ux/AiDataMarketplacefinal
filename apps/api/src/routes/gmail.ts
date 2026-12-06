@@ -201,9 +201,16 @@ export function createGmailRouter(prisma: PrismaClient, auth: express.RequestHan
 
     const lead = await prisma.lead.findFirst({
       where: { id: leadId, ...(user.role === 'admin' ? {} : { ownerId: user.id }) },
-      select: { id: true, companyName: true, email: true, source: true, stage: true },
+      select: { id: true, companyName: true, email: true, source: true, stage: true, notes: true },
     });
     if (!lead) return res.status(404).json({ error: 'Lead not found.' });
+    if (lead.source === 'buyer_prospect_research') {
+      let prospectNotes: Record<string, any> = {};
+      try { prospectNotes = JSON.parse(lead.notes || '{}'); } catch { prospectNotes = {}; }
+      if (prospectNotes.buyerIntentStatus !== 'VERIFIED' || prospectNotes.consentStatus !== 'VERIFIED' || prospectNotes.externalContactAllowed !== true) {
+        return res.status(409).json({ error: 'Buyer prospect outreach is blocked until buyer intent and separate contact permission are verified.' });
+      }
+    }
     if (['Remote OK', 'SAM.gov'].includes(lead.source)) {
       return res.status(409).json({ error: 'Public job listings and government solicitations cannot be contacted through sales outreach.' });
     }
