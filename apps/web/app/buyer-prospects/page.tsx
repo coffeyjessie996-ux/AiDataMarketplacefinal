@@ -38,6 +38,8 @@ export default function BuyerProspectsPage() {
   const [hasRelevantData, setHasRelevantData] = useState(false);
   const [buyerIntentEvidenceUrl, setBuyerIntentEvidenceUrl] = useState('');
   const [reviewEvidence, setReviewEvidence] = useState<Record<string, string>>({});
+  const [reviewing, setReviewing] = useState<Record<string, boolean>>({});
+  const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
 
   async function request(path: string, init: RequestInit = {}) {
     const token = localStorage.getItem('auth_token');
@@ -107,18 +109,36 @@ export default function BuyerProspectsPage() {
   }
 
   async function review(item: Prospect, reviewType: 'BUYER_INTENT' | 'CONSENT', decision: 'VERIFIED' | 'REJECTED') {
-    const evidenceUrl = reviewEvidence[item.id + ':' + reviewType] || '';
-    if (!evidenceUrl) { setError('Add an evidence URL before recording a verification decision.'); return; }
+    const key = item.id + ':' + reviewType;
+    const evidenceUrl = (reviewEvidence[key] || '').trim();
+    if (!evidenceUrl) {
+      setReviewFeedback(old => ({ ...old, [key]: 'Enter the supporting evidence URL first.' }));
+      return;
+    }
+    try {
+      new URL(evidenceUrl);
+      if (!evidenceUrl.startsWith('https://')) throw new Error('Use a secure HTTPS evidence link.');
+    } catch (err) {
+      setReviewFeedback(old => ({ ...old, [key]: err instanceof Error ? err.message : 'Enter a valid HTTPS URL.' }));
+      return;
+    }
+    setReviewing(old => ({ ...old, [key]: true }));
+    setReviewFeedback(old => ({ ...old, [key]: 'Saving review…' }));
     setError(''); setNotice('');
     try {
       await request('/partner-revenue/buyer-prospects/' + item.id + '/review', {
         method: 'POST',
         body: JSON.stringify({ reviewType, decision, evidenceUrl, note: 'Human admin review recorded in Buyer Prospects.' }),
       });
+      setReviewFeedback(old => ({ ...old, [key]: 'Saved successfully.' }));
       setNotice('Review saved. No outreach or external action was triggered.');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save review.');
+      const message = err instanceof Error ? err.message : 'Unable to save review.';
+      setReviewFeedback(old => ({ ...old, [key]: 'Save failed: ' + message }));
+      setError(message);
+    } finally {
+      setReviewing(old => ({ ...old, [key]: false }));
     }
   }
 
@@ -193,10 +213,12 @@ export default function BuyerProspectsPage() {
               <div>Consent: <strong className={statusColor(item.consentStatus)}>{item.consentStatus}</strong></div>
             </div>
             <div className="space-y-2 rounded-lg border border-slate-800 p-3">
-              <label className="block text-xs text-slate-400">Evidence URL for human review<input value={reviewEvidence[item.id + ':BUYER_INTENT'] || ''} onChange={e => setReviewEvidence(old => ({ ...old, [item.id + ':BUYER_INTENT']: e.target.value }))} placeholder="https://..." className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-              <div className="flex flex-wrap gap-2"><button onClick={() => void review(item, 'BUYER_INTENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs">Verify buyer intent</button><button onClick={() => void review(item, 'BUYER_INTENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs">Reject intent evidence</button></div>
-              <label className="block text-xs text-slate-400">Separate consent evidence URL<input value={reviewEvidence[item.id + ':CONSENT'] || ''} onChange={e => setReviewEvidence(old => ({ ...old, [item.id + ':CONSENT']: e.target.value }))} placeholder="Explicit opt-in / permission evidence" className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-              <div className="flex flex-wrap gap-2"><button onClick={() => void review(item, 'CONSENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs">Verify consent</button><button onClick={() => void review(item, 'CONSENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs">Reject consent evidence</button></div>
+              <label className="block text-xs text-slate-400">Evidence URL for human review<input type="url" inputMode="url" value={reviewEvidence[item.id + ':BUYER_INTENT'] || ''} onChange={e => { setReviewEvidence(old => ({ ...old, [item.id + ':BUYER_INTENT']: e.target.value })); setReviewFeedback(old => ({ ...old, [item.id + ':BUYER_INTENT']: '' })); }} placeholder="https://..." className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+              {reviewFeedback[item.id + ':BUYER_INTENT'] && <p role="status" aria-live="polite" className="text-xs text-cyan-200">{reviewFeedback[item.id + ':BUYER_INTENT']}</p>}
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={!!reviewing[item.id + ':BUYER_INTENT']} onClick={() => void review(item, 'BUYER_INTENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs disabled:opacity-50">{reviewing[item.id + ':BUYER_INTENT'] ? 'Saving…' : 'Verify buyer intent'}</button><button type="button" disabled={!!reviewing[item.id + ':BUYER_INTENT']} onClick={() => void review(item, 'BUYER_INTENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs disabled:opacity-50">Reject intent evidence</button></div>
+              <label className="block text-xs text-slate-400">Separate consent evidence URL<input type="url" inputMode="url" value={reviewEvidence[item.id + ':CONSENT'] || ''} onChange={e => { setReviewEvidence(old => ({ ...old, [item.id + ':CONSENT']: e.target.value })); setReviewFeedback(old => ({ ...old, [item.id + ':CONSENT']: '' })); }} placeholder="Explicit opt-in / permission evidence" className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+              {reviewFeedback[item.id + ':CONSENT'] && <p role="status" aria-live="polite" className="text-xs text-cyan-200">{reviewFeedback[item.id + ':CONSENT']}</p>}
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={!!reviewing[item.id + ':CONSENT']} onClick={() => void review(item, 'CONSENT', 'VERIFIED')} className="rounded bg-emerald-900 px-3 py-2 text-xs disabled:opacity-50">{reviewing[item.id + ':CONSENT'] ? 'Saving…' : 'Verify consent'}</button><button type="button" disabled={!!reviewing[item.id + ':CONSENT']} onClick={() => void review(item, 'CONSENT', 'REJECTED')} className="rounded bg-rose-950 px-3 py-2 text-xs disabled:opacity-50">Reject consent evidence</button></div>
             </div>
             <p className="text-[11px] text-slate-500">Updated {moneylessDate(item.updatedAt)} · No email, phone, outreach, proposal, work order, or payment is created here.</p>
           </article>)}
