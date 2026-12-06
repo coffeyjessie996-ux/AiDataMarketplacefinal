@@ -551,7 +551,7 @@ export function createCronRouter(prisma: PrismaClient) {
         const normalizedCompanyName = (inquiry.companyName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName)) { skippedInternal++; continue; }
         try {
-          const budgetRange = inquiry.message?.match(/budget range:\\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
+          const budgetRange = inquiry.message?.match(/budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
           const intent = inquiry.intentTier !== 'UNASSESSED' && inquiry.intentScoredAt
             ? {
                 score: inquiry.intentScore,
