@@ -5,10 +5,11 @@ import { readFileSync } from 'node:fs';
 const route = readFileSync(new URL('../src/routes/buyer-prospects.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/buyer-prospects/page.tsx', import.meta.url), 'utf8');
 
-test('buyer prospect queue is admin-only and stores organization-level research without contact details', () => {
+test('buyer prospect queue is admin-only and stores business contact details behind separate permission gates', () => {
   assert.match(route, /user\.role !== 'admin'/);
   assert.match(route, /source: 'buyer_prospect_research'/);
-  assert.doesNotMatch(route, /contactName|email:/);
+  assert.match(route, /email: z\.string\(\)\.email/);
+  assert.match(route, /externalContactAllowed: false/);
   assert.match(route, /sourceKey/);
 });
 
