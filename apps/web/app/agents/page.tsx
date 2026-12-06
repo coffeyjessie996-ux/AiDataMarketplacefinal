@@ -320,9 +320,9 @@ export default function AgentActivityPage() {
           {operatingAuthority && <section className="rounded-xl border border-cyan-900 bg-slate-900/70 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">AI workforce operating authority</h2>
-          <span className="rounded-full border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Owner-authorized internal work</span>
+          <span className="rounded-full border border-emerald-800 px-3 py-1 text-xs text-emerald-300">Owner-authorized bounded outreach & bidding</span>
         </div>
-        <p className="mt-2 text-sm text-slate-400">Standing authority is active for internal research, evidence review, buyer qualification, draft preparation, and internal operations.</p>
+        <p className="mt-2 text-sm text-slate-400">Owner-authorized scope includes buyer research, lawful prospect outreach, preliminary non-binding negotiation, and bids that pass all preapproved limits. Actual sending and submission remain disabled until the required integrations and safeguards are implemented and verified.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div><h3 className="text-sm font-semibold text-emerald-300">Agents may do independently</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">{operatingAuthority.standingPermissions.map(item => <li key={item.id}>{item.scope}</li>)}</ul></div>
           <div><h3 className="text-sm font-semibold text-amber-300">Your approval is still required</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">{operatingAuthority.approvalRequired.map(item => <li key={item}>{item}</li>)}</ul></div>
