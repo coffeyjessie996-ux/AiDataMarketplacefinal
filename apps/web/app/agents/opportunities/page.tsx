@@ -49,7 +49,7 @@ export default function OpportunitiesPage() {
         const savedIds: string[] = [];
         for (const lead of body.leads ?? []) {
           if (!lead.sourceRecordId || !lead.id) continue;
-          const opportunityId = `${lead.source === 'SAM.gov' ? 'sam.gov' : 'grants.gov'}:${lead.sourceRecordId}`;
+          const opportunityId = lead.sourceRecordId;
           restored[opportunityId] = lead.id;
           savedIds.push(opportunityId);
         }
