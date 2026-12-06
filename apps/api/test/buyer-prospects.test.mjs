@@ -75,3 +75,13 @@ test('AI scout requires a structured sensitive-work classification from the rese
 test('scout does not mark a supplier as attempted when the web-search API fails', () => {
   assert.ok(route.indexOf("await prisma.$executeRawUnsafe") > route.indexOf("if (!response.ok)"));
 });
+
+
+test('buyer prospect verification actions provide visible validation and save feedback', () => {
+  assert.match(page, /setReviewFeedback/);
+  assert.match(page, /Saving review/);
+  assert.match(page, /Save failed:/);
+  assert.match(page, /Saved successfully/);
+  assert.match(page, /type="button" disabled=\{!!reviewing/);
+  assert.match(page, /role="status" aria-live="polite"/);
+});
