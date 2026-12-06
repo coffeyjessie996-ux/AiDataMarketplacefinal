@@ -58,6 +58,10 @@
     {
       "path": "/api/cron/agents/work-orders/process",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/buyer-intent/research-prospects",
+      "schedule": "45 2 * * *"
     }
   ]
 }
