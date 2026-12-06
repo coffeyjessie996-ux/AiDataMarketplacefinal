@@ -22,11 +22,11 @@ test('buyer intent and consent remain separate verification gates', () => {
 });
 
 test('outreach drafts and sends require verified buyer intent, separate permission, suppression checks, and verified contact', () => {
-  assert.match(route, /router\\.post\\('\\/:id\\/outreach-draft'/);
-  assert.match(route, /notes\\.buyerIntentStatus !== 'VERIFIED'/);
-  assert.match(route, /notes\\.consentStatus !== 'VERIFIED'/);
-  assert.match(route, /notes\\.externalContactAllowed !== true/);
-  assert.match(route, /emailSuppression\\.findUnique/);
+  assert.match(route, /router\.post\('\/:id\/outreach-draft'/);
+  assert.match(route, /notes\.buyerIntentStatus !== 'VERIFIED'/);
+  assert.match(route, /notes\.consentStatus !== 'VERIFIED'/);
+  assert.match(route, /notes\.externalContactAllowed !== true/);
+  assert.match(route, /emailSuppression\.findUnique/);
   const gmail = readFileSync(new URL('../src/routes/gmail.ts', import.meta.url), 'utf8');
   assert.match(gmail, /Buyer prospect outreach is blocked until buyer intent and separate contact permission are verified/);
   assert.match(gmail, /EMAIL_SENDING_ENABLED !== 'true'/);
@@ -37,8 +37,8 @@ test('bid readiness requires configured owner limits and verified eligibility, s
   assert.match(route, /AI_BID_MAX_VALUE_CENTS/);
   assert.match(route, /AI_BID_MIN_MARGIN_PERCENT/);
   assert.match(route, /AI_BID_ALLOWED_CATEGORIES/);
-  assert.match(route, /eligibilityConfirmed: z\\.literal\\(true\\)/);
-  assert.match(route, /dataRightsConfirmed: z\\.literal\\(true\\)/);
+  assert.match(route, /eligibilityConfirmed: z\.literal\(true\)/);
+  assert.match(route, /dataRightsConfirmed: z\.literal\(true\)/);
   assert.match(route, /READY_FOR_PORTAL_ADAPTER/);
   assert.match(route, /NOT_SUBMITTED/);
 });
