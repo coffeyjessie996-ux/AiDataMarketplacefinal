@@ -52,6 +52,7 @@ test('Opportunity Hunter restores saved lead IDs and saved status after page rel
   assert.match(route, /ownerId: user\.id, source: \{ in: \['SAM\.gov', 'Grants\.gov'\] \}/);
   assert.match(route, /sourceKey: \{ startsWith: `opportunity:\$\{user\.id\}:` \}/);
   assert.match(procurementPage, /restoreSavedOpportunities/);
+  assert.match(procurementPage, /const opportunityId = lead\.sourceRecordId/);
   assert.match(procurementPage, /setSavedLeadIds\(restored\)/);
   assert.match(procurementPage, /setSaved\(savedIds\)/);
 });
