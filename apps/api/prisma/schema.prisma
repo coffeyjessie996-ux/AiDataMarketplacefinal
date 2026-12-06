@@ -120,10 +120,6 @@ model BuyerDemandEvent {
   message     String?
   status      String   @default("SEARCH")
   contactConsentAt DateTime?
-  intentScore Int @default(0)
-  intentTier String @default("UNASSESSED")
-  intentSignals Json?
-  intentScoredAt DateTime?
   createdAt   DateTime @default(now())
 
   @@index([createdAt])
