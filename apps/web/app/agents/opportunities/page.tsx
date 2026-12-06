@@ -72,8 +72,12 @@ export default function OpportunitiesPage() {
 
 
   function bidDraft(item: Opportunity) {
+    const closingDate = item.closingDate ? new Date(item.closingDate) : null;
+    const safeDeadline = closingDate && Number.isFinite(closingDate.getTime())
+      ? new Date(closingDate.getTime() - closingDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : '';
     return bidDrafts[item.id] || {
-      category: '', deadline: item.closingDate ? new Date(item.closingDate).toISOString().slice(0, 16) : '',
+      category: '', deadline: safeDeadline,
       bidAmount: '', estimatedCost: '', eligibility: false, scope: false, delivery: false,
       rights: false, terms: false, deliveryPlan: '',
     };
