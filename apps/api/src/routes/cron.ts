@@ -834,5 +834,136 @@ export function createCronRouter(prisma: PrismaClient) {
     }
   });
 
+
+  // Daily public buyer-intent evidence scan. It researches existing prospect records,
+  // saves only URLs grounded in Gemini Search citations, and never verifies intent or consent.
+  router.get('/buyer-intent/research-prospects', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!secret) return res.status(503).json({ error: 'Scheduled buyer-intent research is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled buyer-intent research.' });
+    if (!geminiKey) return res.status(503).json({ error: 'Gemini buyer-intent research is not configured. No prospects were changed.' });
+
+    const now = new Date();
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const priorRun = await prisma.agentTaskRun.findFirst({
+      where: { agentName: 'Buyer Intent Research', taskName: 'Automated public buyer-demand evidence scan', startedAt: { gte: dayStart }, status: { in: ['RUNNING', 'COMPLETED'] } },
+      select: { id: true },
+    });
+    if (priorRun) return res.json({ ok: true, skipped: true, reason: 'The daily buyer-intent research allowance has already been used.' });
+
+    const taskId = await startAgentTask(prisma, 'Buyer Intent Research', 'Automated public buyer-demand evidence scan', 'ai_agent');
+    const parseNotes = (value: string | null): Record<string, any> => {
+      try {
+        const parsed = JSON.parse(value || '{}');
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch { return {}; }
+    };
+    try {
+      const leads = await prisma.lead.findMany({
+        where: { source: 'buyer_prospect_research' },
+        orderBy: { updatedAt: 'asc' },
+        take: 100,
+      });
+      const due = leads.filter(lead => {
+        const notes = parseNotes(lead.notes);
+        if (['VERIFIED', 'REJECTED'].includes(String(notes.buyerIntentStatus || ''))) return false;
+        const lastResearch = notes.buyerIntentResearchAt ? new Date(notes.buyerIntentResearchAt) : null;
+        return !lastResearch || Number.isNaN(lastResearch.getTime()) || now.getTime() - lastResearch.getTime() >= 7 * 24 * 60 * 60 * 1000;
+      }).slice(0, 5);
+
+      let researched = 0;
+      let evidenceFound = 0;
+      let noEvidence = 0;
+      let failed = 0;
+      for (const lead of due) {
+        const notes = parseNotes(lead.notes);
+        const prompt = [
+          'Research public buyer-demand evidence for this organization. Find only direct evidence that the named organization is currently seeking to buy or procure data products, research, analytics, AI data services, or operational datasets.',
+          'Search official procurement pages, open RFP/RFQ notices, supplier sourcing notices, public project requests, and official company statements explicitly seeking the relevant service.',
+          'Do not infer intent from company size, hiring, expansion, industry fit, general capabilities, supplier registration pages, or a homepage. Do not treat government award recipients as buyers merely because they received awards.',
+          'Return JSON only: { "candidates": [{ "url": "...", "title": "...", "evidence": "...", "sourceType": "RFP|procurement_notice|explicit_request|company_statement", "publishedDate": "YYYY-MM-DD or null" }], "finding": "..." }.',
+          'Only return URLs actually present in Google Search grounding metadata. If no direct evidence exists, return an empty candidates array. Never invent URLs, budgets, deadlines, purchase intent, or consent.',
+        ].join(' ');
+        const response = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash') + ':generateContent',
+          {
+            method: 'POST',
+            headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: prompt }] },
+              contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+                company: lead.companyName,
+                officialWebsite: lead.website,
+                existingPublicEvidence: lead.description || '',
+                productContext: 'cross-industry data products, research, analytics, AI data services, weather and operational intelligence',
+              }) }] }],
+              tools: [{ google_search: {} }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 1400 },
+            }),
+          },
+        );
+        if (!response.ok) {
+          failed++;
+          console.warn('Automated buyer-intent provider unavailable', { status: response.status });
+          continue;
+        }
+        try {
+          const result = await response.json() as any;
+          const candidate = result?.candidates?.[0];
+          const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+          const raw = parts.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('').trim();
+          if (!raw) throw new Error('No model text returned');
+          const cleaned = raw.replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
+          const firstBrace = cleaned.indexOf('{');
+          const lastBrace = cleaned.lastIndexOf('}');
+          if (firstBrace < 0 || lastBrace <= firstBrace) throw new Error('No JSON object returned');
+          const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+          const chunks = candidate?.groundingMetadata?.groundingChunks || result?.groundingMetadata?.groundingChunks || [];
+          const citedUrls = new Set(chunks.flatMap((chunk: any) => typeof chunk?.web?.uri === 'string' ? [chunk.web.uri] : []));
+          const candidates = (Array.isArray(parsed?.candidates) ? parsed.candidates : []).filter((item: any) => {
+            try {
+              return new URL(item.url).protocol === 'https:' && citedUrls.has(item.url)
+                && typeof item.title === 'string' && item.title.trim().length > 0
+                && typeof item.evidence === 'string' && item.evidence.trim().length >= 12;
+            } catch { return false; }
+          }).slice(0, 3);
+          const nextNotes = {
+            ...notes,
+            buyerIntentStatus: candidates.length ? 'EVIDENCE_REVIEW_REQUIRED' : (notes.buyerIntentCandidates?.length ? 'EVIDENCE_REVIEW_REQUIRED' : 'NOT_VERIFIED'),
+            buyerIntentCandidates: candidates.length ? candidates : (notes.buyerIntentCandidates || []),
+            buyerIntentResearchFinding: typeof parsed?.finding === 'string' ? parsed.finding.slice(0, 1000) : '',
+            buyerIntentResearchProvider: 'gemini',
+            buyerIntentResearchAt: now.toISOString(),
+            buyerIntentAutoVerified: false,
+            consentChanged: false,
+          };
+          await prisma.lead.update({ where: { id: lead.id }, data: { notes: JSON.stringify(nextNotes) } });
+          researched++;
+          if (candidates.length) {
+            evidenceFound++;
+            await prisma.leadActivity.create({
+              data: { leadId: lead.id, type: 'buyer_intent_evidence_discovered', description: 'Automated public research found grounded buyer-demand evidence candidates. Human review is required; buyer intent and consent were not verified.' },
+            });
+          } else noEvidence++;
+        } catch (error) {
+          failed++;
+          console.warn('Automated buyer-intent result could not be safely saved', error instanceof Error ? error.message : 'unknown error');
+        }
+      }
+
+      const message = `Automated public buyer-intent scan researched ${researched} prospects; ${evidenceFound} had cited evidence candidates; ${noEvidence} had no new direct evidence; ${failed} failed. No intent or consent was verified and no outreach was sent.`;
+      await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
+        message, recordsFetched: due.length, recordsSaved: evidenceFound, recordsFailed: failed,
+      });
+      return res.json({ ok: true, researched, evidenceFound, noEvidence, failed, dailyLimit: 5, humanReviewRequired: true, autoVerified: false, consentChanged: false, externalContactMade: false, message });
+    } catch (error) {
+      console.error('Automated buyer-intent research failed', error instanceof Error ? error.message : 'unknown error');
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Automated buyer-intent research failed.', recordsFailed: 1 });
+      return res.status(500).json({ error: 'Automated buyer-intent research failed; no outreach was performed.' });
+    }
+  });
+
   return router;
 }
