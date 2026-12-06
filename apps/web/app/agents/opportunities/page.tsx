@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 4, padding: 9, borderRadius: 7, border: '1px solid #475569', background: '#101a2b', color: '#fff' };
@@ -32,6 +32,36 @@ export default function OpportunitiesPage() {
   const [bidBusy, setBidBusy] = useState<string | null>(null);
   const [bidFeedback, setBidFeedback] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function restoreSavedOpportunities() {
+      try {
+        const token = localStorage.getItem('auth_token');
+        if (!token) return;
+        const response = await fetch(`${API}/agents/opportunities/saved`, {
+          headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || 'Could not restore saved opportunities.');
+        if (cancelled) return;
+        const restored: Record<string, string> = {};
+        const savedIds: string[] = [];
+        for (const lead of body.leads ?? []) {
+          if (!lead.sourceRecordId || !lead.id) continue;
+          const opportunityId = `${lead.source === 'SAM.gov' ? 'sam.gov' : 'grants.gov'}:${lead.sourceRecordId}`;
+          restored[opportunityId] = lead.id;
+          savedIds.push(opportunityId);
+        }
+        setSaved(savedIds);
+        setSavedLeadIds(restored);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not restore saved opportunities.');
+      }
+    }
+    void restoreSavedOpportunities();
+    return () => { cancelled = true; };
+  }, []);
 
   async function search() {
     setBusy(true); setError(''); setResult(null);
