@@ -7,6 +7,7 @@ import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
 import { processQueuedAgentWorkOrder, verifyOpenAiWorkerCredential } from '../services/agent-work-order-worker';
+import { scoreBuyerIntent } from '../services/buyer-intent';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -550,19 +551,36 @@ export function createCronRouter(prisma: PrismaClient) {
         const normalizedCompanyName = (inquiry.companyName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         if (['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName)) { skippedInternal++; continue; }
         try {
-          const budgetKnown = Boolean(inquiry.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(inquiry.message));
-          const score = (inquiry.contactConsentAt ? 25 : 0) + (email ? 20 : 0)
-            + (inquiry.companyName?.trim() ? 10 : 0) + (inquiry.buyerName?.trim() ? 5 : 0)
-            + (inquiry.interest?.trim() ? 15 : 0)
-            + (inquiry.message?.trim() && inquiry.message.trim().length >= 25 ? 10 : 0)
-            + (inquiry.category?.trim() ? 5 : 0) + (budgetKnown ? 10 : 0);
+          const budgetRange = inquiry.message?.match(/budget range:\\s*(under-25|25-49|50-99|100-249|250-plus)/i)?.[1] || null;
+          const intent = inquiry.intentTier !== 'UNASSESSED' && inquiry.intentScoredAt
+            ? {
+                score: inquiry.intentScore,
+                tier: inquiry.intentTier,
+                status: inquiry.intentTier === 'HIGH' ? 'HIGH_INTENT_REVIEW_REQUIRED' : inquiry.intentTier === 'MEDIUM' ? 'POTENTIAL_INTENT_REVIEW_REQUIRED' : 'LOW_SIGNAL',
+                signals: Array.isArray(inquiry.intentSignals) ? inquiry.intentSignals : [],
+                scoredAt: inquiry.intentScoredAt.toISOString(),
+              }
+            : scoreBuyerIntent({ interest: inquiry.interest, message: inquiry.message, budgetRange });
+          const score = intent.score;
           const companyName = inquiry.companyName?.trim() || inquiry.buyerName?.trim() || 'Marketplace buyer inquiry';
           const sourceKey = `buyer-inquiry:${inquiry.id}`;
+          const intentNotes = {
+            buyerIntentStatus: intent.status,
+            buyerIntentScore: intent.score,
+            buyerIntentTier: intent.tier,
+            buyerIntentSignals: intent.signals,
+            buyerIntentScoredAt: intent.scoredAt,
+            consentStatus: inquiry.contactConsentAt ? 'EXPLICITLY_GRANTED' : 'NOT_GRANTED',
+            contactAllowed: Boolean(inquiry.contactConsentAt && email),
+            autoQualified: false,
+            reviewRequired: true,
+          };
           const description = [
             `Buyer interest: ${inquiry.interest || 'not specified'}`,
             `Category: ${inquiry.category || 'not specified'}`,
             inquiry.message ? `Buyer message: ${inquiry.message}` : '',
-            `Buyer inquiry triage score: ${score}/100 (tier ${score >= 80 ? 'A' : score >= 60 ? 'B' : 'C'})`,
+            `Automated buyer intent assessment: ${score}/100 (${intent.tier}); human review required.`,
+            `Intent signals: ${(intent.signals || []).join('; ')}`,
           ].filter(Boolean).join(' • ').slice(0, 3000);
           const existing = await prisma.lead.findUnique({ where: { sourceKey }, select: { id: true } });
           await prisma.lead.upsert({
@@ -570,10 +588,10 @@ export function createCronRouter(prisma: PrismaClient) {
             create: {
               id: randomUUID(), ownerId: admin.id, source: 'buyer_inquiry', sourceRecordId: inquiry.id, sourceKey,
               companyName, contactName: inquiry.buyerName, email, description, score,
-              notes: 'Imported automatically from an inquiry with recorded contact permission and a valid email. Human review required before outreach.',
-              activities: { create: { type: 'buyer_inquiry_imported', description: `Opted-in inquiry imported by scheduled SDR intake. Score ${score}/100. No outreach sent.` } },
+              notes: JSON.stringify(intentNotes),
+              activities: { create: { type: 'buyer_inquiry_imported', description: `Opted-in inquiry imported by scheduled SDR intake. Buyer intent ${score}/100 (${intent.tier}); review required. No outreach sent.` } },
             },
-            update: {},
+            update: { score, description, notes: JSON.stringify(intentNotes) },
           });
           if (!existing) imported++;
         } catch (error) {
@@ -582,7 +600,7 @@ export function createCronRouter(prisma: PrismaClient) {
         }
       }
       await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
-        message: `Read ${inquiries.length} opted-in inquiries; created ${imported} external sales leads; skipped ${skipped} invalid emails and ${skippedInternal} internal/test records; failures ${failed}. No outreach or external contact was made.`,
+        message: `Read ${inquiries.length} opted-in inquiries; created ${imported} external sales leads; skipped ${skipped} invalid emails and ${skippedInternal} internal/test records; failures ${failed}. Buyer intent is scored separately from contact permission; no outreach or external contact was made.`,
         recordsFetched: inquiries.length, recordsSaved: imported, recordsFailed: failed,
       });
       return res.json({ ok: true, agent: 'SDR / Buyer Inquiry Intake', executionMode: 'consent_gated_internal_crm_import',
