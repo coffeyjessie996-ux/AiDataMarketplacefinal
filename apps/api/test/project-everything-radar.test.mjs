@@ -44,5 +44,5 @@ test('SAM.gov opportunities distinguish active solicitations from research, pres
   assert.match(route, /classifyCommercialQualification\(/);
   assert.match(procurementPage, /Procurement stage:/);
   assert.match(procurementPage, /Work-order eligible: No — human verification required/);
-  assert.match(page, /item\.qualification\?\.blockers/);
+  assert.match(procurementPage, /item\.qualification\?\.blockers/);
 });
