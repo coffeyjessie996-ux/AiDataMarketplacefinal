@@ -62,7 +62,7 @@ test('AI scout uses evidence-backed public research with a concurrency-safe dail
   assert.match(route, /buyerProspectScoutAttemptAt/);
   assert.match(route, /usaspending\.gov/);
   assert.match(route, /status: \{ in: \['RUNNING', 'COMPLETED', 'FAILED'\] \}/);
-  assert.match(route, /pg_advisory_xact_lock\(5512307\) IS NULL AS locked/);
+  assert.ok(route.includes("await tx.$executeRawUnsafe('DO $ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $')"));
   assert.match(route, /recordsSaved/);
 });
 
