@@ -60,6 +60,6 @@ test('Opportunity Hunter restores saved lead IDs and saved status after page rel
 
 
 test('Buyer Prospect Scout acquires its daily advisory lock without selecting PostgreSQL void', () => {
-  assert.ok(scoutRoute.includes("await tx.$executeRawUnsafe('DO $ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $')"));
+  assert.ok(scoutRoute.includes("await tx.$executeRawUnsafe('DO $$ BEGIN PERFORM pg_advisory_xact_lock(5512307); END $$')"));
   assert.doesNotMatch(scoutRoute, /\$queryRawUnsafe\('SELECT pg_advisory_xact_lock/);
 });
