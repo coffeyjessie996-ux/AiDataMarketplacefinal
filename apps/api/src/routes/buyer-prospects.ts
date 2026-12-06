@@ -144,6 +144,46 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     }
   });
 
+
+  router.post('/:id/evidence-search', async (req, res) => {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) return res.status(503).json({ error: 'Automated evidence research is not configured.' });
+    try {
+      const lead = await prisma.lead.findFirst({ where: { id: req.params.id, source: 'buyer_prospect_research' } });
+      if (!lead) return res.status(404).json({ error: 'Buyer prospect not found.' });
+      const notes = parseNotes(lead.notes);
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({
+          model: 'gpt-5-search-api',
+          web_search_options: { search_context_size: 'medium' },
+          max_completion_tokens: 1200,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: 'Research public evidence for the named company. Find actual, specific public buyer-demand evidence: an open RFP/procurement notice, explicit public request for data/services, supplier sourcing notice, or company statement explicitly seeking the relevant service. Search official company procurement/newsroom pages and official procurement portals. Do not treat company size, expansion, hiring, industry fit, general services, supplier registration pages, or a homepage as proof of buyer intent. Do not infer consent. Return JSON { "candidates": [{ "url": "https HTTPS URL", "title": "page title", "evidence": "what the source explicitly says", "sourceType": "RFP|procurement_notice|explicit_request|company_statement", "publishedDate": "YYYY-MM-DD or null" }] , "finding": "short result" }. Return only source URLs you actually found via web search. If no direct evidence exists, return an empty candidates array. Never invent a URL, buyer, budget, deadline, or purchase intent.' },
+            { role: 'user', content: JSON.stringify({ company: lead.companyName, officialWebsite: lead.website, productContext: 'data products, data research, analytics, AI data services and operational datasets', existingEvidence: lead.description || '', channel: notes.channel || '' }) }
+          ]
+        })
+      });
+      if (!response.ok) throw new Error('Evidence research provider returned HTTP ' + response.status);
+      const completion = await response.json() as any;
+      const message = completion?.choices?.[0]?.message;
+      if (typeof message?.content !== 'string') return res.status(502).json({ error: 'Research returned no usable result.' });
+      const parsed = JSON.parse(message.content);
+      const annotations = Array.isArray(message.annotations) ? message.annotations : [];
+      const cited = new Set(annotations.flatMap((item: any) => item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []));
+      const candidates = (Array.isArray(parsed.candidates) ? parsed.candidates : []).filter((item: any) => {
+        try { return typeof item.url === 'string' && new URL(item.url).protocol === 'https:' && cited.has(item.url) && typeof item.evidence === 'string' && item.evidence.length >= 12; } catch { return false; }
+      }).slice(0, 5);
+      return res.json({ candidates, finding: typeof parsed.finding === 'string' ? parsed.finding : (candidates.length ? 'Potential buyer-demand evidence found. Review the source before use.' : 'No direct public buyer-demand evidence found. No URL was added.'), autoVerified: false, consentChanged: false });
+    } catch (error) {
+      console.error('Buyer prospect evidence search failed', error instanceof Error ? error.message : 'unknown error');
+      return res.status(502).json({ error: 'Unable to research supporting evidence right now.' });
+    }
+  });
+
   router.post('/:id/review', async (req, res) => {
     const parsed = reviewInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid review evidence.', details: parsed.error.flatten() });
