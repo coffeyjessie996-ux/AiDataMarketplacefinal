@@ -332,7 +332,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
     body: z.string().trim().min(30).max(5000),
   });
   const bidReadinessInput = z.object({
-    solicitationUrl: z.string().url().refine(value => value.startsWith('https://'), 'HTTPS source required').max(1000),
+    solicitationUrl: z.string().url().max(1000).refine(value => value.startsWith('https://'), 'HTTPS source required'),
     solicitationTitle: z.string().trim().min(5).max(240),
     category: z.string().trim().min(2).max(100),
     deadline: z.string().datetime(),
