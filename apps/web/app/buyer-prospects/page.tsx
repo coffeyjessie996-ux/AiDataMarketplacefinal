@@ -32,6 +32,7 @@ export default function BuyerProspectsPage() {
   const [notice, setNotice] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [website, setWebsite] = useState('');
+  const [businessEmail, setBusinessEmail] = useState('');
   const [channel, setChannel] = useState('MICRO1_REFERRAL');
   const [sourceUrl, setSourceUrl] = useState('');
   const [evidenceSummary, setEvidenceSummary] = useState('');
@@ -104,14 +105,14 @@ export default function BuyerProspectsPage() {
       await request('/partner-revenue/buyer-prospects', {
         method: 'POST',
         body: JSON.stringify({
-          organizationName, website, channel, sourceUrl, evidenceSummary,
+          organizationName, website, email: businessEmail || null, channel, sourceUrl, evidenceSummary,
           employeeCount: employeeCount ? Number(employeeCount) : null,
           yearsOperating: yearsOperating ? Number(yearsOperating) : null,
           hasRelevantData,
           buyerIntentEvidenceUrl: buyerIntentEvidenceUrl || null,
         }),
       });
-      setOrganizationName(''); setWebsite(''); setSourceUrl(''); setEvidenceSummary('');
+      setOrganizationName(''); setWebsite(''); setBusinessEmail(''); setSourceUrl(''); setEvidenceSummary('');
       setEmployeeCount(''); setYearsOperating(''); setHasRelevantData(false); setBuyerIntentEvidenceUrl('');
       setNotice('Prospect saved as research-only. Buyer intent and consent remain unverified.');
       await load();
@@ -221,6 +222,7 @@ export default function BuyerProspectsPage() {
           <div><h2 className="text-xl font-semibold">Add a company prospect</h2><p className="mt-1 text-sm text-slate-400">Use organization-level public evidence only. Do not enter personal contact details.</p></div>
           <label className="block text-sm">Organization name<input required minLength={2} value={organizationName} onChange={e => setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Official website<input required type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://example.com" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
+          <label className="block text-sm">Verified business email, if publicly listed<input type="email" value={businessEmail} onChange={e => setBusinessEmail(e.target.value)} placeholder="procurement@example.com" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Qualification route<select value={channel} onChange={e => setChannel(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2"><option value="MICRO1_REFERRAL">micro1 company referral</option><option value="HANDSHAKE_REFERRAL">Handshake AI company referral</option><option value="DIRECT_BUYER">Direct buyer demand</option></select></label>
           <label className="block text-sm">Primary public evidence URL<input required type="url" value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://..." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
           <label className="block text-sm">Evidence summary<textarea required minLength={40} value={evidenceSummary} onChange={e => setEvidenceSummary(e.target.value)} rows={4} placeholder="Summarize only what the cited public source actually establishes." className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2" /></label>
