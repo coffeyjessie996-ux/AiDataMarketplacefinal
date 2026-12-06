@@ -167,7 +167,26 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
           ]
         })
       });
-      if (!response.ok) throw new Error('Evidence research provider returned HTTP ' + response.status);
+      if (!response.ok) {
+        const providerError = await response.json().catch(() => null) as any;
+        const providerCode = typeof providerError?.error?.code === 'string' ? providerError.error.code : '';
+        const providerType = typeof providerError?.error?.type === 'string' ? providerError.error.type : '';
+        const quotaExceeded = ['insufficient_quota', 'billing_hard_limit_reached'].includes(providerCode) || ['insufficient_quota'].includes(providerType);
+        console.error('Buyer prospect evidence provider rejected request', {
+          status: response.status,
+          code: providerCode || null,
+          type: providerType || null,
+        });
+        if (response.status === 429) {
+          return res.status(quotaExceeded ? 503 : 429).json({
+            error: quotaExceeded
+              ? 'OpenAI API quota or billing limit is exhausted. Check the API project billing and usage limits, then try again.'
+              : 'OpenAI API rate limit reached. Wait briefly, then try again.',
+            providerCode: providerCode || providerType || 'rate_limit',
+          });
+        }
+        throw new Error('Evidence research provider returned HTTP ' + response.status);
+      }
       const completion = await response.json() as any;
       const message = completion?.choices?.[0]?.message;
       if (typeof message?.content !== 'string') return res.status(502).json({ error: 'Research returned no usable result.' });
