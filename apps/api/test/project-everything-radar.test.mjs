@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/deal-radar/page.tsx', import.meta.url), 'utf8');
+const procurementPage = readFileSync(new URL('../../web/app/agents/opportunities/page.tsx', import.meta.url), 'utf8');
 
 test('Deal Radar is administrator-only and uses only opt-in buyer demand', () => {
   assert.match(route, /router\.get\('\/broker\/admin\/radar', requireBrokerAdmin/);
@@ -30,4 +31,18 @@ test('Deal Radar UI labels the budget spread as a non-profit signal and links to
   assert.match(page, /not profit or verified margin/);
   assert.match(page, /Self-attested/);
   assert.match(page, /candidate pairs/i);
+});
+
+
+test('SAM.gov opportunities distinguish active solicitations from research, presolicitation and awarded notices', () => {
+  assert.match(route, /const noticeType = asText\(payload\.type\)/);
+  assert.match(route, /MARKET_RESEARCH_ONLY/);
+  assert.match(route, /AWARD_ALREADY_MADE/);
+  assert.match(route, /PRE_SOLICITATION/);
+  assert.match(route, /DEADLINE_PASSED/);
+  assert.match(route, /workOrderEligible: false/);
+  assert.match(route, /classifyCommercialQualification\(/);
+  assert.match(procurementPage, /Procurement stage:/);
+  assert.match(procurementPage, /Work-order eligible: No — human verification required/);
+  assert.match(procurementPage, /item\.qualification\?\.blockers/);
 });

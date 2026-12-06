@@ -313,6 +313,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       ]);
       const toPayload = (value: unknown): Record<string, unknown> =>
         value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+      const asText = (value: unknown): string | null =>
+        typeof value === 'string' && value.trim() ? value.trim() : null;
       const samOpportunities = samRecords.flatMap((record) => {
         const payload = toPayload(record.payload);
         const title = String(payload.title ?? payload.noticeTitle ?? 'Federal solicitation').slice(0, 220);
@@ -321,6 +323,26 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           payload.type, payload.solicitationNumber, payload.responseDeadline,
         ].filter(Boolean).map(String).join(' ').replace(/<[^>]*>/g, ' ').slice(0, 700);
         if (!matchesQuery((title + ' ' + description).toLowerCase())) return [];
+        const noticeType = asText(payload.type) ?? asText(payload.baseType) ?? 'Unknown notice type';
+        const responseDeadline = asText(payload.responseDeadline);
+        const deadlineDate = responseDeadline ? new Date(responseDeadline) : null;
+        const deadlinePassed = Boolean(deadlineDate && !Number.isNaN(deadlineDate.getTime()) && deadlineDate.getTime() < Date.now());
+        const noticeTypeLower = noticeType.toLowerCase();
+        let procurementStage = /award/.test(noticeTypeLower) ? 'AWARD_ALREADY_MADE'
+          : /sources sought|request for information|\brfi\b|market research/.test(noticeTypeLower) ? 'MARKET_RESEARCH_ONLY'
+            : /presolicitation|pre-solicitation/.test(noticeTypeLower) ? 'PRE_SOLICITATION'
+              : /solicitation|combined synopsis|request for quote|\brfq\b/.test(noticeTypeLower) ? 'ACTIVE_SOLICITATION'
+                : 'OTHER_NOTICE';
+        if (deadlinePassed && procurementStage === 'ACTIVE_SOLICITATION') procurementStage = 'DEADLINE_PASSED';
+        const qualification = classifyCommercialQualification({
+          source: 'SAM.gov', title,
+          description: ('Solicitation ' + String(payload.solicitationNumber ?? record.sourceRecordId) + '. ' + description).slice(0, 900),
+          company: typeof payload.department === 'string' ? payload.department : 'U.S. federal agency',
+          url: record.sourceUrl,
+          postedAt: typeof payload.postedDate === 'string' ? payload.postedDate : null,
+          compensation: 'Contract value varies; see solicitation',
+          type: noticeType,
+        });
         return [{
           id: 'sam.gov:' + record.sourceRecordId, source: 'SAM.gov', title,
           company: typeof payload.department === 'string' ? payload.department : 'U.S. federal agency',
@@ -329,11 +351,19 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           url: record.sourceUrl,
           postedAt: typeof payload.postedDate === 'string' ? payload.postedDate : null,
           retrievedAt: record.retrievedAt.toISOString(),
-          closingDate: typeof payload.responseDeadline === 'string' ? payload.responseDeadline : null,
-          noticeStatus: null,
+          closingDate: responseDeadline,
+          noticeStatus: asText(payload.active) ?? asText(payload.status),
+          noticeType, procurementStage, qualification,
           compensation: 'Contract value varies; see solicitation',
           type: 'government-solicitation', applicationRequired: true,
-          opportunityFit: 'Potential service contract; verify scope, eligibility, registration, deadline, and subcontracting rules.',
+          opportunityFit: procurementStage === 'ACTIVE_SOLICITATION'
+            ? 'Potential active procurement; verify current status, complete scope, eligibility, registration, and deadline on the official notice.'
+            : procurementStage === 'MARKET_RESEARCH_ONLY'
+              ? 'Market research only. This is not an active paid-work request or an award.'
+              : procurementStage === 'AWARD_ALREADY_MADE'
+                ? 'Award notice: the procurement may already have been awarded. Research only; not an open bid.'
+                : 'Pre-solicitation or other notice: monitor and verify before treating it as an active purchase request.',
+          workOrderEligible: false,
         }];
       });
       const grantOpportunities = grantRecords.flatMap((record) => {
