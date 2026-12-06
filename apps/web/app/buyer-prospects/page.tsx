@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Prospect = {
-  id: string; organizationName: string; website: string; sourceUrl: string; evidenceSummary: string;
+  id: string; organizationName: string; website: string; email?: string | null; sourceUrl: string; evidenceSummary: string;
   score: number; stage: string; channel: string; employeeCount: number | null; yearsOperating: number | null;
   hasRelevantData: boolean; qualificationStatus: string; qualificationReasons: string[];
   buyerIntentStatus: string; buyerIntentEvidenceUrl: string | null; consentStatus: string;
@@ -43,6 +43,8 @@ export default function BuyerProspectsPage() {
   const [reviewEvidence, setReviewEvidence] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState<Record<string, boolean>>({});
   const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
+  const [outreachDrafts, setOutreachDrafts] = useState<Record<string, { subject: string; body: string }>>({});
+  const [contactVerified, setContactVerified] = useState<Record<string, boolean>>({});
 
   async function request(path: string, init: RequestInit = {}) {
     const token = localStorage.getItem('auth_token');
@@ -140,6 +142,49 @@ export default function BuyerProspectsPage() {
     } finally {
       setReviewing(old => ({ ...old, [key]: false }));
     }
+  }
+
+
+  function defaultOutreach(item: Prospect) {
+    return {
+      subject: 'A question about data and AI services for ' + item.organizationName,
+      body: 'Hello ' + item.organizationName + ' team,\\n\\nI am reaching out on behalf of AI Data Marketplace. We help organizations source and work with data products, research, analytics, and AI data services.\\n\\nAre you currently evaluating outside data or research partners for any active project? If so, I would be glad to learn what requirements you are looking to fill and whether there may be a fit.\\n\\nIf this is not relevant, please let us know and we will not contact you again.',
+    };
+  }
+
+  async function prepareOutreach(item: Prospect) {
+    const draft = outreachDrafts[item.id] || defaultOutreach(item);
+    setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: true }));
+    setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Checking permission and saving draft…' }));
+    try {
+      await request('/partner-revenue/buyer-prospects/' + item.id + '/outreach-draft', {
+        method: 'POST', body: JSON.stringify(draft),
+      });
+      setOutreachDrafts(old => ({ ...old, [item.id]: draft }));
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Draft saved. It has not been sent.' }));
+    } catch (err) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: err instanceof Error ? err.message : 'Unable to save outreach draft.' }));
+    } finally { setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: false })); }
+  }
+
+  async function sendOutreach(item: Prospect) {
+    const draft = outreachDrafts[item.id];
+    if (!draft || !contactVerified[item.id]) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: 'Verify this business email address and save the draft before sending.' }));
+      return;
+    }
+    setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: true }));
+    try {
+      const result = await request('/gmail/send', {
+        method: 'POST',
+        body: JSON.stringify({ leadId: item.id, ...draft, approved: true, contactVerified: true, idempotencyKey: crypto.randomUUID() }),
+      });
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: result.message || 'Message sent.' }));
+      setNotice('Outreach send result recorded by Gmail.');
+      await load();
+    } catch (err) {
+      setReviewFeedback(old => ({ ...old, [item.id + ':OUTREACH']: err instanceof Error ? err.message : 'Unable to send message.' }));
+    } finally { setReviewing(old => ({ ...old, [item.id + ':OUTREACH']: false })); }
   }
 
   async function review(item: Prospect, reviewType: 'BUYER_INTENT' | 'CONSENT', decision: 'VERIFIED' | 'REJECTED') {
@@ -256,6 +301,17 @@ export default function BuyerProspectsPage() {
               <div>Buyer intent: <strong className={statusColor(item.buyerIntentStatus)}>{item.buyerIntentStatus}</strong></div>
               <div>Consent: <strong className={statusColor(item.consentStatus)}>{item.consentStatus}</strong></div>
             </div>
+            {item.email ? <div className="rounded-lg border border-slate-800 p-3 text-xs">
+              <p>Business email: <strong>{item.email}</strong></p>
+              <div className="mt-2 space-y-2">
+                <input aria-label="Outreach subject" value={(outreachDrafts[item.id] || defaultOutreach(item)).subject} onChange={e => setOutreachDrafts(old => ({ ...old, [item.id]: { ...(old[item.id] || defaultOutreach(item)), subject: e.target.value } }))} className="w-full rounded border border-slate-700 bg-slate-950 p-2" />
+                <textarea aria-label="Outreach message" rows={5} value={(outreachDrafts[item.id] || defaultOutreach(item)).body} onChange={e => setOutreachDrafts(old => ({ ...old, [item.id]: { ...(old[item.id] || defaultOutreach(item)), body: e.target.value } }))} className="w-full rounded border border-slate-700 bg-slate-950 p-2" />
+                <button type="button" disabled={!!reviewing[item.id + ':OUTREACH']} onClick={() => void prepareOutreach(item)} className="rounded border border-cyan-700 px-3 py-2 font-semibold disabled:opacity-50">Save outreach draft</button>
+                <label className="flex items-start gap-2 text-slate-400"><input type="checkbox" checked={!!contactVerified[item.id]} onChange={e => setContactVerified(old => ({ ...old, [item.id]: e.target.checked }))} className="mt-0.5" /><span>I independently verified this is a current business contact address.</span></label>
+                <button type="button" disabled={!!reviewing[item.id + ':OUTREACH'] || !contactVerified[item.id] || item.buyerIntentStatus !== 'VERIFIED' || item.consentStatus !== 'VERIFIED'} onClick={() => void sendOutreach(item)} className="rounded bg-cyan-800 px-3 py-2 font-semibold disabled:opacity-40">Send authorized email</button>
+                {reviewFeedback[item.id + ':OUTREACH'] && <p role="status" className="text-cyan-200">{reviewFeedback[item.id + ':OUTREACH']}</p>}
+              </div>
+            </div> : <p className="text-xs text-slate-500">No business email recorded; outreach is unavailable.</p>}
             <div className="space-y-2 rounded-lg border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2"><label className="block text-xs text-slate-400">Evidence URL for human review<input type="url" inputMode="url" value={reviewEvidence[item.id + ':BUYER_INTENT'] || ''} onChange={e => { setReviewEvidence(old => ({ ...old, [item.id + ':BUYER_INTENT']: e.target.value })); setReviewFeedback(old => ({ ...old, [item.id + ':BUYER_INTENT']: '' })); }} placeholder="https://..." className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label><button type="button" disabled={!!reviewing[item.id + ':BUYER_INTENT']} onPointerDown={() => setReviewFeedback(old => ({ ...old, [item.id + ':BUYER_INTENT']: 'Button pressed — starting evidence search…' }))} onClick={() => { void findEvidence(item); }} aria-label="Find supporting URL for buyer intent" className="mt-2 min-h-11 touch-manipulation rounded border border-cyan-700 px-4 py-3 text-sm font-semibold disabled:opacity-50">{reviewing[item.id + ':BUYER_INTENT'] ? 'Searching…' : 'Find supporting URL'}</button></div>
               {reviewFeedback[item.id + ':BUYER_INTENT'] && <p role="status" aria-live="polite" className="text-xs text-cyan-200">{reviewFeedback[item.id + ':BUYER_INTENT']}</p>}
