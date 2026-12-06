@@ -9,6 +9,8 @@ type Prospect = {
   hasRelevantData: boolean; qualificationStatus: string; qualificationReasons: string[];
   buyerIntentStatus: string; buyerIntentEvidenceUrl: string | null; consentStatus: string;
   consentEvidenceUrl: string | null; externalContactAllowed: boolean; updatedAt: string;
+  buyerIntentCandidates?: Array<{ url: string; title: string; evidence: string; sourceType?: string; publishedDate?: string | null }>;
+  buyerIntentResearchAt?: string; buyerIntentResearchFinding?: string;
 };
 type Counts = { total: number; strongResearchMatches: number; buyerIntentVerified: number; consentVerified: number; contactable: number };
 const channels = [
@@ -58,7 +60,17 @@ export default function BuyerProspectsPage() {
     setLoading(true);
     try {
       const data = await request('/partner-revenue/buyer-prospects');
-      setItems(data.prospects || []);
+      const prospects = (data.prospects || []) as Prospect[];
+      setItems(prospects);
+      setReviewEvidence(current => {
+        const next = { ...current };
+        for (const prospect of prospects) {
+          const candidate = prospect.buyerIntentCandidates?.[0];
+          const key = prospect.id + ':BUYER_INTENT';
+          if (candidate?.url && !next[key]) next[key] = candidate.url;
+        }
+        return next;
+      });
       setCounts(data.counts || { total: 0, strongResearchMatches: 0, buyerIntentVerified: 0, consentVerified: 0, contactable: 0 });
       setError('');
     } catch (err) {
@@ -229,6 +241,15 @@ export default function BuyerProspectsPage() {
             <div className="flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-slate-800 px-2 py-1">{channelName(item.channel)}</span><span className="rounded-full bg-slate-800 px-2 py-1">{item.qualificationStatus}</span></div>
             <p className="text-sm text-slate-300">{item.evidenceSummary}</p>
             <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 underline">Evidence source</a>
+            {item.buyerIntentCandidates?.length ? <div className="space-y-2 rounded-lg border border-cyan-900/60 bg-cyan-950/20 p-3">
+              <p className="text-xs font-semibold text-cyan-200">Automatically discovered buyer-demand evidence · review required</p>
+              {item.buyerIntentCandidates.map((candidate, index) => <div key={candidate.url + index} className="text-xs">
+                <a href={candidate.url} target="_blank" rel="noreferrer" className="font-semibold text-cyan-300 underline">{candidate.title}</a>
+                <p className="mt-1 text-slate-300">{candidate.evidence}</p>
+                <span className="text-slate-500">{candidate.sourceType || 'Public source'}{candidate.publishedDate ? ' · ' + candidate.publishedDate : ''}</span>
+              </div>)}
+              {item.buyerIntentResearchAt && <p className="text-[11px] text-slate-500">Last automated scan: {moneylessDate(item.buyerIntentResearchAt)}</p>}
+            </div> : null}
             <div className="grid gap-2 text-xs sm:grid-cols-2">
               <div>Buyer intent: <strong className={statusColor(item.buyerIntentStatus)}>{item.buyerIntentStatus}</strong></div>
               <div>Consent: <strong className={statusColor(item.consentStatus)}>{item.consentStatus}</strong></div>
