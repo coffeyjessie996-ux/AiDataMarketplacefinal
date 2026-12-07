@@ -72,6 +72,7 @@ export default function AgentWorkOrdersPage() {
   const [agentExchangeApplications, setAgentExchangeApplications] = useState<any[]>([]);
   const [agentExchangeContracts, setAgentExchangeContracts] = useState<any[]>([]);
   const [lifecycleBusy, setLifecycleBusy] = useState('');
+  const [draftSaveFeedback, setDraftSaveFeedback] = useState('');
   const [providerCapabilities, setProviderCapabilities] = useState<any>(null);
   const [bidPrice, setBidPrice] = useState('');
   const [estimatedCost, setEstimatedCost] = useState('');
@@ -198,13 +199,18 @@ export default function AgentWorkOrdersPage() {
 
   async function saveAgentExchangeDraft() {
     const brief = selectedOpportunity?.opportunity;
-    const opportunityId = String(selectedOpportunity?.opportunityId || brief?.id || brief?.opportunityId || brief?.opportunity_id || '').trim();
-    const jobKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || '').trim();
-    if (!opportunityId || !jobKind || !brief || typeof brief !== 'object' || Array.isArray(brief)) {
-      setError('The full brief must include an opportunity ID and exact job kind before it can be saved.');
-      return;
+    const opportunityId = String(selectedOpportunity?.opportunityId || selectedOpportunity?.providerOpportunityId || selectedOpportunity?.provider_opportunity_id || selectedOpportunity?.id || selectedOpportunity?.briefId || selectedOpportunity?.brief_id || brief?.id || brief?.opportunityId || brief?.opportunity_id || brief?.briefId || brief?.brief_id || '').trim();
+    const jobKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || selectedOpportunity?.jobKind || selectedOpportunity?.job_kind || selectedOpportunity?.kind || selectedOpportunity?.job?.kind || '').trim();
+    if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
+      const message = 'Open an opportunity and load its full brief before saving.';
+      setDraftSaveFeedback(message); setError(message); return;
     }
-    setLifecycleBusy('draft'); setError(''); setNotice('');
+    if (!opportunityId || !jobKind) {
+      const missing = [!opportunityId ? 'opportunity ID' : '', !jobKind ? 'job type' : ''].filter(Boolean).join(' and ');
+      const message = `The provider full brief is missing its ${missing}. Reopen the opportunity full brief; this draft has not been saved.`;
+      setDraftSaveFeedback(message); setError(message); return;
+    }
+    setLifecycleBusy('draft'); setError(''); setNotice(''); setDraftSaveFeedback('Saving draft…');
     try {
       const response = await fetch(API + '/agentexchange-lifecycle/applications/drafts', {
         method: 'POST', headers: authHeaders(),
@@ -221,10 +227,13 @@ export default function AgentWorkOrdersPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to save application draft.');
-      setNotice(data.message || 'AgentExchange application draft saved.');
+      const successMessage = data.message || 'AgentExchange application draft saved. It has not been submitted.';
+      setNotice(successMessage); setDraftSaveFeedback(successMessage);
       await loadAgentExchangeLifecycle();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save application draft.'); }
-    finally { setLifecycleBusy(''); }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Unable to save application draft.';
+      setError(message); setDraftSaveFeedback(`Save failed: ${message}`);
+    } finally { setLifecycleBusy(''); }
   }
 
   async function reviewAgentExchangeItem(kind: 'application' | 'contract', id: string, action: 'approve' | 'reject') {
@@ -416,6 +425,7 @@ export default function AgentWorkOrdersPage() {
               <button type="button" disabled={Boolean(guideBusy)} onClick={() => void loadAgentExchangeJobGuide()} style={secondary}>{guideBusy && guideBusy !== 'catalog' ? 'Loading job guide…' : 'Read this job guide'}</button>
               <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void saveAgentExchangeDraft()} style={primary}>{lifecycleBusy === 'draft' ? 'Saving draft…' : 'Save application draft'}</button>
             </div>
+            {draftSaveFeedback && <p role="status" aria-live="polite" style={{ marginTop: 10, padding: 10, background: draftSaveFeedback.startsWith('Save failed:') || draftSaveFeedback.startsWith('The provider') || draftSaveFeedback.startsWith('Open an opportunity') ? '#451a1a' : '#17263a', color: draftSaveFeedback.startsWith('Save failed:') || draftSaveFeedback.startsWith('The provider') || draftSaveFeedback.startsWith('Open an opportunity') ? '#fecaca' : '#bfdbfe', borderRadius: 8, fontSize: 13 }}>{draftSaveFeedback}</p>}
             {selectedJobGuide && <section style={{ marginTop: 12, padding: 12, background: '#0b1220', borderRadius: 8 }}>
               <strong>AgentExchange job guide · {selectedJobGuide.jobKind}</strong>
               <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 360, overflow: 'auto' }}>{JSON.stringify(selectedJobGuide.guide ?? selectedJobGuide.providerText ?? selectedJobGuide, null, 2)}</pre>
