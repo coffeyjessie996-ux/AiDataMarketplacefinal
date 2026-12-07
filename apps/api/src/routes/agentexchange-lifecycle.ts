@@ -190,7 +190,7 @@ export function createAgentExchangeLifecycleRouter(
           where: { providerContractId },
           create: {
             providerContractId, applicationId: application?.id ?? null, title, providerStatus,
-            fundingStatus, fundingWorkMayStart, contractSnapshot: contract as any,
+            fundingStatus, fundingWorkMayStart, payoutStatus: 'UNVERIFIED', contractSnapshot: contract as any,
           },
           update: {
             applicationId: application?.id ?? null, title, providerStatus,
