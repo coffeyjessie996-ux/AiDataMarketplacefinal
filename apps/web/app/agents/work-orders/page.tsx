@@ -29,6 +29,28 @@ const primary: CSSProperties = { border: 0, borderRadius: 7, padding: '10px 14px
 const secondary: CSSProperties = { border: '1px solid #475569', borderRadius: 7, padding: '9px 12px', background: '#1e293b', color: '#e2e8f0', cursor: 'pointer' };
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
+function estimateBidEconomics(brief: any) {
+  const rawBudget = brief?.budgetCents != null
+    ? Number(brief.budgetCents) / 100
+    : brief?.budgetAmount ?? brief?.budget ?? brief?.budgetDisplay ?? brief?.budget_display ?? brief?.maxBudget ?? brief?.max_budget;
+  let budget = 250;
+  let source = 'starter estimate (no usable posted budget)';
+  if (Number.isFinite(Number(rawBudget)) && Number(rawBudget) > 0) {
+    budget = Number(rawBudget);
+    source = 'posted opportunity budget';
+  } else if (typeof rawBudget === 'string') {
+    const amounts = rawBudget.match(/\\d[\\d,]*(?:\\.\\d{1,2})?/g)?.map((value: string) => Number(value.replace(/,/g, ''))).filter((value: number) => value > 0) ?? [];
+    if (amounts.length) {
+      budget = amounts.length > 1 ? (Math.min(...amounts) + Math.max(...amounts)) / 2 : amounts[0];
+      source = 'posted opportunity budget range';
+    }
+  }
+  const bid = Math.min(10000, Math.max(50, Math.round((budget * 0.9) / 5) * 5));
+  const cost = Math.round((bid * 0.55) * 100) / 100;
+  const fees = Math.round((bid * 0.15) * 100) / 100;
+  return { bid: bid.toFixed(2), cost: cost.toFixed(2), fees: fees.toFixed(2), source };
+}
+
 export default function AgentWorkOrdersPage() {
   const [items, setItems] = useState<WorkOrder[]>([]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -121,6 +143,10 @@ export default function AgentWorkOrdersPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to retrieve the full brief.');
       setSelectedOpportunity(data);
+      const economics = estimateBidEconomics(data?.opportunity ?? data);
+      setBidPrice(economics.bid);
+      setEstimatedCost(economics.cost);
+      setEstimatedFees(economics.fees);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to retrieve the full brief.'); }
     finally { setDetailBusy(''); }
   }
@@ -376,6 +402,7 @@ export default function AgentWorkOrdersPage() {
               <label>Estimated delivery cost (USD)<input type="number" min="0" step="0.01" value={estimatedCost} onChange={e => setEstimatedCost(e.target.value)} style={inputStyle} /></label>
               <label>Estimated platform/provider fees (USD)<input type="number" min="0" step="0.01" value={estimatedFees} onChange={e => setEstimatedFees(e.target.value)} style={inputStyle} /></label>
             </div>
+            <p style={{ color: '#94a3b8', fontSize: 12, margin: '8px 0 0' }}>Suggested starting estimates are prefilled from the posted budget when available (or a $250 starter estimate when no budget is published): bid at about 90% of budget, delivery cost at 55% of bid, and fees provisionally at 15%. This leaves an estimated 30% gross margin. Confirm the actual provider fee and job costs before saving; verification checkboxes intentionally remain unchecked.</p>
             <div style={{ display: 'grid', gap: 7, marginTop: 10, color: '#cbd5e1', fontSize: 12 }}>
               {([
                 ['buyerIdentityVerified', 'Buyer identity and funding evidence checked'],
