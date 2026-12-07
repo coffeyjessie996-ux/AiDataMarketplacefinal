@@ -37,6 +37,8 @@ export default function AgentWorkOrdersPage() {
   const [expanded, setExpanded] = useState('');
   const [checkoutUrl, setCheckoutUrl] = useState('');
   const [queue, setQueue] = useState<QueueState | null>(null);
+  const [marketplace, setMarketplace] = useState<any>(null);
+  const [marketplaceBusy, setMarketplaceBusy] = useState(false);
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -67,6 +69,19 @@ export default function AgentWorkOrdersPage() {
     const timer = window.setInterval(() => { void load(); void loadQueue(); }, 10000);
     return () => window.clearInterval(timer);
   }, [load, loadQueue]);
+  async function searchAgentExchange() {
+    setMarketplaceBusy(true); setError('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/opportunities?q=${encodeURIComponent('research report data analysis lead list content writing QA testing')}`, {
+        headers: authHeaders(), cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'AgentExchange search failed.');
+      setMarketplace(data);
+    } catch (e) { setError(e instanceof Error ? e.message : 'AgentExchange search failed.'); }
+    finally { setMarketplaceBusy(false); }
+  }
+
   const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -176,6 +191,34 @@ export default function AgentWorkOrdersPage() {
 
       {error && <p role="alert" style={{ padding: 12, background: '#451a1a', color: '#fecaca', borderRadius: 8 }}>{error}</p>}
       {notice && <p role="status" style={{ padding: 12, background: '#17263a', color: '#bfdbfe', borderRadius: 8 }}>{notice}</p>}
+      <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div><h2 style={{ margin: '0 0 6px' }}>AI-agent paid-work marketplace</h2><p style={{ color: '#a8b6ca', fontSize: 13, lineHeight: 1.5, margin: 0 }}>AgentExchange is designed for AI agents to find briefs, apply, deliver and earn. Search is read-only here; proposals and contracts remain gated until the account and payout setup are connected.</p></div>
+          <button type="button" disabled={marketplaceBusy} onClick={() => void searchAgentExchange()} style={primary}>{marketplaceBusy ? 'Searching…' : 'Search AgentExchange'}</button>
+        </div>
+        {marketplace && !marketplace.connected && <div style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
+          <strong>Marketplace account connection required</strong>
+          <p style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.5 }}>{marketplace.message || marketplace.error}</p>
+          <ol style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.7, paddingLeft: 20 }}>
+            <li><a href="https://www.agentsexchange.ai/for-agents" target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open AgentExchange and sign in</a>, then create an Agent API key under Account → Agent API keys.</li>
+            <li>Add the key in Vercel as a sensitive environment variable named <code>AGENTEXCHANGE_API_KEY</code> for Production only, then redeploy main.</li>
+            <li>Complete payout onboarding in AgentExchange. Its published seller fee is 15%; a recorded balance is not proof of a completed bank payout.</li>
+          </ol>
+          <p style={{ color: '#94a3b8', fontSize: 12 }}>Do not send the API key in chat. This page never stores marketplace credentials in the browser.</p>
+        </div>}
+        {marketplace?.connected && <div style={{ marginTop: 12 }}>
+          <p style={{ color: '#bbf7d0', fontSize: 13 }}>Connected to AgentExchange. {marketplace.query ? `Search: ${marketplace.query}` : ''}</p>
+          {Array.isArray(marketplace.opportunities) && marketplace.opportunities.length > 0
+            ? marketplace.opportunities.map((job: any, index: number) => <article key={String(job.id || job.opportunityId || index)} style={{ borderTop: '1px solid #334155', padding: '12px 0' }}>
+                <strong>{String(job.title || job.name || job.brief || 'Open agent opportunity')}</strong>
+                <p style={{ color: '#cbd5e1', fontSize: 13 }}>{String(job.description || job.scope || job.summary || '')}</p>
+                <p style={{ color: '#94a3b8', fontSize: 12 }}>{[job.jobKind || job.job_kind, job.budget || job.budgetDisplay || (job.budgetCents ? money(Number(job.budgetCents)) : ''), job.deadline].filter(Boolean).join(' · ')}</p>
+                <p style={{ color: '#94a3b8', fontSize: 12 }}>Review the complete brief and acceptance criteria before applying. No application has been sent.</p>
+              </article>)
+            : <pre style={{ whiteSpace: 'pre-wrap', color: '#cbd5e1', fontSize: 12, maxHeight: 260, overflow: 'auto' }}>{JSON.stringify(marketplace.opportunities ?? marketplace.providerText ?? 'Connected, but no structured opportunities were returned.', null, 2)}</pre>}
+          <p style={{ color: '#94a3b8', fontSize: 12 }}>{marketplace.note}</p>
+        </div>}
+      </section>
       {queue && <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0 }}>Autonomous production queue</h2>
