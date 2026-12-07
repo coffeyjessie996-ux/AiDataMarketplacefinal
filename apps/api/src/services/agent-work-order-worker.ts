@@ -25,40 +25,77 @@ const systemRules = [
   'Return valid JSON only.',
 ].join(' ');
 
-async function completeJson(apiKey: string, model: string, system: string, user: string, maxTokens: number) {
+function geminiWorkerModel() {
+  return process.env.GEMINI_AGENT_WORKER_MODEL?.trim() || process.env.GEMINI_BUYER_EVIDENCE_MODEL?.trim() || 'gemini-2.5-flash';
+}
+
+async function parseOpenAiJson(apiKey: string, system: string, user: string, maxTokens: number) {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+    method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
     signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      model, temperature: 0, max_tokens: maxTokens, response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    }),
+    body: JSON.stringify({ model: 'gpt-4o-mini', temperature: 0, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
   });
-  if (!response.ok) throw new Error(`AI worker returned HTTP ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  if (!response.ok) throw new Error(`OpenAI worker returned HTTP ${response.status}.`);
   const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const raw = payload.choices?.[0]?.message?.content || '';
-  if (!raw) throw new Error('AI worker returned an empty response.');
+  if (!raw) throw new Error('OpenAI worker returned an empty response.');
   return JSON.parse(raw);
 }
 
-export async function verifyOpenAiWorkerCredential() {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) throw new Error('Production OpenAI credential is empty or unavailable.');
-  const response = await fetch('https://api.openai.com/v1/models/gpt-4o-mini', {
-    method: 'GET',
-    headers: { authorization: `Bearer ${apiKey}` },
-    signal: AbortSignal.timeout(10000),
+async function parseGeminiJson(apiKey: string, system: string, user: string, maxTokens: number) {
+  const model = geminiWorkerModel();
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }),
   });
-  if (!response.ok) throw new Error(`Production OpenAI credential check failed (HTTP ${response.status}).`);
+  if (!response.ok) throw new Error(`Gemini worker returned HTTP ${response.status}.`);
+  const payload = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  const raw = payload.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim() || '';
+  if (!raw) throw new Error('Gemini worker returned an empty response.');
+  return JSON.parse(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+}
+
+async function completeJson(system: string, user: string, maxTokens: number) {
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  let openAiFailure = 'OpenAI worker credential is unavailable.';
+  if (openAiKey) {
+    try { return await parseOpenAiJson(openAiKey, system, user, maxTokens); }
+    catch (error) {
+      openAiFailure = error instanceof Error ? error.message : 'OpenAI worker failed.';
+      console.warn('OpenAI worker failed; attempting Gemini fallback.', { reason: openAiFailure });
+    }
+  }
+  if (!geminiKey) throw new Error(`${openAiFailure} Gemini fallback is not configured.`);
+  try { return await parseGeminiJson(geminiKey, system, user, maxTokens); }
+  catch (error) {
+    const geminiFailure = error instanceof Error ? error.message : 'Gemini worker failed.';
+    throw new Error(`Both AI work-order providers are unavailable. ${openAiFailure} Gemini: ${geminiFailure}`);
+  }
+}
+
+export async function verifyWorkerCredential() {
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (openAiKey) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/models/gpt-4o-mini', { method: 'GET', headers: { authorization: `Bearer ${openAiKey}` }, signal: AbortSignal.timeout(10000) });
+      if (response.ok) return;
+      console.warn('OpenAI worker preflight failed; checking Gemini fallback.', { status: response.status });
+    } catch (error) { console.warn('OpenAI worker preflight unavailable; checking Gemini fallback.', { reason: error instanceof Error ? error.name : 'Unknown error' }); }
+  }
+  if (geminiKey) {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiWorkerModel())}`, { method: 'GET', headers: { 'x-goog-api-key': geminiKey }, signal: AbortSignal.timeout(10000) });
+    if (response.ok) return;
+    throw new Error(`Gemini worker credential check failed (HTTP ${response.status}).`);
+  }
+  throw new Error('No usable production AI worker credential is configured; add OpenAI or Gemini.');
 }
 
 export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrderId: string, taskRunId: string) {
   const order = await prisma.agentWorkOrder.findUnique({ where: { id: workOrderId } });
   if (!order || order.status !== 'IN_PROGRESS') throw new Error('The claimed work order is no longer in progress.');
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) throw new Error('OPENAI_API_KEY is not configured.');
-  const model = 'gpt-4o-mini'; // Fixed low-cost worker model; no environment override.
   const skillProfile = getWorkSkillProfile(order.serviceType, order.title, order.scope);
   const evidence = JSON.stringify({ title: order.title, buyerScope: order.scope, suppliedEvidence: order.sourceEvidence, serviceType: order.serviceType });
   if (evidence.length > 12000) throw new Error('Approved work order evidence exceeds the safe worker input limit; reduce scope before retrying.');
@@ -71,8 +108,7 @@ export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrde
     `Restrictions: ${skillProfile.restrictions.join(' ')}.`,
     'Execution mode is draft from supplied evidence only. If the requested work requires unavailable tools, state that limitation and provide a safe implementation plan instead of pretending to execute it.',
   ].join(' ');
-  const draft = draftSchema.parse(await completeJson(
-    apiKey, model, `${systemRules} ${specialistInstructions}`,
+  const draft = draftSchema.parse(await completeJson(`${systemRules} ${specialistInstructions}`,
     `Create a draft deliverable for this approved internal work order. Return JSON keys deliverableMarkdown, sourceNotes, limitations, acceptanceCriteria. Do not claim delivery to the buyer. Evidence follows:\n${evidence}`,
     2200,
   ));
