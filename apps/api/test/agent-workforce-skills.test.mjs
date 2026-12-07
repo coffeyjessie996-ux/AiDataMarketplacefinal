@@ -40,7 +40,7 @@ test('worker routes by service type and injects specialist QA requirements', () 
   assert.match(route, /work_order_queue/);
   assert.match(route, /status: 'QUEUED'/);
   assert.match(route, /AGENTEXCHANGE_API_KEY/);
-  assert.match(route, /tools\\/call/);
+  assert.ok(route.includes("method: 'tools/call'"));
   assert.match(route, /search_opportunities/);
   assert.match(page, /Search AgentExchange/);
   assert.match(page, /AGENTEXCHANGE_API_KEY/);
