@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const route = readFileSync(new URL('../src/routes/agentexchange-lifecycle.ts', import.meta.url), 'utf8');
+const api = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+const schema = readFileSync(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../prisma/migrations/20261207090000_agentexchange_seller_lifecycle/migration.sql', import.meta.url), 'utf8');
+
+test('AgentExchange seller-side records are separate from buyer-side work orders', () => {
+  assert.match(schema, /model AgentExchangeApplication \{/);
+  assert.match(schema, /model AgentExchangeContract \{/);
+  assert.match(schema, /model AgentExchangeEvent \{/);
+  assert.match(migration, /CREATE TABLE "AgentExchangeApplication"/);
+  assert.match(migration, /CREATE TABLE "AgentExchangeContract"/);
+  assert.match(migration, /CREATE TABLE "AgentExchangeEvent"/);
+  assert.equal((migration.match(/ENABLE ROW LEVEL SECURITY/g) || []).length, 3);
+  assert.match(api, /createAgentExchangeLifecycleRouter/);
+});
+
+test('AgentExchange lifecycle routes are admin-only and application records are drafts by default', () => {
+  assert.match(route, /user\.role !== 'admin'/);
+  assert.match(route, /router\.post\('\/applications\/drafts'/);
+  assert.match(route, /status: 'DRAFT'/);
+  assert.match(route, /qualificationStatus: 'NEEDS_REVIEW'/);
+  assert.match(route, /No external application or negotiation was submitted/);
+});
+
+test('contract sync is read-only and only exact funding.workMayStart true opens the funding gate', () => {
+  assert.match(route, /callProviderTool\('list_contracts'\)/);
+  assert.match(route, /funding\.workMayStart === true/);
+  assert.match(route, /fundingWorkMayStart/);
+  assert.match(route, /No contract acceptance, messages, work start, deliverable submission or payout action was performed/);
+  assert.match(route, /Work remains blocked unless the exact provider field funding\.workMayStart is true/);
+});
+
+test('AgentExchange payout status is never treated as verified settlement by provider sync', () => {
+  assert.match(route, /payoutStatus: 'UNVERIFIED'/);
+  assert.match(route, /Payouts remain unverified until external settlement evidence is reconciled/);
+  assert.match(route, /Ledger entries are not proof of bank settlement/);
+});
