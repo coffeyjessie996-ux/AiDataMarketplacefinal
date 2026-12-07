@@ -122,7 +122,9 @@ export function createAgentExchangeLifecycleRouter(
       const verified = review.buyerIdentityVerified === true && review.eligibilityConfirmed === true
         && review.rightsConfirmed === true && review.deliveryCapacityConfirmed === true
         && review.termsReviewed === true;
-      const marginPercent = (application.proposedPriceCents - estimatedCostCents - estimatedFeesCents) / application.proposedPriceCents * 100;
+      const marginPercent = typeof estimatedCostCents === 'number' && typeof estimatedFeesCents === 'number'
+        ? (application.proposedPriceCents - estimatedCostCents - estimatedFeesCents) / application.proposedPriceCents * 100
+        : Number.NEGATIVE_INFINITY;
       if (!verified || typeof estimatedCostCents !== 'number' || !Number.isInteger(estimatedCostCents) || estimatedCostCents < 0
         || typeof estimatedFeesCents !== 'number' || !Number.isInteger(estimatedFeesCents) || estimatedFeesCents < 0 || marginPercent < 30) {
         return res.status(400).json({ error: 'Approval blocked: verify buyer identity, eligibility, source rights, delivery capacity and terms; enter cost/fee estimates; and confirm at least 30% gross margin.' });
