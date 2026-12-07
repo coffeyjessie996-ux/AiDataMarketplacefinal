@@ -138,6 +138,7 @@ export default function AgentWorkOrdersPage() {
       <nav style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
         <a href="/agents" style={{ color: '#93c5fd' }}>← AI Workforce</a>
         <a href="/agents/opportunities" style={{ color: '#93c5fd' }}>Opportunity research</a>
+        <a href="/agents/security" style={{ color: '#93c5fd' }}>Security & bug bounty</a>
         <a href="/dashboard" style={{ color: '#93c5fd' }}>Dashboard</a>
       </nav>
       <header style={{ marginBottom: 22 }}>
