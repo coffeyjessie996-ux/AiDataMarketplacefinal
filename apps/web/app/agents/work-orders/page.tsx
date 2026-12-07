@@ -82,7 +82,7 @@ export default function AgentWorkOrdersPage() {
     }
   }, []);
   useEffect(() => {
-    void load(); void loadQueue();
+    void load(); void loadQueue(); void loadAgentExchangeLifecycle();
     const timer = window.setInterval(() => { void load(); void loadQueue(); }, 10000);
     return () => window.clearInterval(timer);
   }, [load, loadQueue]);
