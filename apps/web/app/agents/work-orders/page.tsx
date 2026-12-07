@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from 'react';
+import AgentWorkspaceNav from './AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type EventItem = { id: string; eventType: string; note: string; createdAt: string };
@@ -136,12 +137,7 @@ export default function AgentWorkOrdersPage() {
 
   return <main style={{ minHeight: '100vh', padding: '26px 16px', background: '#0b1220', color: '#e5edf8' }}>
     <div style={{ maxWidth: 1120, margin: '0 auto' }}>
-      <nav style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
-        <a href="/agents" style={{ color: '#93c5fd' }}>← AI Workforce</a>
-        <a href="/agents/opportunities" style={{ color: '#93c5fd' }}>Opportunity research</a>
-        <a href="/agents/security" style={{ color: '#93c5fd' }}>Security & bug bounty</a>
-        <a href="/dashboard" style={{ color: '#93c5fd' }}>Dashboard</a>
-      </nav>
+      <AgentWorkspaceNav />
       <header style={{ marginBottom: 22 }}>
         <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>AI WORKFORCE · PRODUCTION PIPELINE</p>
         <h1 style={{ fontSize: 'clamp(28px,5vw,42px)', margin: '8px 0' }}>Agent Service Delivery</h1>
