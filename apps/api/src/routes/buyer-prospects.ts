@@ -429,8 +429,11 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
 
   router.post('/scout/run', async (_req, res) => {
     const user = (_req as AuthReq).user!;
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: 'OpenAI research is not configured in this deployment.' });
+    const openAiKey = process.env.OPENAI_API_KEY;
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!openAiKey && !geminiKey) {
+      return res.status(503).json({ error: 'Research is not configured. Add an OpenAI or Gemini API key to the production API environment.' });
+    }
 
     const now = new Date();
     const utcDayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -518,39 +521,89 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
               sourceRecordUrl: candidate.supplierRecordUrl,
               awardContext: { awardId: candidate.awardId, naicsCode: candidate.naicsCode, naicsDescription: candidate.naicsDescription, awardDescription: candidate.awardDescription, awardingAgency: candidate.awardingAgency },
             };
-            const response = await fetch('https://api.openai.com/v1/chat/completions', {
-              method: 'POST',
-              headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-              signal: AbortSignal.timeout(45000),
-              body: JSON.stringify({
-                model: 'gpt-5-search-api',
-                web_search_options: { search_context_size: 'medium' },
-                max_completion_tokens: 1500,
-                response_format: { type: 'json_object' },
-                messages: [
-                  {
-                    role: 'system',
-                    content: 'You are an evidence-only company research agent. Use public web search. Research the named organization only. Identify its official website, a documented full-time employee count, years operating, and whether public sources explicitly establish relevant operational data assets such as SOPs, project histories, support records, logistics/operations records, or structured datasets. Only return an employeeCount when a source explicitly documents full-time headcount; do not infer it from LinkedIn ranges, total staff estimates, or industry size. Do not infer a data asset from industry alone. If award context or public research indicates defense, intelligence, nuclear, classified, CUI, ITAR/export-controlled, hazardous/radioactive materials, biomedical/clinical/health, financial-account, law-enforcement, critical-infrastructure, or other regulated/sensitive work, set sensitiveOrRegulatedWork=true and hasRelevantData=false; do not qualify those organizations. Do not infer buyer intent, willingness to share data, consent, contract eligibility, or referral acceptance. Do not return personal names, emails, phone numbers, or personal contact details. Use null for any unsupported employee count, years operating, or evidence URL; use false when relevant data assets are not directly documented. Return JSON only with organizationName, website, employeeCount, employeeEvidenceUrl, yearsOperating, operatingEvidenceUrl, hasRelevantData, sensitiveOrRegulatedWork, dataEvidenceUrl, summary, and sources (array of {url, claim}). Every source URL must be a public HTTPS URL you actually opened through web search and cited in the answer. Never fabricate URLs or figures. If the supplier is a government agency, individual, nonprofit, or cannot be matched to a private operating company, return null website, null evidence fields, false, and a short explanation in summary.'
-                  },
-                  { role: 'user', content: JSON.stringify(prompt) },
-                ],
-              }),
-            });
-            if (!response.ok) throw new Error('OpenAI web research request failed: ' + response.status);
+            const researchSystemPrompt = 'You are an evidence-only company research agent. Use public web search. Research the named organization only. Identify its official website, a documented full-time employee count, years operating, and whether public sources explicitly establish relevant operational data assets such as SOPs, project histories, support records, logistics/operations records, or structured datasets. Only return an employeeCount when a source explicitly documents full-time headcount; do not infer it from LinkedIn ranges, total staff estimates, or industry size. Do not infer a data asset from industry alone. If award context or public research indicates defense, intelligence, nuclear, classified, CUI, ITAR/export-controlled, hazardous/radioactive materials, biomedical/clinical/health, financial-account, law-enforcement, critical-infrastructure, or other regulated/sensitive work, set sensitiveOrRegulatedWork=true and hasRelevantData=false; do not qualify those organizations. Do not infer buyer intent, willingness to share data, consent, contract eligibility, or referral acceptance. Do not return personal names, emails, phone numbers, or personal contact details. Use null for any unsupported employee count, years operating, or evidence URL; use false when relevant data assets are not directly documented. Return JSON only with organizationName, website, employeeCount, employeeEvidenceUrl, yearsOperating, operatingEvidenceUrl, hasRelevantData, sensitiveOrRegulatedWork, dataEvidenceUrl, summary, and sources (array of {url, claim}). Every source URL must be a public HTTPS URL you actually opened through web search and cited in the answer. Never fabricate URLs or figures. If the supplier is a government agency, individual, nonprofit, or cannot be matched to a private operating company, return null website, null evidence fields, false, and a short explanation in summary.';
+            let rawResearchText = '';
+            let citedUrls: string[] = [];
+            let researchModel = '';
+
+            if (openAiKey) {
+              try {
+                const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                  method: 'POST',
+                  headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' },
+                  signal: AbortSignal.timeout(45000),
+                  body: JSON.stringify({
+                    model: 'gpt-5-search-api',
+                    web_search_options: { search_context_size: 'medium' },
+                    max_completion_tokens: 1500,
+                    response_format: { type: 'json_object' },
+                    messages: [
+                      { role: 'system', content: researchSystemPrompt },
+                      { role: 'user', content: JSON.stringify(prompt) },
+                    ],
+                  }),
+                });
+                if (!response.ok) throw new Error('OpenAI web research request failed: ' + response.status);
+                const completion = await response.json() as any;
+                const message = completion?.choices?.[0]?.message;
+                if (typeof message?.content !== 'string') throw new Error('OpenAI returned no usable research result.');
+                rawResearchText = message.content;
+                citedUrls = (Array.isArray(message.annotations) ? message.annotations : [])
+                  .flatMap((item: any) => item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []);
+                researchModel = 'gpt-5-search-api';
+              } catch (error) {
+                if (!geminiKey) throw error;
+                console.warn('Buyer prospect scout OpenAI unavailable; using Gemini fallback', error instanceof Error ? error.message : 'unknown error');
+              }
+            }
+
+            if (!rawResearchText && geminiKey) {
+              const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash';
+              const response = await fetch(
+                'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+                {
+                  method: 'POST',
+                  headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
+                  signal: AbortSignal.timeout(45000),
+                  body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: researchSystemPrompt }] },
+                    contents: [{ role: 'user', parts: [{ text: JSON.stringify(prompt) }] }],
+                    tools: [{ google_search: {} }],
+                    generationConfig: { temperature: 0.1, maxOutputTokens: 1800 },
+                  }),
+                },
+              );
+              if (!response.ok) {
+                const providerBody = await response.text().catch(() => '');
+                const diagnostic = providerBody.replaceAll(geminiKey, '[redacted]').replace(/\s+/g, ' ').slice(0, 180);
+                throw new Error('Gemini web research request failed: ' + response.status + ' ' + diagnostic);
+              }
+              const result = await response.json() as any;
+              const candidateResult = result?.candidates?.[0];
+              const parts = Array.isArray(candidateResult?.content?.parts) ? candidateResult.content.parts : [];
+              rawResearchText = parts.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('').trim();
+              const groundingChunks = candidateResult?.groundingMetadata?.groundingChunks || result?.groundingMetadata?.groundingChunks || [];
+              citedUrls = groundingChunks.flatMap((chunk: any) => typeof chunk?.web?.uri === 'string' ? [chunk.web.uri] : []);
+              researchModel = model;
+            }
+
+            if (!rawResearchText) { skipped++; continue; }
             await prisma.$executeRawUnsafe(
               "UPDATE \"SupplierResearchRecord\" SET \"payload\" = jsonb_set(CASE WHEN jsonb_typeof(\"payload\") = 'object' THEN \"payload\" ELSE '{}'::jsonb END, '{buyerProspectScoutAttemptAt}', to_jsonb($1::text), true), \"updatedAt\" = NOW() WHERE \"source\" = 'usaspending.gov' AND LOWER(BTRIM(\"supplierName\")) = LOWER(BTRIM($2))",
               now.toISOString(),
               candidate.supplierName,
             );
 
-            const completion = await response.json() as any;
-            const message = completion?.choices?.[0]?.message;
-            if (typeof message?.content !== 'string') { skipped++; continue; }
-            const research = researchSchema.safeParse(JSON.parse(message.content));
+            const cleanedResearchText = rawResearchText.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
+            let parsedResearch: any;
+            try { parsedResearch = JSON.parse(cleanedResearchText); } catch {
+              skipped++;
+              console.warn('Buyer prospect scout returned unreadable JSON from ' + researchModel);
+              continue;
+            }
+            const research = researchSchema.safeParse(parsedResearch);
             if (!research.success) { skipped++; continue; }
             const data = research.data;
-            const citedUrls = (Array.isArray(message.annotations) ? message.annotations : [])
-              .flatMap((item: any) => item?.type === 'url_citation' && typeof item?.url_citation?.url === 'string' ? [item.url_citation.url] : []);
             const cited = new Set(citedUrls);
             if (!data.website || !data.sources.every(source => cited.has(source.url))) { skipped++; continue; }
             if (!data.sources.some(source => cited.has(source.url) && sameOfficialDomain(data.website, source.url))) { skipped++; continue; }
@@ -594,7 +647,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
               supplierAwardRecordCount: candidate.awardCount,
               supplierAggregateAwardValueUsd: candidate.awardValue,
               researchSource: 'USAspending supplier record + cited public web research',
-              researchModel: 'gpt-5-search-api',
+              researchModel,
               researchedAt: now.toISOString(),
               employeeCount: data.employeeCount,
               employeeEvidenceUrl: data.employeeEvidenceUrl,
