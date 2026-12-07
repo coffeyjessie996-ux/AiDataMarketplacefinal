@@ -7,13 +7,14 @@ const worker = readFileSync(new URL('../src/services/agent-work-order-worker.ts'
 const route = readFileSync(new URL('../src/routes/agent-work-orders.ts', import.meta.url), 'utf8');
 const catalog = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../web/app/agents/work-orders/page.tsx', import.meta.url), 'utf8');
+const securityPage = readFileSync(new URL('../../web/app/agents/security/page.tsx', import.meta.url), 'utf8');
 
 test('workforce exposes broad cross-industry specialist teams and task profiles', () => {
   const teams = [...skillSource.matchAll(/\{ id: '[a-z_]+', name:/g)];
   const profiles = [...skillSource.matchAll(/^  [A-Z_]+: \{ serviceType:/gm)];
   assert.ok(teams.length >= 13, `expected at least 13 specialist teams, got ${teams.length}`);
   assert.ok(profiles.length >= 28, `expected at least 28 service profiles, got ${profiles.length}`);
-  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships']) {
+  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships', 'Security Services & Bug Bounty']) {
     assert.ok(skillSource.includes(domain), `missing specialist domain: ${domain}`);
   }
 });
@@ -55,4 +56,17 @@ test('work-order API and UI expose the expanded service catalog', () => {
   assert.match(page, /PARTNER_PROGRAM_RESEARCH/);
   assert.match(catalog, /specialistTeams/);
   assert.match(catalog, /getAllWorkSkillProfiles/);
+});
+
+
+test('security workforce is scope-gated and does not launch autonomous testing', () => {
+  assert.match(skillSource, /CYBERSECURITY_REVIEW: \{ serviceType: 'CYBERSECURITY_REVIEW', team: 'Security Services & Bug Bounty'/);
+  assert.match(skillSource, /No testing begins without recorded authorization and exact in-scope assets/);
+  assert.match(skillSource, /does not autonomously scan/);
+  assert.match(securityPage, /Save for human qualification review/);
+  assert.match(securityPage, /buyerPermissionConfirmed/);
+  assert.match(securityPage, /Exact in-scope asset/);
+  assert.match(securityPage, /Explicit exclusions/);
+  assert.match(securityPage, /does not initiate testing/);
+  assert.match(securityPage, /agent-work-orders\/agentexchange\/opportunities/);
 });
