@@ -440,7 +440,7 @@ export default function AgentWorkOrdersPage() {
         <h3>Contract offers awaiting your decision</h3>
         {agentExchangeContracts.map(item => {
           const checks = contractChecks[item.id] || { exactScopeConfirmed: false, termsReviewed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, noUnusualLiability: false, contractPrice: '', estimatedCost: '', estimatedFees: '' };
-          const setCheck = (key: keyof typeof checks, value: boolean) => setContractChecks(old => ({ ...old, [item.id]: { ...checks, [key]: value } }));
+          const setCheck = (key: 'exactScopeConfirmed' | 'termsReviewed' | 'rightsConfirmed' | 'deliveryCapacityConfirmed' | 'noUnusualLiability', value: boolean) => setContractChecks(old => ({ ...old, [item.id]: { ...checks, [key]: value } }));
           const approved = item.events?.some((event: any) => event.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE');
           const rejected = item.events?.some((event: any) => event.eventType === 'OWNER_REJECTED_CONTRACT_ACCEPTANCE');
           return <article key={item.id} style={{ border: '1px solid #475569', borderRadius: 9, padding: 12, marginBottom: 10 }}>
