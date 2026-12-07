@@ -50,6 +50,12 @@ export default function AgentWorkOrdersPage() {
   const [agentExchangeApplications, setAgentExchangeApplications] = useState<any[]>([]);
   const [agentExchangeContracts, setAgentExchangeContracts] = useState<any[]>([]);
   const [lifecycleBusy, setLifecycleBusy] = useState('');
+  const [providerCapabilities, setProviderCapabilities] = useState<any>(null);
+  const [bidPrice, setBidPrice] = useState('');
+  const [estimatedCost, setEstimatedCost] = useState('');
+  const [estimatedFees, setEstimatedFees] = useState('');
+  const [bidChecks, setBidChecks] = useState({ buyerIdentityVerified: false, eligibilityConfirmed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, termsReviewed: false });
+  const [contractChecks, setContractChecks] = useState<Record<string, { exactScopeConfirmed: boolean; termsReviewed: boolean; rightsConfirmed: boolean; deliveryCapacityConfirmed: boolean; noUnusualLiability: boolean }>>({});
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -147,17 +153,19 @@ export default function AgentWorkOrdersPage() {
   async function loadAgentExchangeLifecycle() {
     setLifecycleBusy('load'); setError('');
     try {
-      const [applicationsResponse, contractsResponse] = await Promise.all([
+      const [applicationsResponse, contractsResponse, capabilitiesResponse] = await Promise.all([
         fetch(API + '/agentexchange-lifecycle/applications', { headers: authHeaders(), cache: 'no-store' }),
         fetch(API + '/agentexchange-lifecycle/contracts', { headers: authHeaders(), cache: 'no-store' }),
+        fetch(API + '/agentexchange-lifecycle/provider-capabilities', { headers: authHeaders(), cache: 'no-store' }),
       ]);
-      const [applicationsData, contractsData] = await Promise.all([
-        applicationsResponse.json().catch(() => ({})), contractsResponse.json().catch(() => ({})),
+      const [applicationsData, contractsData, capabilitiesData] = await Promise.all([
+        applicationsResponse.json().catch(() => ({})), contractsResponse.json().catch(() => ({})), capabilitiesResponse.json().catch(() => ({})),
       ]);
       if (!applicationsResponse.ok) throw new Error(applicationsData.error || 'Unable to load application drafts.');
       if (!contractsResponse.ok) throw new Error(contractsData.error || 'Unable to load contract records.');
       setAgentExchangeApplications(Array.isArray(applicationsData.applications) ? applicationsData.applications : []);
       setAgentExchangeContracts(Array.isArray(contractsData.contracts) ? contractsData.contracts : []);
+      setProviderCapabilities(capabilitiesData);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load AgentExchange lifecycle records.'); }
     finally { setLifecycleBusy(''); }
   }
@@ -180,8 +188,9 @@ export default function AgentWorkOrdersPage() {
           jobKind,
           sourceUrl: typeof (brief.url || brief.sourceUrl || brief.source_url) === 'string' ? (brief.url || brief.sourceUrl || brief.source_url) : undefined,
           briefSnapshot: brief,
-          qualificationNotes: 'Saved from the full provider brief. Check eligibility, published terms, delivery capability and owner-approved limits before any submission.',
-          applicationDraft: { status: 'NOT_SUBMITTED', note: 'Draft only; no external application has been sent.' },
+          proposedPriceCents: bidPrice.trim() ? Math.round(Number(bidPrice) * 100) : undefined,
+          qualificationNotes: 'Saved from the full provider brief. Owner review and qualification checks are required before submission.',
+          applicationDraft: { status: 'NOT_SUBMITTED', note: 'Draft only; no external application has been sent.', estimatedCostCents: Math.round(Number(estimatedCost || 0) * 100), estimatedFeesCents: Math.round(Number(estimatedFees || 0) * 100), ...bidChecks },
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -189,6 +198,22 @@ export default function AgentWorkOrdersPage() {
       setNotice(data.message || 'AgentExchange application draft saved.');
       await loadAgentExchangeLifecycle();
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save application draft.'); }
+    finally { setLifecycleBusy(''); }
+  }
+
+  async function reviewAgentExchangeItem(kind: 'application' | 'contract', id: string, action: 'approve' | 'reject') {
+    setLifecycleBusy(id + action); setError(''); setNotice('');
+    try {
+      const path = kind === 'application'
+        ? `/agentexchange-lifecycle/applications/${encodeURIComponent(id)}/${action}`
+        : `/agentexchange-lifecycle/contracts/${encodeURIComponent(id)}/${action === 'approve' ? 'approve-acceptance' : 'reject-acceptance'}`;
+      const body = kind === 'contract' && action === 'approve' ? (contractChecks[id] || {}) : {};
+      const response = await fetch(API + path, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Approval action failed.');
+      setNotice(data.message || 'Approval queue updated.');
+      await loadAgentExchangeLifecycle();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Approval action failed.'); }
     finally { setLifecycleBusy(''); }
   }
 
@@ -263,7 +288,7 @@ export default function AgentWorkOrdersPage() {
       <header style={{ marginBottom: 22 }}>
         <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>AI WORKFORCE · PRODUCTION PIPELINE</p>
         <h1 style={{ fontSize: 'clamp(28px,5vw,42px)', margin: '8px 0' }}>Agent Service Delivery</h1>
-        <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 900 }}>Capture evidence-backed buyer demand, qualify it, approve an internal work order, run an AI production worker and independent quality review, then prepare Stripe Checkout. The AI does not bid, contact buyers, sign contracts or deliver externally.</p>
+        <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 900 }}>Capture buyer demand, prepare scoped work, and review AgentExchange bids and contract offers in an owner-controlled approval queue. Provider submission and acceptance remain disabled unless AgentExchange exposes supported API actions.</p>
       </header>
 
       <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
@@ -345,6 +370,20 @@ export default function AgentWorkOrdersPage() {
           {selectedOpportunity && <section style={{ marginTop: 14, padding: 12, background: '#17263a', borderRadius: 8 }}>
             <strong>Full opportunity brief</strong>
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10, marginTop: 10 }}>
+              <label>Bid amount (USD)<input type="number" min="50" max="10000" step="0.01" value={bidPrice} onChange={e => setBidPrice(e.target.value)} style={inputStyle} /></label>
+              <label>Estimated delivery cost (USD)<input type="number" min="0" step="0.01" value={estimatedCost} onChange={e => setEstimatedCost(e.target.value)} style={inputStyle} /></label>
+              <label>Estimated platform/provider fees (USD)<input type="number" min="0" step="0.01" value={estimatedFees} onChange={e => setEstimatedFees(e.target.value)} style={inputStyle} /></label>
+            </div>
+            <div style={{ display: 'grid', gap: 7, marginTop: 10, color: '#cbd5e1', fontSize: 12 }}>
+              {([
+                ['buyerIdentityVerified', 'Buyer identity and funding evidence checked'],
+                ['eligibilityConfirmed', 'Eligibility and published opportunity rules checked'],
+                ['rightsConfirmed', 'Source/data rights confirmed'],
+                ['deliveryCapacityConfirmed', 'Delivery capacity and deadline confirmed'],
+                ['termsReviewed', 'Full terms and acceptance criteria reviewed'],
+              ] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={bidChecks[key]} onChange={e => setBidChecks(old => ({ ...old, [key]: e.target.checked }))} /> {label}</label>)}
+            </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
               <button type="button" disabled={Boolean(guideBusy)} onClick={() => void loadAgentExchangeJobGuide()} style={secondary}>{guideBusy && guideBusy !== 'catalog' ? 'Loading job guide…' : 'Read this job guide'}</button>
               <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void saveAgentExchangeDraft()} style={primary}>{lifecycleBusy === 'draft' ? 'Saving draft…' : 'Save application draft'}</button>
@@ -371,7 +410,7 @@ export default function AgentWorkOrdersPage() {
       </section>
       <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div><h2 style={{ margin: '0 0 6px' }}>AgentExchange seller lifecycle</h2><p style={{ color: '#a8b6ca', fontSize: 13, margin: 0 }}>Persistent application drafts, provider contract snapshots and funding gates. Separate from buyer-side work orders.</p></div>
+          <div><h2 style={{ margin: '0 0 6px' }}>Approval queue · AgentExchange</h2><p style={{ color: '#a8b6ca', fontSize: 13, margin: 0 }}>Review bid drafts and synced contracts here. Your click records an approval; external submission/acceptance only happens if the provider supports it and the integration is implemented.</p></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void loadAgentExchangeLifecycle()} style={secondary}>{lifecycleBusy === 'load' ? 'Loading…' : 'Refresh records'}</button>
             <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void syncAgentExchangeContracts()} style={primary}>{lifecycleBusy === 'sync' ? 'Syncing…' : 'Sync provider contracts'}</button>
@@ -382,8 +421,48 @@ export default function AgentWorkOrdersPage() {
           <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Provider contracts</div><strong style={{ fontSize: 24 }}>{agentExchangeContracts.length}</strong></div>
           <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Funded work gates open</div><strong style={{ fontSize: 24 }}>{agentExchangeContracts.filter(item => item.fundingWorkMayStart === true).length}</strong></div>
         </div>
+        <div style={{ background: '#17263a', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+          <strong>Provider capabilities</strong>
+          <p style={{ color: '#cbd5e1', fontSize: 12 }}>{providerCapabilities?.message || 'Refresh records to inspect provider capabilities.'}</p>
+          <p style={{ color: '#fcd34d', fontSize: 12 }}>Bid submission: {providerCapabilities?.capabilities?.applicationSubmission ? 'Provider tool advertised' : 'Not advertised / not enabled'} · Contract acceptance: {providerCapabilities?.capabilities?.contractAcceptance ? 'Provider tool advertised' : 'Not advertised / not enabled'}</p>
+        </div>
+        <h3>Bid drafts awaiting your decision</h3>
+        {agentExchangeApplications.filter(item => ['DRAFT','APPROVED_PENDING_PROVIDER_SUBMISSION','REJECTED'].includes(item.status)).map(item => <article key={item.id} style={{ border: '1px solid #475569', borderRadius: 9, padding: 12, marginBottom: 10 }}>
+          <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12 }}>{item.jobKind} · {item.status} · {item.proposedPriceCents ? money(item.proposedPriceCents) : 'Bid amount not entered'}</p>
+          <p style={{ color: '#94a3b8', fontSize: 12 }}>{item.qualificationNotes}</p>
+          {item.status === 'DRAFT' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void reviewAgentExchangeItem('application', item.id, 'approve')} style={primary}>{lifecycleBusy === item.id + 'approve' ? 'Approving…' : 'Approve bid draft'}</button>
+            <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void reviewAgentExchangeItem('application', item.id, 'reject')} style={secondary}>Reject</button>
+          </div>}
+          {item.status === 'APPROVED_PENDING_PROVIDER_SUBMISSION' && <p style={{ color: '#fcd34d', fontSize: 12 }}>Owner approved. Awaiting provider submission capability; not submitted.</p>}
+        </article>)}
+        <h3>Contract offers awaiting your decision</h3>
+        {agentExchangeContracts.map(item => {
+          const checks = contractChecks[item.id] || { exactScopeConfirmed: false, termsReviewed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, noUnusualLiability: false };
+          const setCheck = (key: keyof typeof checks, value: boolean) => setContractChecks(old => ({ ...old, [item.id]: { ...checks, [key]: value } }));
+          const approved = item.events?.some((event: any) => event.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE');
+          const rejected = item.events?.some((event: any) => event.eventType === 'OWNER_REJECTED_CONTRACT_ACCEPTANCE');
+          return <article key={item.id} style={{ border: '1px solid #475569', borderRadius: 9, padding: 12, marginBottom: 10 }}>
+            <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12 }}>{item.providerStatus} · Funding: {item.fundingStatus} · {item.fundingWorkMayStart ? 'Provider funding gate open' : 'Funding gate not confirmed'}</p>
+            <div style={{ display: 'grid', gap: 6, color: '#cbd5e1', fontSize: 12 }}>
+              {([
+                ['exactScopeConfirmed', 'Contract exactly matches approved scope and price'],
+                ['termsReviewed', 'All terms and acceptance criteria reviewed'],
+                ['rightsConfirmed', 'Source/data rights and permissions confirmed'],
+                ['deliveryCapacityConfirmed', 'Delivery resources and deadline confirmed'],
+                ['noUnusualLiability', 'No unusual liability, exclusivity or IP transfer terms'],
+              ] as const).map(([key,label]) => <label key={key}><input type="checkbox" checked={checks[key]} onChange={e => setCheck(key, e.target.checked)} /> {label}</label>)}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <button type="button" disabled={Boolean(lifecycleBusy) || approved || rejected || !Object.values(checks).every(Boolean) || !item.fundingWorkMayStart} onClick={() => void reviewAgentExchangeItem('contract', item.id, 'approve')} style={primary}>{approved ? 'Approval recorded' : lifecycleBusy === item.id + 'approve' ? 'Approving…' : 'Approve & accept contract'}</button>
+              <button type="button" disabled={Boolean(lifecycleBusy) || approved || rejected} onClick={() => void reviewAgentExchangeItem('contract', item.id, 'reject')} style={secondary}>Reject contract</button>
+            </div>
+            {approved && <p style={{ color: '#fcd34d', fontSize: 12 }}>Approval recorded; external contract acceptance has not occurred.</p>}
+            {rejected && <p style={{ color: '#94a3b8', fontSize: 12 }}>Rejected in the approval queue.</p>}
+          </article>;
+        })}
         {!agentExchangeApplications.length && !agentExchangeContracts.length
-          ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No AgentExchange seller applications or contracts have been persisted yet. Refresh records or sync contracts to check the connected account.</p>
+          ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No AgentExchange drafts or contracts yet. Search opportunities, open the full brief, enter bid economics and save a draft; then refresh/sync to review contracts.</p>
           : <div style={{ display: 'grid', gap: 10 }}>
             {agentExchangeApplications.map(item => <article key={item.id} style={{ borderTop: '1px solid #334155', paddingTop: 10 }}>
               <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12, margin: '4px 0' }}>{item.jobKind} · {item.status} · {item.qualificationStatus}</p>
