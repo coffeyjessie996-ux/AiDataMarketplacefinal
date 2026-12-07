@@ -1,6 +1,6 @@
 'use client';
 import { useState, type FormEvent, type CSSProperties } from 'react';
-import AgentWorkspaceNav from './AgentWorkspaceNav';
+import AgentWorkspaceNav from '../AgentWorkspaceNav';
 const API=process.env.NEXT_PUBLIC_API_URL||'/api';
 const field:CSSProperties={width:'100%',boxSizing:'border-box',marginTop:6,padding:10,borderRadius:7,border:'1px solid #475569',background:'#0b1220',color:'#e5edf8'};
 const panel:CSSProperties={background:'#101a2b',border:'1px solid #334155',borderRadius:12,padding:18,marginBottom:18};
