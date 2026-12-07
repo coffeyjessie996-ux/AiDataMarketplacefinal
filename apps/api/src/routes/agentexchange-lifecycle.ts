@@ -165,7 +165,7 @@ export function createAgentExchangeLifecycleRouter(
   router.post('/contracts/:id/approve-acceptance', async (req, res) => {
     const user = (req as AuthReq).user!;
     try {
-      const contract = await prisma.agentExchangeContract.findUnique({ where: { id: req.params.id }, include: { events: { orderBy: { createdAt: 'desc' }, take: 1 } } });
+      const contract = await prisma.agentExchangeContract.findUnique({ where: { id: req.params.id }, include: { events: { orderBy: { createdAt: 'desc' } } } });
       const checks = z.object({
         exactScopeConfirmed: z.literal(true), termsReviewed: z.literal(true),
         rightsConfirmed: z.literal(true), deliveryCapacityConfirmed: z.literal(true),
@@ -173,7 +173,7 @@ export function createAgentExchangeLifecycleRouter(
       }).safeParse(req.body);
       if (!checks.success) return res.status(400).json({ error: 'Confirm exact scope, terms, rights, delivery capacity and absence of unusual liability before approval.' });
       if (!contract) return res.status(404).json({ error: 'Provider contract not found.' });
-      if (contract.events[0]?.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE') return res.status(409).json({ error: 'Contract acceptance is already approved and awaiting a supported provider action.' });
+      if (contract.events.some((event) => event.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE')) return res.status(409).json({ error: 'Contract acceptance is already approved and awaiting a supported provider action.' });
       const snapshot = contract.contractSnapshot && typeof contract.contractSnapshot === 'object' && !Array.isArray(contract.contractSnapshot)
         ? contract.contractSnapshot as Record<string, unknown> : {};
       const updated = await prisma.$transaction(async (tx) => {
