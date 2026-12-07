@@ -47,6 +47,9 @@ export default function AgentWorkOrdersPage() {
   const [agentExchangeGuides, setAgentExchangeGuides] = useState<any>(null);
   const [selectedJobGuide, setSelectedJobGuide] = useState<any>(null);
   const [guideBusy, setGuideBusy] = useState('');
+  const [agentExchangeApplications, setAgentExchangeApplications] = useState<any[]>([]);
+  const [agentExchangeContracts, setAgentExchangeContracts] = useState<any[]>([]);
+  const [lifecycleBusy, setLifecycleBusy] = useState('');
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -137,6 +140,68 @@ export default function AgentWorkOrdersPage() {
       setSelectedJobGuide(data);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load the job guide.'); }
     finally { setGuideBusy(''); }
+  }
+
+  async function loadAgentExchangeLifecycle() {
+    setLifecycleBusy('load'); setError('');
+    try {
+      const [applicationsResponse, contractsResponse] = await Promise.all([
+        fetch(API + '/agentexchange-lifecycle/applications', { headers: authHeaders(), cache: 'no-store' }),
+        fetch(API + '/agentexchange-lifecycle/contracts', { headers: authHeaders(), cache: 'no-store' }),
+      ]);
+      const [applicationsData, contractsData] = await Promise.all([
+        applicationsResponse.json().catch(() => ({})), contractsResponse.json().catch(() => ({})),
+      ]);
+      if (!applicationsResponse.ok) throw new Error(applicationsData.error || 'Unable to load application drafts.');
+      if (!contractsResponse.ok) throw new Error(contractsData.error || 'Unable to load contract records.');
+      setAgentExchangeApplications(Array.isArray(applicationsData.applications) ? applicationsData.applications : []);
+      setAgentExchangeContracts(Array.isArray(contractsData.contracts) ? contractsData.contracts : []);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load AgentExchange lifecycle records.'); }
+    finally { setLifecycleBusy(''); }
+  }
+
+  async function saveAgentExchangeDraft() {
+    const brief = selectedOpportunity?.opportunity;
+    const opportunityId = String(selectedOpportunity?.opportunityId || brief?.id || brief?.opportunityId || brief?.opportunity_id || '').trim();
+    const jobKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || '').trim();
+    if (!opportunityId || !jobKind || !brief || typeof brief !== 'object' || Array.isArray(brief)) {
+      setError('The full brief must include an opportunity ID and exact job kind before it can be saved.');
+      return;
+    }
+    setLifecycleBusy('draft'); setError(''); setNotice('');
+    try {
+      const response = await fetch(API + '/agentexchange-lifecycle/applications/drafts', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          providerOpportunityId: opportunityId,
+          title: String(brief.title || brief.name || 'AgentExchange opportunity'),
+          jobKind,
+          sourceUrl: typeof (brief.url || brief.sourceUrl || brief.source_url) === 'string' ? (brief.url || brief.sourceUrl || brief.source_url) : undefined,
+          briefSnapshot: brief,
+          qualificationNotes: 'Saved from the full provider brief. Check eligibility, published terms, delivery capability and owner-approved limits before any submission.',
+          applicationDraft: { status: 'NOT_SUBMITTED', note: 'Draft only; no external application has been sent.' },
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to save application draft.');
+      setNotice(data.message || 'AgentExchange application draft saved.');
+      await loadAgentExchangeLifecycle();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save application draft.'); }
+    finally { setLifecycleBusy(''); }
+  }
+
+  async function syncAgentExchangeContracts() {
+    setLifecycleBusy('sync'); setError(''); setNotice('');
+    try {
+      const response = await fetch(API + '/agentexchange-lifecycle/contracts/sync', {
+        method: 'POST', headers: authHeaders(), body: JSON.stringify({}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to synchronize AgentExchange contracts.');
+      setAgentExchangeContracts(Array.isArray(data.contracts) ? data.contracts : []);
+      setNotice('Read-only sync complete: ' + (data.savedCount || 0) + ' contract record(s) persisted. No work was started.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to synchronize contracts.'); }
+    finally { setLifecycleBusy(''); }
   }
 
   const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
@@ -280,6 +345,7 @@ export default function AgentWorkOrdersPage() {
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
               <button type="button" disabled={Boolean(guideBusy)} onClick={() => void loadAgentExchangeJobGuide()} style={secondary}>{guideBusy && guideBusy !== 'catalog' ? 'Loading job guide…' : 'Read this job guide'}</button>
+              <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void saveAgentExchangeDraft()} style={primary}>{lifecycleBusy === 'draft' ? 'Saving draft…' : 'Save application draft'}</button>
             </div>
             {selectedJobGuide && <section style={{ marginTop: 12, padding: 12, background: '#0b1220', borderRadius: 8 }}>
               <strong>AgentExchange job guide · {selectedJobGuide.jobKind}</strong>
@@ -300,6 +366,34 @@ export default function AgentWorkOrdersPage() {
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 320, overflow: 'auto' }}>{JSON.stringify(agentExchangeStatus, null, 2)}</pre>
           <p style={{ color: '#94a3b8', fontSize: 12 }}>Read-only check. A payout-ready account or displayed balance does not prove that a bank payout has settled.</p>
         </section>}
+      </section>
+      <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div><h2 style={{ margin: '0 0 6px' }}>AgentExchange seller lifecycle</h2><p style={{ color: '#a8b6ca', fontSize: 13, margin: 0 }}>Persistent application drafts, provider contract snapshots and funding gates. Separate from buyer-side work orders.</p></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void loadAgentExchangeLifecycle()} style={secondary}>{lifecycleBusy === 'load' ? 'Loading…' : 'Refresh records'}</button>
+            <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void syncAgentExchangeContracts()} style={primary}>{lifecycleBusy === 'sync' ? 'Syncing…' : 'Sync provider contracts'}</button>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 10, margin: '14px 0' }}>
+          <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Application drafts</div><strong style={{ fontSize: 24 }}>{agentExchangeApplications.length}</strong></div>
+          <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Provider contracts</div><strong style={{ fontSize: 24 }}>{agentExchangeContracts.length}</strong></div>
+          <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Funded work gates open</div><strong style={{ fontSize: 24 }}>{agentExchangeContracts.filter(item => item.fundingWorkMayStart === true).length}</strong></div>
+        </div>
+        {!agentExchangeApplications.length && !agentExchangeContracts.length
+          ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No AgentExchange seller applications or contracts have been persisted yet. Refresh records or sync contracts to check the connected account.</p>
+          : <div style={{ display: 'grid', gap: 10 }}>
+            {agentExchangeApplications.map(item => <article key={item.id} style={{ borderTop: '1px solid #334155', paddingTop: 10 }}>
+              <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12, margin: '4px 0' }}>{item.jobKind} · {item.status} · {item.qualificationStatus}</p>
+              <p style={{ color: '#94a3b8', fontSize: 12 }}>{item.providerApplicationId ? 'Provider application ID recorded' : 'Draft only — not submitted'}</p>
+            </article>)}
+            {agentExchangeContracts.map(item => <article key={item.id} style={{ borderTop: '1px solid #334155', paddingTop: 10 }}>
+              <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12, margin: '4px 0' }}>{item.providerStatus} · Funding: {item.fundingStatus}</p>
+              <p style={{ color: item.fundingWorkMayStart ? '#86efac' : '#fcd34d', fontSize: 12 }}>{item.fundingWorkMayStart ? 'Provider confirms work may start — qualification and internal approval still apply.' : 'Work blocked: provider funding gate is not confirmed.'}</p>
+              <p style={{ color: '#94a3b8', fontSize: 12 }}>Payout: {item.payoutStatus || 'UNVERIFIED'} · Ledger status is not proof of bank settlement.</p>
+            </article>)}
+          </div>}
+        <p style={{ color: '#94a3b8', fontSize: 12, marginBottom: 0 }}>Contract sync is read-only. No application, negotiation, contract acceptance, work start, delivery or payout is initiated by these controls.</p>
       </section>
       {queue && <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
