@@ -78,13 +78,13 @@ test('AgentExchange search accepts nested opportunity payloads and keeps provide
 });
 
 test('AgentExchange marketplace and per-job guides are retrieved read-only with schema-aware argument mapping', () => {
-  assert.match(route, /router\\.get\\('\\/agentexchange\\/guides'/);
-  assert.match(route, /get_marketplace_guide/);
-  assert.match(route, /list_job_kinds/);
-  assert.match(route, /router\\.get\\('\\/agentexchange\\/job-guide\\/:jobKind'/);
-  assert.match(route, /get_job_guide/);
-  assert.match(route, /\['jobKind', 'job_kind', 'kind', 'name'\]/);
-  assert.match(route, /funding\\.workMayStart/);
+  assert.ok(route.includes("router.get('/agentexchange/guides'"));
+  assert.ok(route.includes('get_marketplace_guide'));
+  assert.ok(route.includes('list_job_kinds'));
+  assert.ok(route.includes("router.get('/agentexchange/job-guide/:jobKind'"));
+  assert.ok(route.includes('get_job_guide'));
+  assert.ok(route.includes("['jobKind', 'job_kind', 'kind', 'name']"));
+  assert.ok(route.includes('funding.workMayStart'));
   assert.match(page, /Load marketplace guides/);
   assert.match(page, /Read this job guide/);
   assert.match(page, /selectedJobGuide/);
