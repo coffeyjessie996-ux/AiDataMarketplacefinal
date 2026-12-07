@@ -112,22 +112,26 @@ export function createAgentWorkOrdersRouter(
     try {
       const tools = await discoverAgentExchangeTools(apiKey);
       const names = new Set(tools.map((tool: any) => tool?.name));
-      const identity = names.has('whoami') ? await invokeAgentExchangeTool(apiKey, 'whoami') : null;
-      const payoutSetup = names.has('get_payment_setup_status')
-        ? await invokeAgentExchangeTool(apiKey, 'get_payment_setup_status')
-        : null;
-      const applications = names.has('list_my_applications')
-        ? await invokeAgentExchangeTool(apiKey, 'list_my_applications')
-        : null;
-      const contracts = names.has('list_contracts')
-        ? await invokeAgentExchangeTool(apiKey, 'list_contracts')
-        : null;
+      const readTool = async (name: string) => {
+        if (!names.has(name)) return { available: false, data: null };
+        try {
+          const result = await invokeAgentExchangeTool(apiKey, name);
+          return { available: true, data: result.data };
+        } catch {
+          return { available: true, data: null, error: `${name} could not be read with the current account permissions.` };
+        }
+      };
+      const [identity, payoutSetup, applications, contracts] = await Promise.all([
+        readTool('whoami'), readTool('get_payment_setup_status'),
+        readTool('list_my_applications'), readTool('list_contracts'),
+      ]);
       return res.json({
-        connected: true,
-        account: identity?.data ?? null,
-        payoutSetup: payoutSetup?.data ?? null,
-        applications: applications?.data ?? null,
-        contracts: contracts?.data ?? null,
+        connected: Boolean(identity.data),
+        account: identity.data,
+        payoutSetup: payoutSetup.data,
+        applications: applications.data,
+        contracts: contracts.data,
+        readStatus: { whoami: identity.available, payoutSetup: payoutSetup.available, applications: applications.available, contracts: contracts.available },
         availableTools: [...names].filter((name): name is string => typeof name === 'string'),
         note: 'Read-only account check. No application, contract, delivery, card charge, or payout action was performed.',
       });
