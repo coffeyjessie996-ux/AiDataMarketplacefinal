@@ -39,3 +39,14 @@ test('AgentExchange payout status is never treated as verified settlement by pro
   assert.match(route, /Payouts remain unverified until external settlement evidence is reconciled/);
   assert.match(route, /Ledger entries are not proof of bank settlement/);
 });
+
+const page = readFileSync(new URL('../../web/app/agents/work-orders/page.tsx', import.meta.url), 'utf8');
+
+test('AgentExchange workbench can persist application drafts and refresh contract funding records', () => {
+  assert.match(page, /Save application draft/);
+  assert.match(page, /agentexchange-lifecycle\/applications\/drafts/);
+  assert.match(page, /Sync provider contracts/);
+  assert.match(page, /agentexchange-lifecycle\/contracts\/sync/);
+  assert.match(page, /fundingWorkMayStart === true/);
+  assert.match(page, /Ledger status is not proof of bank settlement/);
+});
