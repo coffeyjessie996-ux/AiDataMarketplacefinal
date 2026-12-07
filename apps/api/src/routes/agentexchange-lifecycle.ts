@@ -115,6 +115,18 @@ export function createAgentExchangeLifecycleRouter(
       if (application.providerApplicationId || application.submittedAt) return res.status(409).json({ error: 'This application has already been submitted.' });
       if (application.status === 'REJECTED') return res.status(409).json({ error: 'A rejected application cannot be approved.' });
       if (!application.proposedPriceCents || application.proposedPriceCents > 1000000) return res.status(400).json({ error: 'A proposed price of $10,000 or less is required before approval.' });
+      const review = application.applicationDraft && typeof application.applicationDraft === 'object' && !Array.isArray(application.applicationDraft)
+        ? application.applicationDraft as Record<string, unknown> : {};
+      const estimatedCostCents = Number(review.estimatedCostCents);
+      const estimatedFeesCents = Number(review.estimatedFeesCents);
+      const verified = review.buyerIdentityVerified === true && review.eligibilityConfirmed === true
+        && review.rightsConfirmed === true && review.deliveryCapacityConfirmed === true
+        && review.termsReviewed === true;
+      const marginPercent = (application.proposedPriceCents - estimatedCostCents - estimatedFeesCents) / application.proposedPriceCents * 100;
+      if (!verified || !Number.isInteger(estimatedCostCents) || estimatedCostCents < 0
+        || !Number.isInteger(estimatedFeesCents) || estimatedFeesCents < 0 || marginPercent < 30) {
+        return res.status(400).json({ error: 'Approval blocked: verify buyer identity, eligibility, source rights, delivery capacity and terms; enter cost/fee estimates; and confirm at least 30% gross margin.' });
+      }
       const updated = await prisma.$transaction(async (tx) => {
         const saved = await tx.agentExchangeApplication.update({
           where: { id: application.id },
@@ -154,6 +166,12 @@ export function createAgentExchangeLifecycleRouter(
     const user = (req as AuthReq).user!;
     try {
       const contract = await prisma.agentExchangeContract.findUnique({ where: { id: req.params.id }, include: { events: { orderBy: { createdAt: 'desc' }, take: 1 } } });
+      const checks = z.object({
+        exactScopeConfirmed: z.literal(true), termsReviewed: z.literal(true),
+        rightsConfirmed: z.literal(true), deliveryCapacityConfirmed: z.literal(true),
+        noUnusualLiability: z.literal(true),
+      }).safeParse(req.body);
+      if (!checks.success) return res.status(400).json({ error: 'Confirm exact scope, terms, rights, delivery capacity and absence of unusual liability before approval.' });
       if (!contract) return res.status(404).json({ error: 'Provider contract not found.' });
       if (contract.events[0]?.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE') return res.status(409).json({ error: 'Contract acceptance is already approved and awaiting a supported provider action.' });
       const snapshot = contract.contractSnapshot && typeof contract.contractSnapshot === 'object' && !Array.isArray(contract.contractSnapshot)
