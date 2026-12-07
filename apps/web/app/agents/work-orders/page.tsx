@@ -55,7 +55,7 @@ export default function AgentWorkOrdersPage() {
   const [estimatedCost, setEstimatedCost] = useState('');
   const [estimatedFees, setEstimatedFees] = useState('');
   const [bidChecks, setBidChecks] = useState({ buyerIdentityVerified: false, eligibilityConfirmed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, termsReviewed: false });
-  const [contractChecks, setContractChecks] = useState<Record<string, { exactScopeConfirmed: boolean; termsReviewed: boolean; rightsConfirmed: boolean; deliveryCapacityConfirmed: boolean; noUnusualLiability: boolean }>>({});
+  const [contractChecks, setContractChecks] = useState<Record<string, { exactScopeConfirmed: boolean; termsReviewed: boolean; rightsConfirmed: boolean; deliveryCapacityConfirmed: boolean; noUnusualLiability: boolean; contractPrice: string; estimatedCost: string; estimatedFees: string }>>({});
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -190,7 +190,7 @@ export default function AgentWorkOrdersPage() {
           briefSnapshot: brief,
           proposedPriceCents: bidPrice.trim() ? Math.round(Number(bidPrice) * 100) : undefined,
           qualificationNotes: 'Saved from the full provider brief. Owner review and qualification checks are required before submission.',
-          applicationDraft: { status: 'NOT_SUBMITTED', note: 'Draft only; no external application has been sent.', estimatedCostCents: Math.round(Number(estimatedCost || 0) * 100), estimatedFeesCents: Math.round(Number(estimatedFees || 0) * 100), ...bidChecks },
+          applicationDraft: { status: 'NOT_SUBMITTED', note: 'Draft only; no external application has been sent.', estimatedCostCents: estimatedCost.trim() ? Math.round(Number(estimatedCost) * 100) : null, estimatedFeesCents: estimatedFees.trim() ? Math.round(Number(estimatedFees) * 100) : null, ...bidChecks },
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -207,7 +207,8 @@ export default function AgentWorkOrdersPage() {
       const path = kind === 'application'
         ? `/agentexchange-lifecycle/applications/${encodeURIComponent(id)}/${action}`
         : `/agentexchange-lifecycle/contracts/${encodeURIComponent(id)}/${action === 'approve' ? 'approve-acceptance' : 'reject-acceptance'}`;
-      const body = kind === 'contract' && action === 'approve' ? (contractChecks[id] || {}) : {};
+      const review = contractChecks[id];
+      const body = kind === 'contract' && action === 'approve' && review ? { ...review, contractPriceCents: Math.round(Number(review.contractPrice) * 100), estimatedCostCents: Math.round(Number(review.estimatedCost) * 100), estimatedFeesCents: Math.round(Number(review.estimatedFees) * 100) } : {};
       const response = await fetch(API + path, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Approval action failed.');
@@ -438,12 +439,17 @@ export default function AgentWorkOrdersPage() {
         </article>)}
         <h3>Contract offers awaiting your decision</h3>
         {agentExchangeContracts.map(item => {
-          const checks = contractChecks[item.id] || { exactScopeConfirmed: false, termsReviewed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, noUnusualLiability: false };
+          const checks = contractChecks[item.id] || { exactScopeConfirmed: false, termsReviewed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, noUnusualLiability: false, contractPrice: '', estimatedCost: '', estimatedFees: '' };
           const setCheck = (key: keyof typeof checks, value: boolean) => setContractChecks(old => ({ ...old, [item.id]: { ...checks, [key]: value } }));
           const approved = item.events?.some((event: any) => event.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE');
           const rejected = item.events?.some((event: any) => event.eventType === 'OWNER_REJECTED_CONTRACT_ACCEPTANCE');
           return <article key={item.id} style={{ border: '1px solid #475569', borderRadius: 9, padding: 12, marginBottom: 10 }}>
             <strong>{item.title}</strong><p style={{ color: '#cbd5e1', fontSize: 12 }}>{item.providerStatus} · Funding: {item.fundingStatus} · {item.fundingWorkMayStart ? 'Provider funding gate open' : 'Funding gate not confirmed'}</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8, margin: '10px 0' }}>
+              <label>Contract value (USD)<input type="number" min="0.01" max="10000" step="0.01" value={checks.contractPrice} onChange={e => setContractChecks(old => ({ ...old, [item.id]: { ...checks, contractPrice: e.target.value } }))} style={inputStyle} /></label>
+              <label>Estimated delivery cost (USD)<input type="number" min="0" step="0.01" value={checks.estimatedCost} onChange={e => setContractChecks(old => ({ ...old, [item.id]: { ...checks, estimatedCost: e.target.value } }))} style={inputStyle} /></label>
+              <label>Estimated fees (USD)<input type="number" min="0" step="0.01" value={checks.estimatedFees} onChange={e => setContractChecks(old => ({ ...old, [item.id]: { ...checks, estimatedFees: e.target.value } }))} style={inputStyle} /></label>
+            </div>
             <div style={{ display: 'grid', gap: 6, color: '#cbd5e1', fontSize: 12 }}>
               {([
                 ['exactScopeConfirmed', 'Contract exactly matches approved scope and price'],
@@ -454,7 +460,7 @@ export default function AgentWorkOrdersPage() {
               ] as const).map(([key,label]) => <label key={key}><input type="checkbox" checked={checks[key]} onChange={e => setCheck(key, e.target.checked)} /> {label}</label>)}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-              <button type="button" disabled={Boolean(lifecycleBusy) || approved || rejected || !Object.values(checks).every(Boolean) || !item.fundingWorkMayStart} onClick={() => void reviewAgentExchangeItem('contract', item.id, 'approve')} style={primary}>{approved ? 'Approval recorded' : lifecycleBusy === item.id + 'approve' ? 'Approving…' : 'Approve & accept contract'}</button>
+              <button type="button" disabled={Boolean(lifecycleBusy) || approved || rejected || !['exactScopeConfirmed','termsReviewed','rightsConfirmed','deliveryCapacityConfirmed','noUnusualLiability'].every(key => checks[key as keyof typeof checks] === true) || !checks.contractPrice.trim() || !checks.estimatedCost.trim() || !checks.estimatedFees.trim() || !item.fundingWorkMayStart} onClick={() => void reviewAgentExchangeItem('contract', item.id, 'approve')} style={primary}>{approved ? 'Approval recorded' : lifecycleBusy === item.id + 'approve' ? 'Approving…' : 'Approve & accept contract'}</button>
               <button type="button" disabled={Boolean(lifecycleBusy) || approved || rejected} onClick={() => void reviewAgentExchangeItem('contract', item.id, 'reject')} style={secondary}>Reject contract</button>
             </div>
             {approved && <p style={{ color: '#fcd34d', fontSize: 12 }}>Approval recorded; external contract acceptance has not occurred.</p>}
