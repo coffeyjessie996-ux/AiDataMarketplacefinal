@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent, type CSSProperties } from 'react';
-import AgentWorkspaceNav from './AgentWorkspaceNav';
+import AgentWorkspaceNav from '../AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type EventItem = { id: string; eventType: string; note: string; createdAt: string };
