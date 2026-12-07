@@ -117,14 +117,14 @@ export function createAgentExchangeLifecycleRouter(
       if (!application.proposedPriceCents || application.proposedPriceCents > 1000000) return res.status(400).json({ error: 'A proposed price of $10,000 or less is required before approval.' });
       const review = application.applicationDraft && typeof application.applicationDraft === 'object' && !Array.isArray(application.applicationDraft)
         ? application.applicationDraft as Record<string, unknown> : {};
-      const estimatedCostCents = Number(review.estimatedCostCents);
-      const estimatedFeesCents = Number(review.estimatedFeesCents);
+      const estimatedCostCents = review.estimatedCostCents;
+      const estimatedFeesCents = review.estimatedFeesCents;
       const verified = review.buyerIdentityVerified === true && review.eligibilityConfirmed === true
         && review.rightsConfirmed === true && review.deliveryCapacityConfirmed === true
         && review.termsReviewed === true;
       const marginPercent = (application.proposedPriceCents - estimatedCostCents - estimatedFeesCents) / application.proposedPriceCents * 100;
-      if (!verified || !Number.isInteger(estimatedCostCents) || estimatedCostCents < 0
-        || !Number.isInteger(estimatedFeesCents) || estimatedFeesCents < 0 || marginPercent < 30) {
+      if (!verified || typeof estimatedCostCents !== 'number' || !Number.isInteger(estimatedCostCents) || estimatedCostCents < 0
+        || typeof estimatedFeesCents !== 'number' || !Number.isInteger(estimatedFeesCents) || estimatedFeesCents < 0 || marginPercent < 30) {
         return res.status(400).json({ error: 'Approval blocked: verify buyer identity, eligibility, source rights, delivery capacity and terms; enter cost/fee estimates; and confirm at least 30% gross margin.' });
       }
       const updated = await prisma.$transaction(async (tx) => {
@@ -170,8 +170,13 @@ export function createAgentExchangeLifecycleRouter(
         exactScopeConfirmed: z.literal(true), termsReviewed: z.literal(true),
         rightsConfirmed: z.literal(true), deliveryCapacityConfirmed: z.literal(true),
         noUnusualLiability: z.literal(true),
+        contractPriceCents: z.number().int().min(1).max(1000000),
+        estimatedCostCents: z.number().int().min(0),
+        estimatedFeesCents: z.number().int().min(0),
       }).safeParse(req.body);
-      if (!checks.success) return res.status(400).json({ error: 'Confirm exact scope, terms, rights, delivery capacity and absence of unusual liability before approval.' });
+      if (!checks.success) return res.status(400).json({ error: 'Confirm all review checks and enter contract value, delivery cost and fees. Contract value must not exceed $10,000.' });
+      const grossMarginPercent = (checks.data.contractPriceCents - checks.data.estimatedCostCents - checks.data.estimatedFeesCents) / checks.data.contractPriceCents * 100;
+      if (grossMarginPercent < 30) return res.status(400).json({ error: 'Contract acceptance blocked: estimated gross margin must be at least 30% after costs and fees.' });
       if (!contract) return res.status(404).json({ error: 'Provider contract not found.' });
       if (contract.events.some((event) => event.eventType === 'OWNER_APPROVED_CONTRACT_ACCEPTANCE')) return res.status(409).json({ error: 'Contract acceptance is already approved and awaiting a supported provider action.' });
       const snapshot = contract.contractSnapshot && typeof contract.contractSnapshot === 'object' && !Array.isArray(contract.contractSnapshot)
