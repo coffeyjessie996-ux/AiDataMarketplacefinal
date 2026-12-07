@@ -76,3 +76,18 @@ test('AgentExchange search accepts nested opportunity payloads and keeps provide
   assert.match(page, /marketplaceQuery/);
   assert.match(page, /AgentExchange search terms/);
 });
+
+test('AgentExchange supports read-only account and full-brief verification before application', () => {
+  assert.match(route, /router\.get\('\/agentexchange\/account-status'/);
+  assert.match(route, /whoami/);
+  assert.match(route, /get_payment_setup_status/);
+  assert.match(route, /list_my_applications/);
+  assert.match(route, /list_contracts/);
+  assert.match(route, /router\.get\('\/agentexchange\/opportunities\/:opportunityId'/);
+  assert.match(route, /get_opportunity/);
+  assert.match(route, /opportunityId, opportunity: detail\.data/);
+  assert.match(route, /Read-only account check/);
+  assert.match(page, /Verify account & payouts/);
+  assert.match(page, /Open full brief/);
+  assert.match(page, /No application has been sent/);
+});
