@@ -318,6 +318,69 @@ model OpportunityScoutScanItem {
   @@index([itemId, observedAt])
 }
 
+
+model AgentExchangeApplication {
+  id                    String   @id @default(cuid())
+  providerOpportunityId String   @unique
+  title                 String
+  jobKind               String
+  sourceUrl             String?
+  briefSnapshot         Json
+  proposedPriceCents    Int?
+  qualificationStatus   String   @default("UNREVIEWED")
+  qualificationNotes   String   @default("")
+  status                String   @default("DRAFT")
+  applicationDraft      Json?
+  providerApplicationId String?  @unique
+  submittedAt           DateTime?
+  contracts             AgentExchangeContract[]
+  events                AgentExchangeEvent[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([qualificationStatus, updatedAt])
+}
+
+model AgentExchangeContract {
+  id                    String   @id @default(cuid())
+  providerContractId    String   @unique
+  applicationId         String?
+  application           AgentExchangeApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  title                 String
+  providerStatus        String   @default("UNKNOWN")
+  fundingStatus         String   @default("UNKNOWN")
+  fundingWorkMayStart   Boolean  @default(false)
+  contractSnapshot      Json
+  workStartedAt         DateTime?
+  deliverableStatus     String   @default("NOT_STARTED")
+  payoutStatus          String   @default("UNVERIFIED")
+  payoutAmountCents     Int?
+  payoutSettledAt       DateTime?
+  events                AgentExchangeEvent[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([fundingWorkMayStart, providerStatus])
+  @@index([payoutStatus, updatedAt])
+}
+
+model AgentExchangeEvent {
+  id          String   @id @default(cuid())
+  applicationId String?
+  application AgentExchangeApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  contractId  String?
+  contract    AgentExchangeContract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  eventType   String
+  note        String   @default("")
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([applicationId, createdAt])
+  @@index([contractId, createdAt])
+}
+
 enum LeadStage {
   NEW
   QUALIFIED
