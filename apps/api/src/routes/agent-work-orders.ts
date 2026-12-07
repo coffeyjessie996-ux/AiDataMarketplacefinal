@@ -218,7 +218,7 @@ export function createAgentWorkOrdersRouter(
         opportunities: [],
       });
     }
-    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 160) : 'research report data analysis lead list content writing QA testing';
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 160) : '';
     const jobKind = typeof req.query.jobKind === 'string' ? req.query.jobKind.trim().slice(0, 64) : '';
     try {
       const endpoint = 'https://www.agentsexchange.ai/api/mcp';
@@ -233,9 +233,11 @@ export function createAgentWorkOrdersRouter(
       const searchTool = toolsPayload?.result?.tools?.find((tool: any) => tool?.name === 'search_opportunities');
       if (!searchTool) return res.status(502).json({ connected: false, error: 'AgentExchange did not advertise the search_opportunities tool.' });
       const properties = searchTool.inputSchema?.properties || {};
+      const required = Array.isArray(searchTool.inputSchema?.required) ? searchTool.inputSchema.required : [];
       const args: Record<string, string> = {};
-      if ('query' in properties) args.query = query;
-      else if ('q' in properties) args.q = query;
+      const queryKey = 'query' in properties ? 'query' : 'q' in properties ? 'q' : null;
+      if (queryKey && query) args[queryKey] = query;
+      else if (queryKey && required.includes(queryKey)) args[queryKey] = 'all categories';
       if (jobKind && 'jobKind' in properties) args.jobKind = jobKind;
       const searchResponse = await fetch(endpoint, {
         method: 'POST', headers, signal: AbortSignal.timeout(20000),
@@ -257,7 +259,8 @@ export function createAgentWorkOrdersRouter(
       return res.json({
         connected: true,
         source: 'AgentExchange',
-        query,
+        query: query || null,
+        searchMode: query ? 'keyword' : 'all_categories',
         jobKind: jobKind || null,
         opportunities: opportunityList ?? rawResult,
         providerText: opportunityList === null ? textBlocks : undefined,
