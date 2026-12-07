@@ -6,7 +6,7 @@ import { PostgresRateLimitStore } from '../lib/postgres-rate-limit-store';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from '../services/research-records';
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
-import { processQueuedAgentWorkOrder, verifyOpenAiWorkerCredential } from '../services/agent-work-order-worker';
+import { processQueuedAgentWorkOrder, verifyWorkerCredential } from '../services/agent-work-order-worker';
 import { scoreBuyerIntent } from '../services/buyer-intent';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
@@ -738,7 +738,7 @@ export function createCronRouter(prisma: PrismaClient) {
     if (!secret) return res.status(503).json({ error: 'Scheduled agent production is not configured: CRON_SECRET is missing.' });
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled agent production request.' });
     if (process.env.AGENT_WORK_QUEUE_ENABLED !== 'true') {
-      return res.json({ ok: true, skipped: true, reason: 'Agent work queue is paused. Enable it only after verifying the production OpenAI key and worker budget.' });
+      return res.json({ ok: true, skipped: true, reason: 'Agent work queue is paused. Enable it only after verifying a production OpenAI or Gemini key and worker budget.' });
     }
     const now = new Date();
     const staleBefore = new Date(now.getTime() - 4 * 60 * 1000);
@@ -768,12 +768,10 @@ export function createCronRouter(prisma: PrismaClient) {
         }
       }
 
-      // Recovery above is always allowed; the daily cap applies only to actual started attempts.
-      // Validate the Production key without spending model tokens or claiming a new job.
-      await verifyOpenAiWorkerCredential();
+      // Recovery above is always allowed; queued records do not count as started attempts.
       const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
       const dailyAttempts = await prisma.agentTaskRun.count({
-        where: { agentType: 'work_order_queue', startedAt: { gte: dayStart } },
+        where: { agentType: 'work_order_queue', status: { in: ['RUNNING', 'COMPLETED'] }, startedAt: { gte: dayStart } },
       });
       if (dailyAttempts >= 1) return res.json({ ok: true, capped: true, dailyLimit: 1, message: 'Daily production worker limit reached; remaining work waits until the next UTC day.' });
 
@@ -782,6 +780,8 @@ export function createCronRouter(prisma: PrismaClient) {
         orderBy: { createdAt: 'asc' }, select: { id: true, taskName: true },
       });
       if (!candidate) return res.json({ ok: true, idle: true, recoveredStaleClaims: stale.length, message: 'No approved work is waiting in the queue.' });
+      // Check provider access only when an approved job is actually waiting; this preflight does not spend model tokens.
+      await verifyWorkerCredential();
       const match = /^work_order:([^:]+):attempt:([0-9]+)$/.exec(candidate.taskName);
       if (!match) {
         await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'FAILED', message: 'Queue task identifier was invalid.', recordsFailed: 1, completedAt: now } });
