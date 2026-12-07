@@ -39,7 +39,7 @@ function estimateBidEconomics(brief: any) {
     budget = Number(rawBudget);
     source = 'posted opportunity budget';
   } else if (typeof rawBudget === 'string') {
-    const amounts = rawBudget.match(/\\d[\\d,]*(?:\\.\\d{1,2})?/g)?.map((value: string) => Number(value.replace(/,/g, ''))).filter((value: number) => value > 0) ?? [];
+    const amounts = rawBudget.match(/\d[\d,]*(?:\.\d{1,2})?/g)?.map((value: string) => Number(value.replace(/,/g, ''))).filter((value: number) => value > 0) ?? [];
     if (amounts.length) {
       budget = amounts.length > 1 ? (Math.min(...amounts) + Math.max(...amounts)) / 2 : amounts[0];
       source = 'posted opportunity budget range';
