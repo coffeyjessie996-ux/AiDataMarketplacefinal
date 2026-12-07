@@ -768,12 +768,10 @@ export function createCronRouter(prisma: PrismaClient) {
         }
       }
 
-      // Recovery above is always allowed; the daily cap applies only to actual started attempts.
-      // Validate the Production key without spending model tokens or claiming a new job.
-      await verifyWorkerCredential();
+      // Recovery above is always allowed; queued records do not count as started attempts.
       const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
       const dailyAttempts = await prisma.agentTaskRun.count({
-        where: { agentType: 'work_order_queue', startedAt: { gte: dayStart } },
+        where: { agentType: 'work_order_queue', status: { in: ['RUNNING', 'COMPLETED'] }, startedAt: { gte: dayStart } },
       });
       if (dailyAttempts >= 1) return res.json({ ok: true, capped: true, dailyLimit: 1, message: 'Daily production worker limit reached; remaining work waits until the next UTC day.' });
 
@@ -782,6 +780,8 @@ export function createCronRouter(prisma: PrismaClient) {
         orderBy: { createdAt: 'asc' }, select: { id: true, taskName: true },
       });
       if (!candidate) return res.json({ ok: true, idle: true, recoveredStaleClaims: stale.length, message: 'No approved work is waiting in the queue.' });
+      // Check provider access only when an approved job is actually waiting; this preflight does not spend model tokens.
+      await verifyWorkerCredential();
       const match = /^work_order:([^:]+):attempt:([0-9]+)$/.exec(candidate.taskName);
       if (!match) {
         await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'FAILED', message: 'Queue task identifier was invalid.', recordsFailed: 1, completedAt: now } });
