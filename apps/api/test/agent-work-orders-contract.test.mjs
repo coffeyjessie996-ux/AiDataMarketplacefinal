@@ -104,3 +104,11 @@ test('AgentExchange supports read-only account and full-brief verification befor
   assert.match(page, /Open full brief/);
   assert.match(page, /No application has been sent/);
 });
+
+
+test('AgentExchange search defaults to broad marketplace discovery instead of research-only filtering', () => {
+  assert.match(page, /marketplaceQuery, setMarketplaceQuery\] = useState\(''\)/);
+  assert.match(page, /const searchUrl =/);
+  assert.match(page, /searchTerm \? `\?q=/);
+  assert.match(page, /Blank = all categories/);
+});
