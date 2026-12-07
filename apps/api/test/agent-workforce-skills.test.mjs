@@ -61,8 +61,8 @@ test('work-order API and UI expose the expanded service catalog', () => {
 
 test('security workforce is scope-gated and does not launch autonomous testing', () => {
   assert.match(skillSource, /CYBERSECURITY_REVIEW: \{ serviceType: 'CYBERSECURITY_REVIEW', team: 'Security Services & Bug Bounty'/);
-  assert.match(skillSource, /No testing begins without recorded authorization, exact in-scope assets/);
-  assert.match(skillSource, /no autonomous scan/);
+  assert.match(skillSource, /No testing begins without recorded authorization and exact in-scope assets/);
+  assert.match(skillSource, /does not autonomously scan/);
   assert.match(securityPage, /Save for human qualification review/);
   assert.match(securityPage, /buyerPermissionConfirmed/);
   assert.match(securityPage, /Exact in-scope asset/);
