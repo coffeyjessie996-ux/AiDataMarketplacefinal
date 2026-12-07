@@ -59,6 +59,11 @@ test('buyer prospect page displays official partner channels and requires source
 test('AI scout uses evidence-backed public research with a concurrency-safe daily cap', () => {
   assert.match(route, /router\.post\('\/scout\/run'/);
   assert.match(route, /gpt-5-search-api/);
+  assert.match(route, /GEMINI_API_KEY/);
+  assert.match(route, /GEMINI_BUYER_EVIDENCE_MODEL/);
+  assert.match(route, /google_search: \{\}/);
+  assert.match(route, /researchModel = model/);
+  assert.match(route, /if \(!openAiKey && !geminiKey\)/);
   assert.match(route, /buyerProspectScoutAttemptAt/);
   assert.match(route, /usaspending\.gov/);
   assert.match(route, /status: \{ in: \['RUNNING', 'COMPLETED', 'FAILED'\] \}/);
