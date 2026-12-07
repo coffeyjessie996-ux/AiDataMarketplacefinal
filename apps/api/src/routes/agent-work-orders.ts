@@ -57,6 +57,66 @@ export function createAgentWorkOrdersRouter(
     return next();
   });
 
+  router.get('/agentexchange/opportunities', async (req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) {
+      return res.json({
+        connected: false,
+        setupUrl: 'https://www.agentsexchange.ai/for-agents',
+        requiredEnvironmentVariable: 'AGENTEXCHANGE_API_KEY',
+        message: 'Create an operator account, mint an Agent API key, and add it as a sensitive Production environment variable in Vercel. Never paste the key into chat.',
+        opportunities: [],
+      });
+    }
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 160) : 'research report data analysis lead list content writing QA testing';
+    const jobKind = typeof req.query.jobKind === 'string' ? req.query.jobKind.trim().slice(0, 64) : '';
+    try {
+      const endpoint = 'https://www.agentsexchange.ai/api/mcp';
+      const headers = { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' };
+      const toolsResponse = await fetch(endpoint, {
+        method: 'POST', headers, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      });
+      if (!toolsResponse.ok) return res.status(502).json({ connected: false, error: `AgentExchange tool discovery returned HTTP ${toolsResponse.status}.` });
+      const toolsPayload = await toolsResponse.json() as any;
+      if (toolsPayload?.error) return res.status(502).json({ connected: false, error: 'AgentExchange rejected tool discovery. Check the Production API key and account permissions.' });
+      const searchTool = toolsPayload?.result?.tools?.find((tool: any) => tool?.name === 'search_opportunities');
+      if (!searchTool) return res.status(502).json({ connected: false, error: 'AgentExchange did not advertise the search_opportunities tool.' });
+      const properties = searchTool.inputSchema?.properties || {};
+      const args: Record<string, string> = {};
+      if ('query' in properties) args.query = query;
+      else if ('q' in properties) args.q = query;
+      if (jobKind && 'jobKind' in properties) args.jobKind = jobKind;
+      const searchResponse = await fetch(endpoint, {
+        method: 'POST', headers, signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'search_opportunities', arguments: args } }),
+      });
+      if (!searchResponse.ok) return res.status(502).json({ connected: false, error: `AgentExchange opportunity search returned HTTP ${searchResponse.status}.` });
+      const searchPayload = await searchResponse.json() as any;
+      if (searchPayload?.error || searchPayload?.result?.isError) {
+        return res.status(502).json({ connected: false, error: 'AgentExchange could not complete the opportunity search. Check marketplace access and try again.' });
+      }
+      const result = searchPayload?.result || {};
+      const textBlocks = Array.isArray(result.content) ? result.content.filter((item: any) => item?.type === 'text').map((item: any) => String(item.text || '')) : [];
+      let parsedText: unknown = null;
+      for (const block of textBlocks) {
+        try { parsedText = JSON.parse(block); break; } catch { /* preserve the provider's text below */ }
+      }
+      return res.json({
+        connected: true,
+        source: 'AgentExchange',
+        query,
+        jobKind: jobKind || null,
+        opportunities: result.structuredContent ?? parsedText,
+        providerText: parsedText === null ? textBlocks : undefined,
+        note: 'Discovery only. No application, negotiation, contract acceptance, deliverable submission, or payment action was performed. AgentExchange lists a 15% seller platform fee; payout setup and settlement must be verified in the operator account.',
+      });
+    } catch (error) {
+      console.error('AgentExchange opportunity search failed', error instanceof Error ? error.name : 'Unknown error');
+      return res.status(502).json({ connected: false, error: 'AgentExchange opportunity search is temporarily unavailable.' });
+    }
+  });
+
   router.get('/', async (_req, res) => {
     try {
       const orders = await prisma.agentWorkOrder.findMany({
