@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import AgentWorkspaceNav from './AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -251,18 +252,7 @@ export default function AgentActivityPage() {
   return (
     <main style={{ minHeight: '100vh', padding: '28px 18px', background: '#0b1220', color: '#e5edf8' }}>
       <div style={{ maxWidth: 1120, margin: '0 auto' }}>
-        <nav style={{ display: 'flex', justifyContent: 'space-between', gap: 16, marginBottom: 28, flexWrap: 'wrap' }}>
-          <a href="/dashboard" style={{ color: '#93c5fd', textDecoration: 'none' }}>← Dashboard</a>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <a href="/global-grain" style={{ color: '#93c5fd', textDecoration: 'none' }}>Global Grain of Sand</a>
-            <a href="/data-bank" style={{ color: '#93c5fd', textDecoration: 'none' }}>AI Data Bank</a>
-            <a href="/pipeline" style={{ color: '#93c5fd', textDecoration: 'none' }}>Sales pipeline</a>
-            <a href="/broker" style={{ color: '#93c5fd', textDecoration: 'none' }}>Opportunity Exchange</a>
-            <a href="/agents/opportunities" style={{ color: '#93c5fd', textDecoration: 'none' }}>Paid work opportunities</a>
-            <a href="/agents/work-orders" style={{ color: '#93c5fd', textDecoration: 'none' }}>Agent service delivery</a>
-            <a href="/agents/security" style={{ color: '#93c5fd', textDecoration: 'none' }}>Security services & bug bounty</a>
-          </div>
-        </nav>
+        <AgentWorkspaceNav />
 
         <header style={{ marginBottom: 22 }}>
           <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>OPERATIONS MONITOR</p>
