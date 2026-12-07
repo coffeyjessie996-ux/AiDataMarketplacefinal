@@ -31,6 +31,15 @@ test('worker routes by service type and injects specialist QA requirements', () 
   assert.match(worker, /specialistInstructions/);
   assert.match(worker, /skillProfile\.qualityChecks/);
   assert.match(worker, /Execution mode is draft from supplied evidence only/);
+  assert.match(worker, /GEMINI_API_KEY/);
+  assert.match(worker, /parseGeminiJson/);
+  assert.match(worker, /export async function verifyWorkerCredential/);
+  assert.match(worker, /Both AI work-order providers are unavailable/);
+  assert.doesNotMatch(worker, /verifyOpenAiWorkerCredential/);
+  assert.match(readFileSync(new URL('../src/routes/cron.ts', import.meta.url), 'utf8'), /verifyWorkerCredential/);
+  assert.match(route, /work_order_queue/);
+  assert.match(route, /status: 'QUEUED'/);
+  assert.doesNotMatch(route, /api\.openai\.com\/v1\/chat\/completions/);
 });
 
 test('work-order API and UI expose the expanded service catalog', () => {
