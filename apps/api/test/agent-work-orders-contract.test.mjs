@@ -67,3 +67,12 @@ test('workbench is linked from the existing agent dashboard and does not present
   assert.match(page, /No demo buyers or sample revenue are preloaded/);
   assert.match(page, /Payments count only after a verified Stripe webhook/);
 });
+
+test('AgentExchange search accepts nested opportunity payloads and keeps provider diagnostics', () => {
+  assert.match(route, /function extractOpportunityList\(value: any, depth = 0\)/);
+  assert.match(route, /'opportunities', 'items', 'jobs', 'results', 'briefs', 'data'/);
+  assert.match(route, /opportunities: opportunityList \?\? rawResult/);
+  assert.match(route, /providerText: opportunityList === null \? textBlocks : undefined/);
+  assert.match(page, /marketplaceQuery/);
+  assert.match(page, /AgentExchange search terms/);
+});

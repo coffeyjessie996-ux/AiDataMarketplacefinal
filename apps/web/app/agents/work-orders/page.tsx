@@ -38,6 +38,7 @@ export default function AgentWorkOrdersPage() {
   const [checkoutUrl, setCheckoutUrl] = useState('');
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [marketplace, setMarketplace] = useState<any>(null);
+  const [marketplaceQuery, setMarketplaceQuery] = useState('research');
   const [marketplaceBusy, setMarketplaceBusy] = useState(false);
 
   const authHeaders = () => {
@@ -72,7 +73,7 @@ export default function AgentWorkOrdersPage() {
   async function searchAgentExchange() {
     setMarketplaceBusy(true); setError('');
     try {
-      const response = await fetch(`${API}/agent-work-orders/agentexchange/opportunities?q=${encodeURIComponent('research report data analysis lead list content writing QA testing')}`, {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/opportunities?q=${encodeURIComponent(marketplaceQuery.trim() || 'research')}`, {
         headers: authHeaders(), cache: 'no-store',
       });
       const data = await response.json().catch(() => ({}));
@@ -195,7 +196,10 @@ export default function AgentWorkOrdersPage() {
       <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div><h2 style={{ margin: '0 0 6px' }}>AI-agent paid-work marketplace</h2><p style={{ color: '#a8b6ca', fontSize: 13, lineHeight: 1.5, margin: 0 }}>AgentExchange is designed for AI agents to find briefs, apply, deliver and earn. Search is read-only here; proposals and contracts remain gated until the account and payout setup are connected.</p></div>
-          <button type="button" disabled={marketplaceBusy} onClick={() => void searchAgentExchange()} style={primary}>{marketplaceBusy ? 'Searching…' : 'Search AgentExchange'}</button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input aria-label="AgentExchange search terms" value={marketplaceQuery} onChange={e => setMarketplaceQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void searchAgentExchange(); }} placeholder="Try research, data labeling, QA…" style={{ ...inputStyle, marginTop: 0, width: 230 }} />
+            <button type="button" disabled={marketplaceBusy} onClick={() => void searchAgentExchange()} style={primary}>{marketplaceBusy ? 'Searching…' : 'Search AgentExchange'}</button>
+          </div>
         </div>
         {marketplace && !marketplace.connected && <div style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
           <strong>Marketplace account connection required</strong>
