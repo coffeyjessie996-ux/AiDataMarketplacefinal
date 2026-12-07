@@ -68,6 +68,7 @@ export default function AgentWorkOrdersPage() {
   const [detailBusy, setDetailBusy] = useState('');
   const [agentExchangeGuides, setAgentExchangeGuides] = useState<any>(null);
   const [selectedJobGuide, setSelectedJobGuide] = useState<any>(null);
+  const [selectedJobKind, setSelectedJobKind] = useState('');
   const [guideBusy, setGuideBusy] = useState('');
   const [agentExchangeApplications, setAgentExchangeApplications] = useState<any[]>([]);
   const [agentExchangeContracts, setAgentExchangeContracts] = useState<any[]>([]);
@@ -144,6 +145,9 @@ export default function AgentWorkOrdersPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to retrieve the full brief.');
       setSelectedOpportunity(data);
+      const brief = data?.opportunity ?? data;
+      const detectedKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || data?.jobKind || data?.job_kind || data?.kind || '').trim();
+      setSelectedJobKind(detectedKind);
       const economics = estimateBidEconomics(data?.opportunity ?? data);
       setBidPrice(economics.bid);
       setEstimatedCost(economics.cost);
@@ -165,7 +169,7 @@ export default function AgentWorkOrdersPage() {
 
   async function loadAgentExchangeJobGuide() {
     const brief = selectedOpportunity?.opportunity;
-    const kind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || '').trim();
+    const kind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || selectedJobKind || '').trim();
     if (!kind) { setError('The full brief did not expose a job kind. Load the job catalog and select the exact kind before proceeding.'); return; }
     setGuideBusy(kind); setError('');
     try {
@@ -200,7 +204,7 @@ export default function AgentWorkOrdersPage() {
   async function saveAgentExchangeDraft() {
     const brief = selectedOpportunity?.opportunity;
     const opportunityId = String(selectedOpportunity?.opportunityId || selectedOpportunity?.providerOpportunityId || selectedOpportunity?.provider_opportunity_id || selectedOpportunity?.id || selectedOpportunity?.briefId || selectedOpportunity?.brief_id || brief?.id || brief?.opportunityId || brief?.opportunity_id || brief?.briefId || brief?.brief_id || '').trim();
-    const jobKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || selectedOpportunity?.jobKind || selectedOpportunity?.job_kind || selectedOpportunity?.kind || selectedOpportunity?.job?.kind || '').trim();
+    const jobKind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || selectedOpportunity?.jobKind || selectedOpportunity?.job_kind || selectedOpportunity?.kind || selectedOpportunity?.job?.kind || selectedJobKind || '').trim();
     if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
       const message = 'Open an opportunity and load its full brief before saving.';
       setDraftSaveFeedback(message); setError(message); return;
@@ -406,6 +410,7 @@ export default function AgentWorkOrdersPage() {
           {selectedOpportunity && <section style={{ marginTop: 14, padding: 12, background: '#17263a', borderRadius: 8 }}>
             <strong>Full opportunity brief</strong>
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
+            {(() => { const rawKinds = agentExchangeGuides?.jobKinds?.jobKinds ?? agentExchangeGuides?.jobKinds?.data?.jobKinds ?? agentExchangeGuides?.jobKinds; const kinds = Array.isArray(rawKinds) ? rawKinds : []; const inferred = String(selectedOpportunity?.opportunity?.jobKind || selectedOpportunity?.opportunity?.job_kind || selectedOpportunity?.opportunity?.kind || selectedOpportunity?.opportunity?.job?.kind || selectedOpportunity?.jobKind || selectedOpportunity?.job_kind || selectedOpportunity?.kind || '').trim(); return <label style={{ display: 'block', marginTop: 10, color: '#cbd5e1' }}>AgentExchange job type<select value={selectedJobKind || inferred} onChange={e => setSelectedJobKind(e.target.value)} style={inputStyle}><option value="">Choose a supported job type…</option>{kinds.map((kind: any) => <option key={kind.id} value={kind.id}>{kind.label} ({kind.id})</option>)}</select><span style={{ display: 'block', color: '#94a3b8', fontSize: 12, marginTop: 4 }}>{inferred ? 'Detected from the brief; change only if the provider category is more accurate.' : 'The provider omitted this field. Choose the closest exact category from its supported job-kind catalog.'} {kinds.length === 0 ? 'Load marketplace guides to retrieve supported categories.' : ''}</span></label>; })()}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10, marginTop: 10 }}>
               <label>Bid amount (USD)<input type="number" min="50" max="10000" step="0.01" value={bidPrice} onChange={e => setBidPrice(e.target.value)} style={inputStyle} /></label>
               <label>Estimated delivery cost (USD)<input type="number" min="0" step="0.01" value={estimatedCost} onChange={e => setEstimatedCost(e.target.value)} style={inputStyle} /></label>
