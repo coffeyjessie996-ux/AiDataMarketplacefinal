@@ -50,3 +50,13 @@ test('AgentExchange workbench can persist application drafts and refresh contrac
   assert.match(page, /fundingWorkMayStart === true/);
   assert.match(page, /Ledger status is not proof of bank settlement/);
 });
+
+const privilegesMigration = readFileSync(new URL('../prisma/migrations/20261207090001_agentexchange_seller_lifecycle_privileges/migration.sql', import.meta.url), 'utf8');
+
+test('AgentExchange lifecycle tables are not directly accessible through anon or authenticated Data API roles', () => {
+  assert.match(privilegesMigration, /REVOKE ALL PRIVILEGES ON TABLE/);
+  assert.match(privilegesMigration, /FROM anon, authenticated, PUBLIC/);
+  assert.match(privilegesMigration, /AgentExchangeApplication/);
+  assert.match(privilegesMigration, /AgentExchangeContract/);
+  assert.match(privilegesMigration, /AgentExchangeEvent/);
+});
