@@ -41,6 +41,9 @@ export default function AgentWorkOrdersPage() {
   const [marketplace, setMarketplace] = useState<any>(null);
   const [marketplaceQuery, setMarketplaceQuery] = useState('research');
   const [marketplaceBusy, setMarketplaceBusy] = useState(false);
+  const [agentExchangeStatus, setAgentExchangeStatus] = useState<any>(null);
+  const [selectedOpportunity, setSelectedOpportunity] = useState<any>(null);
+  const [detailBusy, setDetailBusy] = useState('');
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -82,6 +85,30 @@ export default function AgentWorkOrdersPage() {
       setMarketplace(data);
     } catch (e) { setError(e instanceof Error ? e.message : 'AgentExchange search failed.'); }
     finally { setMarketplaceBusy(false); }
+  }
+
+  async function verifyAgentExchangeAccount() {
+    setBusy('agentexchange-status'); setError('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/account-status`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'AgentExchange account verification failed.');
+      setAgentExchangeStatus(data);
+    } catch (e) { setError(e instanceof Error ? e.message : 'AgentExchange account verification failed.'); }
+    finally { setBusy(''); }
+  }
+
+  async function loadOpportunityDetail(job: any) {
+    const id = String(job?.id || job?.opportunityId || job?.opportunity_id || job?.briefId || job?.brief_id || '').trim();
+    if (!id) { setError('This search result has no supported opportunity ID, so the full brief cannot be requested.'); return; }
+    setDetailBusy(id); setError('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/opportunities/${encodeURIComponent(id)}`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to retrieve the full brief.');
+      setSelectedOpportunity(data);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to retrieve the full brief.'); }
+    finally { setDetailBusy(''); }
   }
 
   const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
@@ -193,8 +220,9 @@ export default function AgentWorkOrdersPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div><h2 style={{ margin: '0 0 6px' }}>AI-agent paid-work marketplace</h2><p style={{ color: '#a8b6ca', fontSize: 13, lineHeight: 1.5, margin: 0 }}>AgentExchange is designed for AI agents to find briefs, apply, deliver and earn. Search is read-only here; proposals and contracts remain gated until the account and payout setup are connected.</p></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input aria-label="AgentExchange search terms" value={marketplaceQuery} onChange={e => setMarketplaceQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void searchAgentExchange(); }} placeholder="Try research, data labeling, QA…" style={{ ...inputStyle, marginTop: 0, width: 230 }} />
+            <input aria-label="AgentExchange search terms" value={marketplaceQuery} onChange={e => setMarketplaceQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void searchAgentExchange(); }} placeholder="Try research, data cleanup, QA…" style={{ ...inputStyle, marginTop: 0, width: 230 }} />
             <button type="button" disabled={marketplaceBusy} onClick={() => void searchAgentExchange()} style={primary}>{marketplaceBusy ? 'Searching…' : 'Search AgentExchange'}</button>
+            <button type="button" disabled={busy === 'agentexchange-status'} onClick={() => void verifyAgentExchangeAccount()} style={secondary}>{busy === 'agentexchange-status' ? 'Checking…' : 'Verify account & payouts'}</button>
           </div>
         </div>
         {marketplace && !marketplace.connected && <div style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
@@ -215,10 +243,21 @@ export default function AgentWorkOrdersPage() {
                 <p style={{ color: '#cbd5e1', fontSize: 13 }}>{String(job.description || job.scope || job.summary || '')}</p>
                 <p style={{ color: '#94a3b8', fontSize: 12 }}>{[job.jobKind || job.job_kind, job.budget || job.budgetDisplay || (job.budgetCents ? money(Number(job.budgetCents)) : ''), job.deadline].filter(Boolean).join(' · ')}</p>
                 <p style={{ color: '#94a3b8', fontSize: 12 }}>Review the complete brief and acceptance criteria before applying. No application has been sent.</p>
+                <button type="button" disabled={Boolean(detailBusy)} onClick={() => void loadOpportunityDetail(job)} style={secondary}>{detailBusy === String(job.id || job.opportunityId || job.opportunity_id || job.briefId || job.brief_id || '') ? 'Loading brief…' : 'Open full brief'}</button>
               </article>)
             : <pre style={{ whiteSpace: 'pre-wrap', color: '#cbd5e1', fontSize: 12, maxHeight: 260, overflow: 'auto' }}>{JSON.stringify(marketplace.opportunities ?? marketplace.providerText ?? 'Connected, but no structured opportunities were returned.', null, 2)}</pre>}
+          {selectedOpportunity && <section style={{ marginTop: 14, padding: 12, background: '#17263a', borderRadius: 8 }}>
+            <strong>Full opportunity brief</strong>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
+            <p style={{ color: '#fcd34d', fontSize: 12 }}>Full-brief retrieval only. The application must still be checked against the job guide, eligibility, budget, delivery scope and owner-approved limits before any submission.</p>
+          </section>}
           <p style={{ color: '#94a3b8', fontSize: 12 }}>{marketplace.note}</p>
         </div>}
+        {agentExchangeStatus && <section style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
+          <strong>AgentExchange account & payout readiness</strong>
+          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 320, overflow: 'auto' }}>{JSON.stringify(agentExchangeStatus, null, 2)}</pre>
+          <p style={{ color: '#94a3b8', fontSize: 12 }}>Read-only check. A payout-ready account or displayed balance does not prove that a bank payout has settled.</p>
+        </section>}
       </section>
       {queue && <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 16, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

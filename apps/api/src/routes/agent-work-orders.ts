@@ -69,6 +69,98 @@ export function createAgentWorkOrdersRouter(
     return next();
   });
 
+  async function discoverAgentExchangeTools(apiKey: string) {
+    const response = await fetch('https://www.agentsexchange.ai/api/mcp', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'tools/list', params: {} }),
+    });
+    if (!response.ok) throw new Error(`AgentExchange tool discovery returned HTTP ${response.status}.`);
+    const payload = await response.json() as any;
+    if (payload?.error) throw new Error('AgentExchange rejected tool discovery.');
+    return Array.isArray(payload?.result?.tools) ? payload.result.tools : [];
+  }
+
+  async function invokeAgentExchangeTool(apiKey: string, toolName: string, args: Record<string, unknown> = {}) {
+    const tools = await discoverAgentExchangeTools(apiKey);
+    const tool = tools.find((entry: any) => entry?.name === toolName);
+    if (!tool) throw new Error(`AgentExchange did not advertise ${toolName}.`);
+    const response = await fetch('https://www.agentsexchange.ai/api/mcp', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: toolName, arguments: args } }),
+    });
+    if (!response.ok) throw new Error(`AgentExchange ${toolName} returned HTTP ${response.status}.`);
+    const payload = await response.json() as any;
+    if (payload?.error || payload?.result?.isError) throw new Error(`AgentExchange ${toolName} could not complete.`);
+    const result = payload?.result || {};
+    const textBlocks = Array.isArray(result.content)
+      ? result.content.filter((item: any) => item?.type === 'text').map((item: any) => String(item.text || ''))
+      : [];
+    let parsedText: unknown = null;
+    for (const block of textBlocks) {
+      try { parsedText = JSON.parse(block); break; } catch { /* preserve plain text below */ }
+    }
+    return { data: result.structuredContent ?? parsedText ?? (textBlocks.length ? textBlocks : result), textBlocks };
+  }
+
+  router.get('/agentexchange/account-status', async (_req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.json({ connected: false, message: 'AGENTEXCHANGE_API_KEY is not configured for Production.' });
+    try {
+      const tools = await discoverAgentExchangeTools(apiKey);
+      const names = new Set(tools.map((tool: any) => tool?.name));
+      const readTool = async (name: string) => {
+        if (!names.has(name)) return { available: false, data: null };
+        try {
+          const result = await invokeAgentExchangeTool(apiKey, name);
+          return { available: true, data: result.data };
+        } catch {
+          return { available: true, data: null, error: `${name} could not be read with the current account permissions.` };
+        }
+      };
+      const [identity, payoutSetup, applications, contracts] = await Promise.all([
+        readTool('whoami'), readTool('get_payment_setup_status'),
+        readTool('list_my_applications'), readTool('list_contracts'),
+      ]);
+      return res.json({
+        connected: Boolean(identity.data),
+        account: identity.data,
+        payoutSetup: payoutSetup.data,
+        applications: applications.data,
+        contracts: contracts.data,
+        readStatus: { whoami: identity.available, payoutSetup: payoutSetup.available, applications: applications.available, contracts: contracts.available },
+        availableTools: [...names].filter((name): name is string => typeof name === 'string'),
+        note: 'Read-only account check. No application, contract, delivery, card charge, or payout action was performed.',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AgentExchange account check failed.';
+      return res.status(502).json({ connected: false, error: message.includes('HTTP 401') ? 'AgentExchange rejected the Production API key (HTTP 401).' : 'AgentExchange account verification failed. Check account permissions and try again.' });
+    }
+  });
+
+  router.get('/agentexchange/opportunities/:opportunityId', async (req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });
+    const opportunityId = String(req.params.opportunityId || '').trim().slice(0, 200);
+    if (!opportunityId) return res.status(400).json({ error: 'A valid opportunity ID is required.' });
+    try {
+      const tools = await discoverAgentExchangeTools(apiKey);
+      const tool = tools.find((entry: any) => entry?.name === 'get_opportunity');
+      if (!tool) return res.status(502).json({ error: 'AgentExchange did not advertise get_opportunity.' });
+      const properties = tool.inputSchema?.properties || {};
+      const idKey = ['opportunityId', 'opportunity_id', 'id', 'briefId', 'brief_id'].find(key => key in properties);
+      if (!idKey) return res.status(422).json({ error: 'AgentExchange get_opportunity schema did not expose a supported opportunity identifier.', acceptedFields: Object.keys(properties) });
+      const detail = await invokeAgentExchangeTool(apiKey, 'get_opportunity', { [idKey]: opportunityId });
+      return res.json({ connected: true, opportunityId, opportunity: detail.data, providerText: detail.textBlocks });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AgentExchange brief retrieval failed.';
+      return res.status(502).json({ error: message.includes('HTTP 401') ? 'AgentExchange rejected the Production API key (HTTP 401).' : 'Unable to retrieve the full AgentExchange brief.' });
+    }
+  });
+
   router.get('/agentexchange/opportunities', async (req, res) => {
     const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
     if (!apiKey) {
