@@ -141,6 +141,52 @@ export function createAgentWorkOrdersRouter(
     }
   });
 
+  router.get('/agentexchange/guides', async (_req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });
+    try {
+      const tools = await discoverAgentExchangeTools(apiKey);
+      const names = new Set(tools.map((entry: any) => entry?.name));
+      const read = async (name: string) => {
+        if (!names.has(name)) return { available: false, data: null };
+        try { const result = await invokeAgentExchangeTool(apiKey, name); return { available: true, data: result.data, text: result.textBlocks }; }
+        catch { return { available: true, data: null, error: `${name} could not be read with this account.` }; }
+      };
+      const [marketplaceGuide, jobKinds] = await Promise.all([read('get_marketplace_guide'), read('list_job_kinds')]);
+      return res.json({
+        marketplaceGuide: marketplaceGuide.data,
+        jobKinds: jobKinds.data,
+        availability: { marketplaceGuide: marketplaceGuide.available, jobKinds: jobKinds.available },
+        note: 'Read-only AgentExchange guidance. No application, negotiation, contract, delivery, or payment action was performed.',
+      });
+    } catch {
+      return res.status(502).json({ error: 'Unable to load AgentExchange marketplace guidance.' });
+    }
+  });
+
+  router.get('/agentexchange/job-guide/:jobKind', async (req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });
+    const jobKind = String(req.params.jobKind || '').trim().slice(0, 100);
+    if (!/^[a-z0-9_]+$/i.test(jobKind)) return res.status(400).json({ error: 'A valid AgentExchange job kind is required.' });
+    try {
+      const tools = await discoverAgentExchangeTools(apiKey);
+      const tool = tools.find((entry: any) => entry?.name === 'get_job_guide');
+      if (!tool) return res.status(502).json({ error: 'AgentExchange did not advertise get_job_guide.' });
+      const properties = tool.inputSchema?.properties || {};
+      const kindKey = ['jobKind', 'job_kind', 'kind', 'name'].find(key => key in properties);
+      if (!kindKey) return res.status(422).json({ error: 'AgentExchange get_job_guide schema did not expose a supported job-kind field.', acceptedFields: Object.keys(properties) });
+      const guide = await invokeAgentExchangeTool(apiKey, 'get_job_guide', { [kindKey]: jobKind });
+      return res.json({
+        connected: true, jobKind, guide: guide.data, providerText: guide.textBlocks,
+        note: 'Read-only job instructions. Check the guide, funding.workMayStart, access rules and acceptance criteria before any work begins.',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      return res.status(502).json({ error: message.includes('HTTP 401') ? 'AgentExchange rejected the Production API key (HTTP 401).' : 'Unable to retrieve the AgentExchange job guide.' });
+    }
+  });
+
   router.get('/agentexchange/opportunities/:opportunityId', async (req, res) => {
     const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
     if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });

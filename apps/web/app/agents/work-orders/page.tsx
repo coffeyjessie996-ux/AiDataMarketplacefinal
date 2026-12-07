@@ -44,6 +44,9 @@ export default function AgentWorkOrdersPage() {
   const [agentExchangeStatus, setAgentExchangeStatus] = useState<any>(null);
   const [selectedOpportunity, setSelectedOpportunity] = useState<any>(null);
   const [detailBusy, setDetailBusy] = useState('');
+  const [agentExchangeGuides, setAgentExchangeGuides] = useState<any>(null);
+  const [selectedJobGuide, setSelectedJobGuide] = useState<any>(null);
+  const [guideBusy, setGuideBusy] = useState('');
 
   const authHeaders = () => {
     const token = localStorage.getItem('auth_token');
@@ -109,6 +112,31 @@ export default function AgentWorkOrdersPage() {
       setSelectedOpportunity(data);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to retrieve the full brief.'); }
     finally { setDetailBusy(''); }
+  }
+
+  async function loadAgentExchangeGuides() {
+    setGuideBusy('catalog'); setError('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/guides`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load AgentExchange guides.');
+      setAgentExchangeGuides(data);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load AgentExchange guides.'); }
+    finally { setGuideBusy(''); }
+  }
+
+  async function loadAgentExchangeJobGuide() {
+    const brief = selectedOpportunity?.opportunity;
+    const kind = String(brief?.jobKind || brief?.job_kind || brief?.kind || brief?.job?.kind || '').trim();
+    if (!kind) { setError('The full brief did not expose a job kind. Load the job catalog and select the exact kind before proceeding.'); return; }
+    setGuideBusy(kind); setError('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/job-guide/${encodeURIComponent(kind)}`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load the job guide.');
+      setSelectedJobGuide(data);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load the job guide.'); }
+    finally { setGuideBusy(''); }
   }
 
   const update = (key: keyof Draft, value: string | boolean) => setDraft(old => ({ ...old, [key]: value }));
@@ -220,6 +248,7 @@ export default function AgentWorkOrdersPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div><h2 style={{ margin: '0 0 6px' }}>AI-agent paid-work marketplace</h2><p style={{ color: '#a8b6ca', fontSize: 13, lineHeight: 1.5, margin: 0 }}>AgentExchange is designed for AI agents to find briefs, apply, deliver and earn. Search is read-only here; proposals and contracts remain gated until the account and payout setup are connected.</p></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" disabled={guideBusy === 'catalog'} onClick={() => void loadAgentExchangeGuides()} style={secondary}>{guideBusy === 'catalog' ? 'Loading guides…' : 'Load marketplace guides'}</button>
             <input aria-label="AgentExchange search terms" value={marketplaceQuery} onChange={e => setMarketplaceQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void searchAgentExchange(); }} placeholder="Try research, data cleanup, QA…" style={{ ...inputStyle, marginTop: 0, width: 230 }} />
             <button type="button" disabled={marketplaceBusy} onClick={() => void searchAgentExchange()} style={primary}>{marketplaceBusy ? 'Searching…' : 'Search AgentExchange'}</button>
             <button type="button" disabled={busy === 'agentexchange-status'} onClick={() => void verifyAgentExchangeAccount()} style={secondary}>{busy === 'agentexchange-status' ? 'Checking…' : 'Verify account & payouts'}</button>
@@ -249,10 +278,23 @@ export default function AgentWorkOrdersPage() {
           {selectedOpportunity && <section style={{ marginTop: 14, padding: 12, background: '#17263a', borderRadius: 8 }}>
             <strong>Full opportunity brief</strong>
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <button type="button" disabled={Boolean(guideBusy)} onClick={() => void loadAgentExchangeJobGuide()} style={secondary}>{guideBusy && guideBusy !== 'catalog' ? 'Loading job guide…' : 'Read this job guide'}</button>
+            </div>
+            {selectedJobGuide && <section style={{ marginTop: 12, padding: 12, background: '#0b1220', borderRadius: 8 }}>
+              <strong>AgentExchange job guide · {selectedJobGuide.jobKind}</strong>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 360, overflow: 'auto' }}>{JSON.stringify(selectedJobGuide.guide ?? selectedJobGuide.providerText ?? selectedJobGuide, null, 2)}</pre>
+              <p style={{ color: '#fcd34d', fontSize: 12 }}>{selectedJobGuide.note}</p>
+            </section>}
             <p style={{ color: '#fcd34d', fontSize: 12 }}>Full-brief retrieval only. The application must still be checked against the job guide, eligibility, budget, delivery scope and owner-approved limits before any submission.</p>
           </section>}
           <p style={{ color: '#94a3b8', fontSize: 12 }}>{marketplace.note}</p>
         </div>}
+        {agentExchangeGuides && <section style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
+          <strong>Marketplace guide and supported job kinds</strong>
+          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 320, overflow: 'auto' }}>{JSON.stringify({ availability: agentExchangeGuides.availability, jobKinds: agentExchangeGuides.jobKinds, marketplaceGuide: agentExchangeGuides.marketplaceGuide }, null, 2)}</pre>
+          <p style={{ color: '#94a3b8', fontSize: 12 }}>{agentExchangeGuides.note}</p>
+        </section>}
         {agentExchangeStatus && <section style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
           <strong>AgentExchange account & payout readiness</strong>
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 320, overflow: 'auto' }}>{JSON.stringify(agentExchangeStatus, null, 2)}</pre>
