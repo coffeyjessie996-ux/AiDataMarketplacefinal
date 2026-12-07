@@ -24,6 +24,12 @@ test('AgentExchange lifecycle routes are admin-only and application records are 
   assert.match(route, /status: 'DRAFT'/);
   assert.match(route, /qualificationStatus: 'NEEDS_REVIEW'/);
   assert.match(route, /No external application or negotiation was submitted/);
+  assert.match(route, /provider-capabilities/);
+  assert.match(route, /APPROVED_PENDING_PROVIDER_SUBMISSION/);
+  assert.match(route, /OWNER_APPROVED_BID_DRAFT/);
+  assert.match(route, /estimatedCostCents/);
+  assert.match(route, /marginPercent < 30/);
+  assert.match(route, /max\(1000000\)/);
 });
 
 test('contract sync is read-only and only exact funding.workMayStart true opens the funding gate', () => {
@@ -49,6 +55,11 @@ test('AgentExchange workbench can persist application drafts and refresh contrac
   assert.match(page, /agentexchange-lifecycle\/contracts\/sync/);
   assert.match(page, /fundingWorkMayStart === true/);
   assert.match(page, /Ledger status is not proof of bank settlement/);
+  assert.match(page, /Approval queue · AgentExchange/);
+  assert.match(page, /Approve bid draft/);
+  assert.match(page, /Approve & accept contract/);
+  assert.match(page, /provider-capabilities/);
+  assert.match(page, /contractPriceCents/);
 });
 
 const privilegesMigration = readFileSync(new URL('../prisma/migrations/20261207090001_agentexchange_seller_lifecycle_privileges/migration.sql', import.meta.url), 'utf8');
