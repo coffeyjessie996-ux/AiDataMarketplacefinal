@@ -105,6 +105,8 @@ export function createAgentExchangeLifecycleRouter(
     const user = (req as AuthReq).user!;
     try {
       const input = parsed.data;
+      const existing = await prisma.agentExchangeApplication.findUnique({ where: { providerOpportunityId: input.providerOpportunityId }, select: { submittedAt: true, providerApplicationId: true } });
+      if (existing?.submittedAt || existing?.providerApplicationId) return res.status(409).json({ error: 'This opportunity already has a provider application record and cannot be reset to a draft.' });
       const saved = await prisma.$transaction(async (tx) => {
         const application = await tx.agentExchangeApplication.upsert({
           where: { providerOpportunityId: input.providerOpportunityId },
@@ -193,7 +195,7 @@ export function createAgentExchangeLifecycleRouter(
             fundingStatus, fundingWorkMayStart, payoutStatus: 'UNVERIFIED', contractSnapshot: contract as any,
           },
           update: {
-            applicationId: application?.id ?? null, title, providerStatus,
+            applicationId: application?.id ?? undefined, title, providerStatus,
             fundingStatus, fundingWorkMayStart, contractSnapshot: contract as any,
           },
         });
