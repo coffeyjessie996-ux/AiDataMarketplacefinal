@@ -31,6 +31,18 @@ const approvalInput = z.object({
   approved: z.literal(true),
   note: z.string().trim().max(2000).default(''),
 });
+function extractOpportunityList(value: any, depth = 0): any[] | null {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== 'object' || depth > 4) return null;
+  for (const key of ['opportunities', 'items', 'jobs', 'results', 'briefs', 'data']) {
+    if (key in value) {
+      const found = extractOpportunityList(value[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 function safeOrder(order: any) {
   return {
     id: order.id, buyerName: order.buyerName, buyerEmail: order.buyerEmail, buyerWebsite: order.buyerWebsite,
@@ -102,13 +114,15 @@ export function createAgentWorkOrdersRouter(
       for (const block of textBlocks) {
         try { parsedText = JSON.parse(block); break; } catch { /* preserve the provider's text below */ }
       }
+      const rawResult = result.structuredContent ?? parsedText;
+      const opportunityList = extractOpportunityList(rawResult);
       return res.json({
         connected: true,
         source: 'AgentExchange',
         query,
         jobKind: jobKind || null,
-        opportunities: result.structuredContent ?? parsedText,
-        providerText: parsedText === null ? textBlocks : undefined,
+        opportunities: opportunityList ?? rawResult,
+        providerText: opportunityList === null ? textBlocks : undefined,
         note: 'Discovery only. No application, negotiation, contract acceptance, deliverable submission, or payment action was performed. AgentExchange lists a 15% seller platform fee; payout setup and settlement must be verified in the operator account.',
       });
     } catch (error) {
