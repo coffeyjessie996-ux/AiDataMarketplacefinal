@@ -652,7 +652,7 @@ export function createCronRouter(prisma: PrismaClient) {
       const geminiKey = process.env.GEMINI_API_KEY;
       if (geminiKey) {
         try {
-          const model = process.env.GEMINI_EXECUTIVE_MODEL || process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash-lite';
+          const model = process.env.GEMINI_EXECUTIVE_MODEL || process.env.GEMINI_RESEARCH_MODEL || 'gemini-3.5-flash-lite';
           const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: 'POST',
             headers: { 'x-goog-api-key': geminiKey, 'content-type': 'application/json' },
@@ -832,8 +832,10 @@ export function createCronRouter(prisma: PrismaClient) {
   router.get('/buyer-intent/research-prospects', async (req, res) => {
     const secret = process.env.CRON_SECRET;
     const geminiKey = process.env.GEMINI_API_KEY;
+    const searchGroundingEnabled = process.env.GEMINI_BUYER_EVIDENCE_SEARCH_ENABLED === 'true';
     if (!secret) return res.status(503).json({ error: 'Scheduled buyer-intent research is not configured: CRON_SECRET is missing.' });
     if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled buyer-intent research.' });
+    if (!searchGroundingEnabled) return res.json({ ok: true, skipped: true, reason: 'Buyer-intent web research is paused until paid-tier Google Search grounding and its budget are explicitly approved.' });
     if (!geminiKey) return res.status(503).json({ error: 'Gemini buyer-intent research is not configured. No prospects were changed.' });
 
     const now = new Date();
@@ -878,7 +880,7 @@ export function createCronRouter(prisma: PrismaClient) {
           'Only return URLs actually present in Google Search grounding metadata. If no direct evidence exists, return an empty candidates array. Never invent URLs, budgets, deadlines, purchase intent, or consent.',
         ].join(' ');
         const response = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash') + ':generateContent',
+          'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-3.5-flash-lite') + ':generateContent',
           {
             method: 'POST',
             headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
