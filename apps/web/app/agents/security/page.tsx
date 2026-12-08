@@ -25,6 +25,7 @@ export default function SecurityServicesPage() {
   const [results, R] = useState<any>(null);
   const set = (k: keyof typeof initial, x: string) => S(o => ({ ...o, [k]: x }));
   const aiPermissionText = /\b(ai|agent|automated)\b/i.test(v.authorization) && /(written|authorized|permission|approval|consent|allowed|permitted)/i.test(v.authorization);
+  const policyQuoteConfirmsAi = /\b(ai|agent|automated)\b/i.test(v.policyQuote) && /(allowed|permitted|authorized|approved|consent)/i.test(v.policyQuote);
   const policyUrlValid = (() => { try { const u = new URL(v.url); return u.protocol === 'https:'; } catch { return false; } })();
   const qualification = useMemo(() => {
     const rows = [
