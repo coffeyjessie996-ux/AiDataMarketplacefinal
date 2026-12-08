@@ -226,7 +226,10 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
       }
 
       if (!provider && geminiKey) {
-        const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash';
+        if (process.env.GEMINI_BUYER_EVIDENCE_SEARCH_ENABLED !== 'true') {
+          return res.status(503).json({ error: 'Gemini Search grounding fallback is paused until paid-tier search access and its budget are explicitly approved.' });
+        }
+        const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-3.5-flash-lite';
         const response = await fetch(
           'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
           {
@@ -558,7 +561,7 @@ export function createBuyerProspectsRouter(prisma: PrismaClient, auth: express.R
             }
 
             if (!rawResearchText && geminiKey) {
-              const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-2.5-flash';
+              const model = process.env.GEMINI_BUYER_EVIDENCE_MODEL || 'gemini-3.5-flash-lite';
               const response = await fetch(
                 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
                 {
