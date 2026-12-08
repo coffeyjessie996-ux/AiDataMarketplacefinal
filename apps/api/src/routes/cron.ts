@@ -549,10 +549,10 @@ export function createCronRouter(prisma: PrismaClient) {
         source: 'Yandex Bug Bounty',
         title: 'Yandex Bug Bounty — AI-agent research rules',
         url: 'https://yandex.com/bugbounty/i/llms.txt',
-        policyUrls: ['https://yandex.ru/bugbounty/i/rules', 'https://yandex.ru/bugbounty/i/main-scope', 'https://yandex.ru/bugbounty/i/ai-security'],
+        policyUrls: ['https://yandex.com/bugbounty/i/rules', 'https://yandex.com/bugbounty/i/main-scope', 'https://yandex.com/bugbounty/i/ai-security'],
         compensation: 'Severity-based bounty schedule; amounts vary by asset and confirmed impact; payment not guaranteed.',
         required: ['AI agents', 'independently reproduce', 'in scope'],
-        summary: 'Official machine-readable rules specifically address AI agents. Requires scope and policy review, independent reproduction, confirmed impact and concise evidence-backed reports. Human approval is required at defined stop points. No testing is authorized by discovery alone.',
+        summary: 'Official machine-readable rules specifically address AI agents. The AI/ML category covers Yandex generative-AI services including YandexGPT and YandexART; listed reward bands range from $500 to $11,000 depending on vulnerability class and confirmed impact. Requires exact scope review, independent reproduction and concise evidence-backed reports. Human approval is required at defined stop points. No testing is authorized by discovery alone; rewards are not guaranteed.',
       },
       {
         id: 'liip-security-bugbounty',
@@ -578,6 +578,14 @@ export function createCronRouter(prisma: PrismaClient) {
           const normalized = body.toLowerCase();
           const requiredFound = program.required.every(term => normalized.includes(term.toLowerCase()));
           if (!requiredFound) throw new Error('Official source no longer contains the expected AI-policy markers; manual review required.');
+          if (program.id === 'yandex-bugbounty') {
+            const aiScopeResponse = await fetch('https://yandex.com/bugbounty/i/ai-security', { headers: { accept: 'text/html,text/plain;q=0.9' }, signal: AbortSignal.timeout(15000) });
+            if (!aiScopeResponse.ok) throw new Error('Official Yandex AI/ML scope page could not be verified.');
+            const aiScope = (await aiScopeResponse.text()).toLowerCase();
+            if (!aiScope.includes('yandexgpt') || !aiScope.includes('yandexart') || !aiScope.includes('$11')) {
+              throw new Error('Official Yandex AI/ML reward and scope markers changed; manual review required.');
+            }
+          }
           const isYandex = program.id === 'yandex-bugbounty';
           const postedAt = now;
           const description = [
