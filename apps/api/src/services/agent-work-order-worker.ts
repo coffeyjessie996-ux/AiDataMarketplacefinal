@@ -30,7 +30,7 @@ function securityScopeGate(scope: string, authorization: string, sourceEvidence:
     { label: 'Prohibited actions and exclusions are documented', ok: Boolean(exclusions && exclusions.length >= 3) },
     { label: 'Testing window and time zone are documented', ok: Boolean(testWindow && testWindow.length >= 3) },
     { label: 'Rate limits and safety constraints are documented', ok: Boolean(rateLimits && rateLimits.length >= 3) },
-    { label: 'Source evidence includes an official policy or customer authorization reference', ok: /https:\/\//i.test(sourceEvidence) && sourceEvidence.length >= 50 },
+    { label: 'Source evidence includes an official policy or customer authorization reference', ok: sourceEvidence.includes('https://') && sourceEvidence.length >= 50 },
   ];
   return { checks, missing: checks.filter(check => !check.ok).map(check => check.label) };
 }
