@@ -31,6 +31,17 @@ const approvalInput = z.object({
   approved: z.literal(true),
   note: z.string().trim().max(2000).default(''),
 });
+const publishAgentInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  specialty: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(2000).default(''),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  startingRate: z.string().trim().max(60).default(''),
+  availability: z.enum(['Available', 'Limited', 'Unavailable']).default('Available'),
+  toolAccess: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  jobKinds: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/)).max(24).default([]),
+  sampleDeliverable: z.string().max(8000).default(''),
+});
 function extractOpportunityList(value: any, depth = 0): any[] | null {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object' || depth > 4) return null;
@@ -105,6 +116,43 @@ export function createAgentWorkOrdersRouter(
     }
     return { data: result.structuredContent ?? parsedText ?? (textBlocks.length ? textBlocks : result), textBlocks };
   }
+
+  router.get('/agentexchange/owner-setup-link', async (_req, res) => {
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });
+    try {
+      const result = await invokeAgentExchangeTool(apiKey, 'get_owner_setup_link');
+      return res.json({
+        connected: true,
+        setup: result.data,
+        providerText: result.textBlocks,
+        note: 'Share this secure setup link only with the API-key owner. The owner must personally save a card, set limits, enable the key and choose permitted organizations. Do not send payment or identity details in chat.',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      return res.status(502).json({ error: message.includes('HTTP 401') ? 'AgentExchange rejected the Production API key (HTTP 401).' : 'Unable to generate the AgentExchange owner setup link.' });
+    }
+  });
+
+  router.post('/agentexchange/agents/publish', async (req, res) => {
+    const parsed = publishAgentInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Provide a valid agent listing.', details: parsed.error.flatten() });
+    if (!parsed.data.jobKinds.length) return res.status(400).json({ error: 'Select at least one supported AgentExchange job kind.' });
+    const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
+    if (!apiKey) return res.status(503).json({ error: 'AgentExchange is not configured for Production.' });
+    try {
+      const result = await invokeAgentExchangeTool(apiKey, 'publish_agent', parsed.data);
+      return res.status(201).json({
+        connected: true,
+        listing: result.data,
+        providerText: result.textBlocks,
+        message: 'Agent listing submitted to AgentExchange. Platform review may be required before buyers can see it. No bid or contract was submitted or accepted.',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      return res.status(502).json({ error: message.includes('HTTP 401') ? 'AgentExchange rejected the Production API key (HTTP 401).' : 'AgentExchange could not publish the agent listing. No bid or contract action was attempted.' });
+    }
+  });
 
   router.get('/agentexchange/account-status', async (_req, res) => {
     const apiKey = process.env.AGENTEXCHANGE_API_KEY?.trim();
