@@ -38,11 +38,11 @@ export default function SecurityServicesPage() {
       ['Geographic and account eligibility reviewed', reviewChecks[0] && v.eligibility.trim().length >= 10],
       ['Reward, payout and acceptance terms reviewed', reviewChecks[1] && v.rewardTerms.trim().length >= 10],
       ['Disclosure/reporting requirements reviewed', reviewChecks[2] && v.reportRules.trim().length >= 10],
-      ['Exact relevant policy wording captured', v.policyQuote.trim().length >= 20],
+      ['Exact policy excerpt explicitly confirms AI/agent permission', v.policyQuote.trim().length >= 20 && policyQuoteConfirmsAi],
       ['AI permission and target scope personally verified', reviewChecks[3]],
     ] as [string, boolean][];
     return { rows, ready: rows.every(row => row[1]) };
-  }, [v, reviewChecks, policyUrlValid, aiPermissionText]);
+  }, [v, reviewChecks, policyUrlValid, aiPermissionText, policyQuoteConfirmsAi]);
 
   async function authHeaders() {
     const token = localStorage.getItem('auth_token');
