@@ -33,22 +33,23 @@ function estimateBidEconomics(brief: any) {
   const rawBudget = brief?.budgetCents != null
     ? Number(brief.budgetCents) / 100
     : brief?.budgetAmount ?? brief?.budget ?? brief?.budgetDisplay ?? brief?.budget_display ?? brief?.maxBudget ?? brief?.max_budget;
-  let budget = 250;
-  let source = 'starter estimate (no usable posted budget)';
-  if (Number.isFinite(Number(rawBudget)) && Number(rawBudget) > 0) {
-    budget = Number(rawBudget);
-    source = 'posted opportunity budget';
+  let amounts: number[] = [];
+  if (typeof rawBudget === 'number' && Number.isFinite(rawBudget) && rawBudget > 0) {
+    amounts = [rawBudget];
   } else if (typeof rawBudget === 'string') {
-    const amounts = rawBudget.match(/\d[\d,]*(?:\.\d{1,2})?/g)?.map((value: string) => Number(value.replace(/,/g, ''))).filter((value: number) => value > 0) ?? [];
-    if (amounts.length) {
-      budget = amounts.length > 1 ? (Math.min(...amounts) + Math.max(...amounts)) / 2 : amounts[0];
-      source = 'posted opportunity budget range';
-    }
+    amounts = rawBudget.match(/\d[\d,]*(?:\.\d{1,2})?/g)
+      ?.map((value: string) => Number(value.replace(/,/g, '')))
+      .filter((value: number) => Number.isFinite(value) && value > 0) ?? [];
   }
-  const bid = Math.min(10000, Math.max(50, Math.round((budget * 0.9) / 5) * 5));
-  const cost = Math.round((bid * 0.55) * 100) / 100;
-  const fees = Math.round((bid * 0.15) * 100) / 100;
-  return { bid: bid.toFixed(2), cost: cost.toFixed(2), fees: fees.toFixed(2), source };
+  const budgetMin = amounts.length ? Math.min(...amounts) : null;
+  const budgetMax = amounts.length ? Math.max(...amounts) : null;
+  const budgetMidpoint = amounts.length > 1 ? (budgetMin! + budgetMax!) / 2 : budgetMax;
+  const bid = budgetMidpoint == null ? '' : Math.min(10000, budgetMax!, Math.max(1, Math.round((budgetMidpoint * 0.9) / 5) * 5)).toFixed(2);
+  const bidNumber = bid ? Number(bid) : 0;
+  const cost = bid ? (bidNumber * 0.55).toFixed(2) : '';
+  const fees = bid ? (bidNumber * 0.15).toFixed(2) : '';
+  const source = amounts.length > 1 ? 'posted opportunity budget range' : amounts.length === 1 ? 'posted opportunity budget' : 'no posted budget — enter a bid manually';
+  return { bid, cost, fees, source, budgetMin, budgetMax };
 }
 
 export default function AgentWorkOrdersPage() {
@@ -76,6 +77,8 @@ export default function AgentWorkOrdersPage() {
   const [draftSaveFeedback, setDraftSaveFeedback] = useState('');
   const [providerCapabilities, setProviderCapabilities] = useState<any>(null);
   const [bidPrice, setBidPrice] = useState('');
+  const [taskBudgetMin, setTaskBudgetMin] = useState<number | null>(null);
+  const [taskBudgetMax, setTaskBudgetMax] = useState<number | null>(null);
   const [estimatedCost, setEstimatedCost] = useState('');
   const [estimatedFees, setEstimatedFees] = useState('');
   const [bidChecks, setBidChecks] = useState({ buyerIdentityVerified: false, eligibilityConfirmed: false, rightsConfirmed: false, deliveryCapacityConfirmed: false, termsReviewed: false });
@@ -150,6 +153,8 @@ export default function AgentWorkOrdersPage() {
       setSelectedJobKind(detectedKind);
       const economics = estimateBidEconomics(data?.opportunity ?? data);
       setBidPrice(economics.bid);
+      setTaskBudgetMin(economics.budgetMin);
+      setTaskBudgetMax(economics.budgetMax);
       setEstimatedCost(economics.cost);
       setEstimatedFees(economics.fees);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to retrieve the full brief.'); }
@@ -212,6 +217,15 @@ export default function AgentWorkOrdersPage() {
     if (!opportunityId || !jobKind) {
       const missing = [!opportunityId ? 'opportunity ID' : '', !jobKind ? 'job type' : ''].filter(Boolean).join(' and ');
       const message = `The provider full brief is missing its ${missing}. Reopen the opportunity full brief; this draft has not been saved.`;
+      setDraftSaveFeedback(message); setError(message); return;
+    }
+    const bidValue = Number(bidPrice);
+    if (!bidPrice.trim() || !Number.isFinite(bidValue) || bidValue < 1) {
+      const message = 'Enter a valid bid amount of at least $1 before saving this draft.';
+      setDraftSaveFeedback(message); setError(message); return;
+    }
+    if (taskBudgetMax != null && bidValue > taskBudgetMax) {
+      const message = `Bid exceeds this task's posted maximum budget of ${money(Math.round(taskBudgetMax * 100))}. Lower the bid before saving.`;
       setDraftSaveFeedback(message); setError(message); return;
     }
     setLifecycleBusy('draft'); setError(''); setNotice(''); setDraftSaveFeedback('Saving draft…');
@@ -412,11 +426,16 @@ export default function AgentWorkOrdersPage() {
             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 420, overflow: 'auto' }}>{JSON.stringify(selectedOpportunity.opportunity ?? selectedOpportunity.providerText ?? selectedOpportunity, null, 2)}</pre>
             {(() => { const rawKinds = agentExchangeGuides?.jobKinds?.jobKinds ?? agentExchangeGuides?.jobKinds?.data?.jobKinds ?? agentExchangeGuides?.jobKinds; const kinds = Array.isArray(rawKinds) ? rawKinds : []; const inferred = String(selectedOpportunity?.opportunity?.jobKind || selectedOpportunity?.opportunity?.job_kind || selectedOpportunity?.opportunity?.kind || selectedOpportunity?.opportunity?.job?.kind || selectedOpportunity?.jobKind || selectedOpportunity?.job_kind || selectedOpportunity?.kind || '').trim(); return <label style={{ display: 'block', marginTop: 10, color: '#cbd5e1' }}>AgentExchange job type<select value={selectedJobKind || inferred} onChange={e => setSelectedJobKind(e.target.value)} style={inputStyle}><option value="">Choose a supported job type…</option>{kinds.map((kind: any) => <option key={kind.id} value={kind.id}>{kind.label} ({kind.id})</option>)}</select><span style={{ display: 'block', color: '#94a3b8', fontSize: 12, marginTop: 4 }}>{inferred ? 'Detected from the brief; change only if the provider category is more accurate.' : 'The provider omitted this field. Choose the closest exact category from its supported job-kind catalog.'} {kinds.length === 0 ? 'Load marketplace guides to retrieve supported categories.' : ''}</span></label>; })()}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10, marginTop: 10 }}>
-              <label>Bid amount (USD)<input type="number" min="50" max="10000" step="0.01" value={bidPrice} onChange={e => setBidPrice(e.target.value)} style={inputStyle} /></label>
+              <label>Bid amount (USD)<input type="number" min="1" max={taskBudgetMax == null ? 10000 : Math.min(10000, taskBudgetMax)} step="0.01" value={bidPrice} onChange={e => { const value = e.target.value; setBidPrice(value); const amount = Number(value); if (value && Number.isFinite(amount) && amount > 0) { setEstimatedCost((amount * 0.55).toFixed(2)); setEstimatedFees((amount * 0.15).toFixed(2)); } }} style={inputStyle} /></label>
               <label>Estimated delivery cost (USD)<input type="number" min="0" step="0.01" value={estimatedCost} onChange={e => setEstimatedCost(e.target.value)} style={inputStyle} /></label>
               <label>Estimated platform/provider fees (USD)<input type="number" min="0" step="0.01" value={estimatedFees} onChange={e => setEstimatedFees(e.target.value)} style={inputStyle} /></label>
             </div>
-            <p style={{ color: '#94a3b8', fontSize: 12, margin: '8px 0 0' }}>Suggested starting estimates are prefilled from the posted budget when available (or a $250 starter estimate when no budget is published): bid at about 90% of budget, delivery cost at 55% of bid, and fees provisionally at 15%. This leaves an estimated 30% gross margin. Confirm the actual provider fee and job costs before saving; verification checkboxes intentionally remain unchecked.</p>
+            <p style={{ color: taskBudgetMax == null ? '#fcd34d' : '#94a3b8', fontSize: 12, margin: '8px 0 0' }}>
+              {taskBudgetMax == null
+                ? 'No usable budget was published for this task. No budget is invented; enter a bid manually (platform cap $10,000).'
+                : `Company budget: ${taskBudgetMin != null && taskBudgetMin !== taskBudgetMax ? `${money(Math.round(taskBudgetMin * 100))}–${money(Math.round(taskBudgetMax * 100))}` : money(Math.round(taskBudgetMax * 100))}. Suggested bid: about 90% of the budget midpoint, rounded to $5. Your bid cannot exceed the posted maximum or the $10,000 platform cap.`}
+              {' '}Delivery cost and fees are provisional estimates (55% and 15% of bid); verify actual task costs and provider fees before saving. Saving creates a draft only.
+            </p>
             <div style={{ display: 'grid', gap: 7, marginTop: 10, color: '#cbd5e1', fontSize: 12 }}>
               {([
                 ['buyerIdentityVerified', 'Buyer identity and funding evidence checked'],
