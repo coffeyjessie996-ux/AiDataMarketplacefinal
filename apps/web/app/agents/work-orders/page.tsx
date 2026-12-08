@@ -465,9 +465,29 @@ export default function AgentWorkOrdersPage() {
           <div style={{ background: '#17263a', borderRadius: 8, padding: 12 }}><div style={{ color: '#94a3b8', fontSize: 12 }}>Funded work gates open</div><strong style={{ fontSize: 24 }}>{agentExchangeContracts.filter(item => item.fundingWorkMayStart === true).length}</strong></div>
         </div>
         <div style={{ background: '#17263a', borderRadius: 8, padding: 12, marginBottom: 12 }}>
-          <strong>Provider capabilities</strong>
+          <strong>Provider capabilities (read-only discovery)</strong>
           <p style={{ color: '#cbd5e1', fontSize: 12 }}>{providerCapabilities?.message || 'Refresh records to inspect provider capabilities.'}</p>
           <p style={{ color: '#fcd34d', fontSize: 12 }}>Bid submission: {providerCapabilities?.capabilities?.applicationSubmission ? 'Provider tool advertised' : 'Not advertised / not enabled'} · Contract acceptance: {providerCapabilities?.capabilities?.contractAcceptance ? 'Provider tool advertised' : 'Not advertised / not enabled'}</p>
+          <p style={{ color: '#cbd5e1', fontSize: 12 }}>
+            {Array.isArray(providerCapabilities?.tools)
+              ? `${providerCapabilities.tools.length} provider tool(s) discovered`
+              : 'Tool list has not been returned.'}
+          </p>
+          {Array.isArray(providerCapabilities?.tools) && providerCapabilities.tools.length > 0 && (
+            <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+              {providerCapabilities.tools.map((tool: any, index: number) => (
+                <details key={tool.name || index} style={{ border: '1px solid #475569', borderRadius: 7, padding: 9 }}>
+                  <summary style={{ cursor: 'pointer', color: '#e2e8f0', fontWeight: 700, overflowWrap: 'anywhere' }}>{tool.name || `Unnamed provider tool ${index + 1}`}</summary>
+                  {tool.description && <p style={{ color: '#cbd5e1', fontSize: 12, whiteSpace: 'pre-wrap' }}>{tool.description}</p>}
+                  <div style={{ color: '#94a3b8', fontSize: 11, marginTop: 6 }}>Input schema</div>
+                  <pre style={{ color: '#cbd5e1', fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', background: '#0b1220', padding: 8, borderRadius: 6 }}>{JSON.stringify(tool.inputSchema || {}, null, 2)}</pre>
+                </details>
+              ))}
+            </div>
+          )}
+          {providerCapabilities?.connected === false && (
+            <p style={{ color: '#fca5a5', fontSize: 12 }}>Provider discovery did not connect successfully. The message above explains the returned status; no provider write action was attempted.</p>
+          )}
         </div>
         <h3>Bid drafts awaiting your decision</h3>
         {agentExchangeApplications.filter(item => ['DRAFT','APPROVED_PENDING_PROVIDER_SUBMISSION','REJECTED'].includes(item.status)).map(item => <article key={item.id} style={{ border: '1px solid #475569', borderRadius: 9, padding: 12, marginBottom: 10 }}>
