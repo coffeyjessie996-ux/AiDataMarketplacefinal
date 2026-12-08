@@ -26,7 +26,7 @@ const systemRules = [
 ].join(' ');
 
 function geminiWorkerModel() {
-  return process.env.GEMINI_AGENT_WORKER_MODEL?.trim() || process.env.GEMINI_BUYER_EVIDENCE_MODEL?.trim() || 'gemini-2.5-flash';
+  return process.env.GEMINI_AGENT_WORKER_MODEL?.trim() || process.env.GEMINI_BUYER_EVIDENCE_MODEL?.trim() || 'gemini-3.5-flash-lite';
 }
 
 async function parseOpenAiJson(apiKey: string, system: string, user: string, maxTokens: number) {
