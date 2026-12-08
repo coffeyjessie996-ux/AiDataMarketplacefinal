@@ -1,4 +1,7 @@
 import express from 'express';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { request as httpsRequest } from 'node:https';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
@@ -42,6 +45,61 @@ const publishAgentInput = z.object({
   jobKinds: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/)).max(24).default([]),
   sampleDeliverable: z.string().max(8000).default(''),
 });
+
+function isPublicAddress(address: string, family: number): boolean {
+  if (family === 4) {
+    const parts = address.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && (b === 168 || b === 0)) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
+    if (a === 203 && b === 0) return false;
+    return true;
+  }
+  const normalized = address.toLowerCase();
+  // Permit only global-unicast IPv6 (2000::/3); reject mapped, loopback,
+  // link-local, unique-local, multicast and documentation ranges.
+  if (!/^[23]/.test(normalized) || normalized.startsWith('::ffff:')) return false;
+  if (normalized.startsWith('2001:db8:') || normalized.startsWith('2001:10:')) return false;
+  return true;
+}
+
+async function passiveHttpsHead(hostname: string) {
+  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
+  if (!addresses.length || addresses.some(item => !isPublicAddress(item.address, item.family))) {
+    throw new Error('Target DNS did not resolve exclusively to public addresses.');
+  }
+  const selected = addresses[0];
+  return new Promise<{ statusCode: number; headers: Record<string, string | string[]> }>((resolve, reject) => {
+    const req = httpsRequest({
+      hostname, port: 443, method: 'HEAD', path: '/', servername: hostname,
+      timeout: 8000, maxHeaderSize: 16384,
+      // Pin TLS connection to the address already checked above to prevent DNS rebinding.
+      lookup: ((_host: string, _options: unknown, callback: (error: Error | null, address: string, family: number) => void) => {
+        callback(null, selected.address, selected.family);
+      }) as any,
+    }, response => {
+      response.resume();
+      response.on('end', () => {
+        const headers: Record<string, string | string[]> = {};
+        for (const key of ['strict-transport-security', 'content-security-policy', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'permissions-policy']) {
+          const value = response.headers[key];
+          if (typeof value === 'string' || Array.isArray(value)) headers[key] = value as string | string[];
+        }
+        resolve({ statusCode: response.statusCode || 0, headers });
+      });
+      response.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('Target did not respond within the 8-second limit.')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 function extractOpportunityList(value: any, depth = 0): any[] | null {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object' || depth > 4) return null;
@@ -397,6 +455,74 @@ export function createAgentWorkOrdersRouter(
     } catch (error) {
       console.error('Agent work order review failed', error);
       return res.status(500).json({ error: 'Unable to update work order review.' });
+    }
+  });
+
+  router.post('/:id/security/passive-baseline', async (req, res) => {
+    const user = (req as AuthReq).user!;
+    try {
+      const order = await prisma.agentWorkOrder.findUnique({ where: { id: req.params.id } });
+      if (!order) return res.status(404).json({ error: 'Work order not found.' });
+      if (order.serviceType !== 'CYBERSECURITY_REVIEW') return res.status(409).json({ error: 'This work order is not a security engagement.' });
+      if (order.status !== 'APPROVED' || !order.approvedByUserId || !order.approvedAt) return res.status(409).json({ error: 'A human-approved security engagement is required before any target request.' });
+      if (!order.rightsConfirmedAt || !order.buyerPermissionConfirmedAt || !order.noSensitiveDataConfirmedAt) return res.status(409).json({ error: 'Rights, written target permission, and data-safety confirmations are required.' });
+
+      const readField = (label: string) => order.scope.split(/\r?\n/).find(line => line.toLowerCase().startsWith(label.toLowerCase() + ':'))?.slice(label.length + 1).trim() || '';
+      const asset = readField('Asset');
+      const authorization = readField('Authorization');
+      const methods = readField('Allowed methods');
+      if (!asset || asset.length > 500 || !authorization || authorization.length < 20 || !methods) {
+        return res.status(422).json({ error: 'Scope must contain one exact Asset URL, written Authorization evidence, and Allowed methods.' });
+      }
+      const target = new URL(asset);
+      if (target.protocol !== 'https:' || target.username || target.password || target.port && target.port !== '443' || target.pathname !== '/' || target.search || target.hash || isIP(target.hostname)) {
+        return res.status(422).json({ error: 'For this first safe check, provide one public HTTPS hostname at its root URL (no IP literals, custom ports, paths, credentials, query or fragment).' });
+      }
+      if (asset.trim() !== target.origin + '/' || !authorization.toLowerCase().includes(target.hostname.toLowerCase()) || !/(written|authorized|permission|approval)/i.test(authorization)) {
+        return res.status(422).json({ error: 'The authorization evidence must explicitly identify the exact target hostname and state that written permission exists.' });
+      }
+      if (!/(\bhead\b|passive\s+http|security\s+headers)/i.test(methods)) {
+        return res.status(422).json({ error: 'The approved methods must explicitly permit a passive HTTPS HEAD/header check.' });
+      }
+      if (/(denial.of.service|\bdos\b|destructive|exfiltrat|credential theft|persistence|phishing|malware)/i.test(readField('Exclusions'))) {
+        // These exclusions are good; the runner itself never performs those actions.
+      }
+      const result = await passiveHttpsHead(target.hostname);
+      const headers = result.headers;
+      const checks = [
+        ['strict-transport-security', 'HSTS'],
+        ['content-security-policy', 'Content-Security-Policy'],
+        ['x-content-type-options', 'X-Content-Type-Options'],
+        ['x-frame-options', 'X-Frame-Options'],
+        ['referrer-policy', 'Referrer-Policy'],
+        ['permissions-policy', 'Permissions-Policy'],
+      ];
+      const missing = checks.filter(([key]) => !headers[key]).map(([, label]) => label);
+      const report = {
+        type: 'passive_https_head_baseline',
+        target: target.origin,
+        checkedAt: new Date().toISOString(),
+        httpStatus: result.statusCode,
+        presentHeaders: checks.filter(([key]) => Boolean(headers[key])).map(([, label]) => label),
+        missingHeaders: missing,
+        headers,
+        limitations: ['One HTTPS HEAD request to the exact approved host root only.', 'No crawling, port scanning, authentication, payloads, exploitation, body collection, or data access.', 'Missing headers are configuration observations, not proof of an exploitable vulnerability.', 'Human security review is required before any finding is submitted or represented as a bounty claim.'],
+      };
+      const priorNotes = (() => { try { const parsed = JSON.parse(order.sourceNotes || '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })();
+      await prisma.$transaction(async tx => {
+        await tx.agentWorkOrder.update({
+          where: { id: order.id },
+          data: { sourceNotes: JSON.stringify([...priorNotes, 'Passive HTTPS baseline: ' + JSON.stringify(report)].slice(-20)) },
+        });
+        await tx.agentWorkOrderEvent.create({
+          data: { workOrderId: order.id, actorUserId: user.id, eventType: 'PASSIVE_BASELINE_COMPLETED', note: 'One passive HTTPS HEAD request completed for ' + target.origin + '. HTTP status ' + result.statusCode + '; missing headers: ' + (missing.join(', ') || 'none') + '. No crawl, scan, exploit, authentication, or body collection occurred.' },
+        });
+      });
+      return res.json({ ok: true, report, message: 'Passive baseline saved as evidence. This is not a penetration test or a confirmed vulnerability report.' });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown passive baseline failure.';
+      console.warn('Security passive baseline was blocked or failed', { workOrderId: req.params.id, reason });
+      return res.status(422).json({ error: reason.slice(0, 300) });
     }
   });
 
