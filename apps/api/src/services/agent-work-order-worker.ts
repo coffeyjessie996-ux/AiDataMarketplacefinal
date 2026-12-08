@@ -15,7 +15,7 @@ const qaSchema = z.object({
 });
 
 function securityScopeGate(scope: string, authorization: string, sourceEvidence: string) {
-  const lines = scope.split(/\\r?\\n/);
+  const lines = scope.split(/\r?\n/);
   const field = (name: string) => lines.find(line => line.toLowerCase().startsWith(name.toLowerCase() + ':'))?.slice(name.length + 1).trim() || '';
   const asset = field('Asset');
   const writtenAuthorization = field('Authorization') || authorization;
@@ -25,12 +25,12 @@ function securityScopeGate(scope: string, authorization: string, sourceEvidence:
   const rateLimits = field('Rate limits');
   const checks = [
     { label: 'Exact asset or supplied-code boundary is documented', ok: Boolean(asset && asset.length <= 500) },
-    { label: 'Authorization evidence explicitly covers AI/agent-assisted work', ok: /\\b(ai|agent|automated)\\b/i.test(writtenAuthorization) && /(written|authorized|permission|approval|consent)/i.test(writtenAuthorization) },
+    { label: 'Authorization evidence explicitly covers AI/agent-assisted work', ok: /\b(ai|agent|automated)\b/i.test(writtenAuthorization) && /(written|authorized|permission|approval|consent)/i.test(writtenAuthorization) },
     { label: 'Permitted methods are explicitly listed', ok: Boolean(methods && methods.length >= 3) },
     { label: 'Prohibited actions and exclusions are documented', ok: Boolean(exclusions && exclusions.length >= 3) },
     { label: 'Testing window and time zone are documented', ok: Boolean(testWindow && testWindow.length >= 3) },
     { label: 'Rate limits and safety constraints are documented', ok: Boolean(rateLimits && rateLimits.length >= 3) },
-    { label: 'Source evidence includes an official policy or customer authorization reference', ok: /https:\\/\\//i.test(sourceEvidence) && sourceEvidence.length >= 50 },
+    { label: 'Source evidence includes an official policy or customer authorization reference', ok: /https:\/\//i.test(sourceEvidence) && sourceEvidence.length >= 50 },
   ];
   return { checks, missing: checks.filter(check => !check.ok).map(check => check.label) };
 }
