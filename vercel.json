@@ -28,6 +28,10 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/security/programs/scout",
+      "schedule": "0 4 * * *"
+    },
+    {
       "path": "/api/cron/research/federal-awards",
       "schedule": "0 0 * * *"
     },

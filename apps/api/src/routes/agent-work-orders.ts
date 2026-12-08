@@ -320,6 +320,19 @@ export function createAgentWorkOrdersRouter(
     }
   });
 
+  router.get('/security/opportunities', async (_req, res) => {
+    try {
+      const opportunities = await prisma.opportunityScoutItem.findMany({
+        where: { category: 'Security Services & Bug Bounty' },
+        orderBy: [{ signalScore: 'desc' }, { lastSeenAt: 'desc' }],
+        take: 50,
+      });
+      return res.json({ source: 'live_database', opportunities, note: 'Discovery records only. Every target, policy, AI permission, eligibility and payout route requires review before work.' });
+    } catch {
+      return res.status(500).json({ error: 'Unable to load security-program discovery records.' });
+    }
+  });
+
   router.get('/', async (_req, res) => {
     try {
       const orders = await prisma.agentWorkOrder.findMany({
