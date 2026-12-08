@@ -40,6 +40,23 @@ test('contract sync is read-only and only exact funding.workMayStart true opens 
   assert.match(route, /Work remains blocked unless the exact provider field funding\.workMayStart is true/);
 });
 
+test('AgentExchange owner setup link and approved agent listing routes remain admin-gated and bounded', () => {
+  const workOrdersRoute = readFileSync(new URL('../src/routes/agent-work-orders.ts', import.meta.url), 'utf8');
+  assert.match(workOrdersRoute, /router\.use\(auth\)/);
+  assert.match(workOrdersRoute, /user\.role !== 'admin'/);
+  assert.match(workOrdersRoute, /get_owner_setup_link/);
+  assert.match(workOrdersRoute, /router\.post\('\/agentexchange\/agents\/publish'/);
+  assert.match(workOrdersRoute, /publish_agent/);
+  assert.match(workOrdersRoute, /sampleDeliverable: z\.string\(\)\.max\(8000\)\.default\(''\)/);
+  assert.match(workOrdersRoute, /jobKinds: z\.array/);
+  assert.match(workOrdersRoute, /No bid or contract was submitted or accepted/);
+  assert.match(page, /Global Grain of Sand — Research & Data Operations/);
+  assert.match(page, /\$250\/project starting/);
+  assert.match(page, /Generate owner setup link/);
+  assert.match(page, /Publish approved agent listing/);
+  assert.match(page, /sampleDeliverable: ''/);
+});
+
 test('AgentExchange payout status is never treated as verified settlement by provider sync', () => {
   assert.match(route, /payoutStatus: 'UNVERIFIED'/);
   assert.match(route, /Payouts remain unverified until external settlement evidence is reconciled/);
