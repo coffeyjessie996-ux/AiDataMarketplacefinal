@@ -115,7 +115,7 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
             model: researchResult.analysisMethod === 'openai'
               ? (process.env.OPENAI_RESEARCH_MODEL || 'gpt-4o-mini')
               : researchResult.analysisMethod === 'gemini'
-                ? (process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash-lite')
+                ? (process.env.GEMINI_RESEARCH_MODEL || 'gemini-3.5-flash-lite')
                 : 'deterministic-rules-v1',
             generatedAt: new Date().toISOString(),
           };
