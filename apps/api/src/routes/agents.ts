@@ -217,7 +217,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
             model: result.analysisMethod === 'openai'
               ? (process.env.OPENAI_RESEARCH_MODEL || 'gpt-4o-mini')
               : result.analysisMethod === 'gemini'
-                ? (process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash-lite')
+                ? (process.env.GEMINI_RESEARCH_MODEL || 'gemini-3.5-flash-lite')
                 : 'deterministic-rules-v1',
             generatedAt: new Date().toISOString(),
           };
