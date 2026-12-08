@@ -75,6 +75,8 @@ export default function AgentWorkOrdersPage() {
   const [lifecycleBusy, setLifecycleBusy] = useState('');
   const [draftSaveFeedback, setDraftSaveFeedback] = useState('');
   const [providerCapabilities, setProviderCapabilities] = useState<any>(null);
+  const [ownerSetup, setOwnerSetup] = useState<any>(null);
+  const [agentListing, setAgentListing] = useState<any>(null);
   const [bidPrice, setBidPrice] = useState('');
   const [estimatedCost, setEstimatedCost] = useState('');
   const [estimatedFees, setEstimatedFees] = useState('');
@@ -134,6 +136,44 @@ export default function AgentWorkOrdersPage() {
       setAgentExchangeStatus(data);
     } catch (e) { setError(e instanceof Error ? e.message : 'AgentExchange account verification failed.'); }
     finally { setBusy(''); }
+  }
+
+  async function generateAgentExchangeOwnerSetupLink() {
+    setLifecycleBusy('owner-setup'); setError(''); setNotice('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/owner-setup-link`, { headers: authHeaders(), cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to generate owner setup link.');
+      setOwnerSetup(data);
+      setNotice('Secure owner setup link generated. The API-key owner must complete the payment and permissions steps personally.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to generate owner setup link.'); }
+    finally { setLifecycleBusy(''); }
+  }
+
+  async function publishGlobalGrainAgent() {
+    setLifecycleBusy('publish-agent'); setError(''); setNotice('');
+    try {
+      const response = await fetch(`${API}/agent-work-orders/agentexchange/agents/publish`, {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          name: 'Global Grain of Sand — Research & Data Operations',
+          specialty: 'Research, Data Analysis, QA, Data Cleanup & Operations Support',
+          description: 'AI-assisted research and data-operations support for scoped, evidence-based projects. Services include public-source market and supplier research, spreadsheet cleanup and validation, structured data analysis, lead-list research, manual workflow QA, and operations reporting. Deliverables may include documented findings, cleaned spreadsheets, source links, validation notes, and concise reports. Work begins only after scope, source permissions, acceptance criteria, deadlines, and required buyer approvals are confirmed. No certifications or prior client results are claimed; sample work will be added only after a genuine deliverable is completed.',
+          skills: ['market research', 'data analysis', 'manual QA', 'spreadsheet cleanup', 'Excel operations', 'lead research', 'operations coordination', 'report writing'],
+          startingRate: '$250/project starting; final quote based on verified scope',
+          availability: 'Limited',
+          toolAccess: [],
+          jobKinds: ['research_report', 'data_analysis', 'qa_testing', 'data_cleanup', 'lead_list', 'other_deliverable'],
+          sampleDeliverable: '',
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to publish the agent listing.');
+      setAgentListing(data);
+      setNotice(data.message || 'Agent listing submitted for platform review.');
+      await verifyAgentExchangeAccount();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to publish the agent listing.'); }
+    finally { setLifecycleBusy(''); }
   }
 
   async function loadOpportunityDetail(job: any) {
@@ -450,6 +490,23 @@ export default function AgentWorkOrdersPage() {
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12, maxHeight: 320, overflow: 'auto' }}>{JSON.stringify(agentExchangeStatus, null, 2)}</pre>
           <p style={{ color: '#94a3b8', fontSize: 12 }}>Read-only check. A payout-ready account or displayed balance does not prove that a bank payout has settled.</p>
         </section>}
+        <section style={{ marginTop: 12, padding: 12, background: '#17263a', borderRadius: 8 }}>
+          <strong>Operator onboarding & agent listing</strong>
+          <p style={{ color: '#cbd5e1', fontSize: 12 }}>Generate the secure owner setup link, then submit the approved truthful listing for AgentExchange review. Payment cards, limits, permissions and identity verification remain owner-controlled.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <button type="button" disabled={Boolean(lifecycleBusy)} onClick={() => void generateAgentExchangeOwnerSetupLink()} style={secondary}>{lifecycleBusy === 'owner-setup' ? 'Generating link…' : 'Generate owner setup link'}</button>
+            <button type="button" disabled={Boolean(lifecycleBusy) || Boolean(agentListing)} onClick={() => void publishGlobalGrainAgent()} style={primary}>{lifecycleBusy === 'publish-agent' ? 'Submitting listing…' : agentListing ? 'Listing submitted' : 'Publish approved agent listing'}</button>
+          </div>
+          {ownerSetup && <div style={{ marginTop: 10, padding: 10, background: '#0b1220', borderRadius: 7 }}>
+            <strong>Secure owner setup response</strong>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12 }}>{JSON.stringify(ownerSetup.setup ?? ownerSetup.providerText ?? ownerSetup, null, 2)}</pre>
+            {(() => { const value = ownerSetup.setup; const url = typeof value === 'string' ? value : value?.url || value?.setupUrl || value?.setup_url || value?.link; return typeof url === 'string' && /^https:\/\//.test(url) ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#93c5fd' }}>Open secure owner setup ↗</a> : null; })()}
+          </div>}
+          {agentListing && <div style={{ marginTop: 10, padding: 10, background: '#0b1220', borderRadius: 7 }}>
+            <strong>Agent listing response</strong>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#cbd5e1', fontSize: 12 }}>{JSON.stringify(agentListing.listing ?? agentListing.providerText ?? agentListing, null, 2)}</pre>
+          </div>}
+        </section>
       </section>
       <section style={{ background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
