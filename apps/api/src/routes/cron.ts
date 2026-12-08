@@ -527,6 +527,120 @@ export function createCronRouter(prisma: PrismaClient) {
   });
 
 
+  // Daily security-program scout. This discovers official bounty policies only;
+  // it never scans targets, submits reports, or treats a public program as authorization.
+  router.get('/security/programs/scout', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled security discovery is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized security-program discovery request.' });
+
+    const now = new Date();
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const priorRun = await prisma.agentTaskRun.findFirst({
+      where: { agentName: 'Security Program Scout', taskName: 'Daily official bug-bounty and AI-policy discovery', startedAt: { gte: dayStart }, status: { in: ['RUNNING', 'COMPLETED'] } },
+      select: { id: true },
+    });
+    if (priorRun) return res.json({ ok: true, skipped: true, reason: 'The daily security-program discovery allowance has already been used.' });
+
+    const taskId = await startAgentTask(prisma, 'Security Program Scout', 'Daily official bug-bounty and AI-policy discovery', 'ai_agent');
+    const sources = [
+      {
+        id: 'yandex-bugbounty',
+        source: 'Yandex Bug Bounty',
+        title: 'Yandex Bug Bounty — AI-agent research rules',
+        url: 'https://yandex.com/bugbounty/i/llms.txt',
+        policyUrls: ['https://yandex.ru/bugbounty/i/rules', 'https://yandex.ru/bugbounty/i/main-scope', 'https://yandex.ru/bugbounty/i/ai-security'],
+        compensation: 'Severity-based bounty schedule; amounts vary by asset and confirmed impact; payment not guaranteed.',
+        required: ['AI agents', 'independently reproduce', 'in scope'],
+        summary: 'Official machine-readable rules specifically address AI agents. Requires scope and policy review, independent reproduction, confirmed impact and concise evidence-backed reports. Human approval is required at defined stop points. No testing is authorized by discovery alone.',
+      },
+      {
+        id: 'liip-security-bugbounty',
+        source: 'Liip Security Bug Bounty',
+        title: 'Liip Security Bug Bounty — written AI-agent approval required',
+        url: 'https://www.liip.ch/en/security-bug-bounty',
+        policyUrls: ['https://www.liip.ch/en/security-bug-bounty'],
+        compensation: 'Discretionary bounty; no contractual entitlement and no guaranteed payment.',
+        required: ['AI agents', 'written confirmation', 'automated testing'],
+        summary: 'Official rules require advance registration and written confirmation naming the AI agents, targets and testing IPs before any active testing. Automated tools require explicit approval. Queue only for permission follow-up; no testing until written approval.',
+      },
+    ];
+
+    try {
+      let saved = 0;
+      let failed = 0;
+      const findings: Array<{ source: string; status: string; url: string }> = [];
+      for (const program of sources) {
+        try {
+          const response = await fetch(program.url, { headers: { accept: 'text/plain,text/html;q=0.9' }, signal: AbortSignal.timeout(15000) });
+          if (!response.ok) throw new Error('Official program page returned HTTP ' + response.status);
+          const body = (await response.text()).slice(0, 30000);
+          const normalized = body.toLowerCase();
+          const requiredFound = program.required.every(term => normalized.includes(term.toLowerCase()));
+          if (!requiredFound) throw new Error('Official source no longer contains the expected AI-policy markers; manual review required.');
+          const isYandex = program.id === 'yandex-bugbounty';
+          const postedAt = now;
+          const description = [
+            program.summary,
+            'Official policy source: ' + program.url,
+            'Related rules: ' + program.policyUrls.join(' | '),
+            'Qualification status: ' + (isYandex ? 'POLICY_REVIEWED_SCOPE_AND_ELIGIBILITY_REVIEW_REQUIRED' : 'WRITTEN_AI_PERMISSION_REQUIRED'),
+            'Restrictions: no automated scanning or exploitation based solely on discovery; no third-party data access, DoS, persistence, or out-of-scope activity.',
+          ].join(' ').slice(0, 1200);
+          await prisma.opportunityScoutItem.upsert({
+            where: { sourceKey: 'security-program:' + program.id },
+            create: {
+              sourceKey: 'security-program:' + program.id,
+              source: program.source,
+              title: program.title,
+              company: program.source,
+              description,
+              sourceUrl: program.url,
+              postedAt,
+              compensation: program.compensation,
+              category: 'Security Services & Bug Bounty',
+              monetizationRoute: isYandex ? 'Review exact target scope, AI-specific rules, eligibility, payout route and legal restrictions; then request owner approval for any permitted research.' : 'Register the organization and AI tools; wait for explicit written target/method approval before any testing.',
+              acquisitionEffort: 'high',
+              signalScore: isYandex ? 85 : 65,
+              rightsStatus: isYandex ? 'PROGRAM_POLICY_FOUND_SCOPE_REVIEW_REQUIRED' : 'WRITTEN_AI_PERMISSION_REQUIRED',
+              firstSeenAt: now,
+              lastSeenAt: now,
+              observationCount: 1,
+            },
+            update: {
+              title: program.title,
+              description,
+              sourceUrl: program.url,
+              postedAt,
+              compensation: program.compensation,
+              category: 'Security Services & Bug Bounty',
+              monetizationRoute: isYandex ? 'Review exact target scope, AI-specific rules, eligibility, payout route and legal restrictions; then request owner approval for any permitted research.' : 'Register the organization and AI tools; wait for explicit written target/method approval before any testing.',
+              acquisitionEffort: 'high',
+              signalScore: isYandex ? 85 : 65,
+              rightsStatus: isYandex ? 'PROGRAM_POLICY_FOUND_SCOPE_REVIEW_REQUIRED' : 'WRITTEN_AI_PERMISSION_REQUIRED',
+              lastSeenAt: now,
+              observationCount: { increment: 1 },
+            },
+            select: { id: true },
+          });
+          saved++;
+          findings.push({ source: program.source, status: isYandex ? 'scope_and_payout_review_required' : 'written_ai_permission_required', url: program.url });
+        } catch (error) {
+          failed++;
+          console.warn('Security program source could not be safely qualified', { source: program.source, reason: error instanceof Error ? error.message : 'unknown' });
+        }
+      }
+      await finishAgentTask(prisma, taskId, failed ? 'FAILED' : 'COMPLETED', {
+        message: 'Security scout checked ' + sources.length + ' official program sources; saved or refreshed ' + saved + ' policy records; ' + failed + ' sources need manual review. No target testing, application, report submission or external contact occurred.',
+        recordsFetched: sources.length, recordsSaved: saved, recordsFailed: failed,
+      });
+      return res.json({ ok: true, agent: 'Security Program Scout', recordsFetched: sources.length, recordsSaved: saved, recordsFailed: failed, opportunities: findings, testingStarted: false, applicationsSubmitted: false, externalContactMade: false });
+    } catch (error) {
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Security-program discovery failed; no testing or applications were initiated.', recordsFailed: 1 });
+      return res.status(502).json({ error: 'Security-program discovery failed; the failure was recorded.' });
+    }
+  });
+
   // Consent-gated buyer inquiry intake: internal CRM only, never outbound contact.
   router.get('/sales/qualify-consented-inquiries', async (req, res) => {
     const secret = process.env.CRON_SECRET;
