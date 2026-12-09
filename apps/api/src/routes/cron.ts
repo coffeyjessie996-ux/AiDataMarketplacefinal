@@ -564,6 +564,16 @@ export function createCronRouter(prisma: PrismaClient) {
         required: ['AI agents', 'written confirmation', 'automated testing'],
         summary: 'Official rules require advance registration and written confirmation naming the AI agents, targets and testing IPs before any active testing. Automated tools require explicit approval. Queue only for permission follow-up; no testing until written approval.',
       },
+      {
+        id: 'google-cloud-vrp',
+        source: 'Google Cloud Vulnerability Reward Program',
+        title: 'Google Cloud VRP — AI-agent rules and strict customer-resource boundaries',
+        url: 'https://bughunters.google.com/about/rules/google-friends/cloud-vulnerability-reward-program-rules',
+        policyUrls: ['https://bughunters.google.com/about/rules/google-friends/cloud-vulnerability-reward-program-rules'],
+        compensation: 'Discretionary, severity- and product-tier-based rewards; no payment is guaranteed.',
+        required: ['AI agents', 'customer projects', 'strict target boundaries'],
+        summary: 'Google Cloud VRP rules explicitly discuss AI agents and automated tools, making the researcher responsible for all agent actions and network traffic and requiring strict target boundaries and rate limits. Scope is limited to Google-owned infrastructure/services; customer projects, customer domains, customer IP ranges, and customer data are prohibited. Stop immediately if access to Borg or Google internal production systems is reached; no lateral movement or internal discovery. Google Workspace belongs to a different program. Agent use is addressed by the rules, but this scout record is not target authorization: review the exact Google-owned asset, permitted method, eligibility, and report requirements before any testing. Participation is restricted to adults; rewards are discretionary.',
+      },
     ];
 
     try {
