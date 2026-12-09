@@ -70,7 +70,7 @@ function hasValidDatabaseUrl() {
 // Do not let a missing/invalid DATABASE_URL look like an empty, successful marketplace.
 // Keep /health available so deployment diagnostics can report the configuration state.
 app.use((req, res, next) => {
-  if (req.path === '/health' || hasValidDatabaseUrl()) return next();
+  if (req.path === '/health' || req.path === '/companion-store/catalog' || hasValidDatabaseUrl()) return next();
   return res.status(503).json({
     error: 'Database not configured: set DATABASE_URL to a valid PostgreSQL connection string to load live marketplace figures.',
   });
