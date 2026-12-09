@@ -16,7 +16,7 @@ test('Companion checkout is preview-only and requires an isolated Stripe test ke
   assert.match(route, /VERCEL_ENV === 'preview'/);
   assert.match(route, /STRIPE_SECRET_TEST_KEY\?\.startsWith\('sk_test_'\)/);
   assert.match(route, /COMPANION_FACTORY_CHECKOUT_ENABLED === 'true'/);
-  assert.match(route, /STRIPE_WEBHOOK_SECRET/);
+  assert.match(route, /STRIPE_WEBHOOK_SECRET/);\n  assert.match(route, /isTestDatabaseConfigured/);
 });
 
 test('Only the Creator product can be purchased; unfinished skill and voice packs stay unavailable', () => {
