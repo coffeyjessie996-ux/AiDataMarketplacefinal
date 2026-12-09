@@ -1,5 +1,7 @@
 'use client';
 
+import './living-ai-companion.css';
+
 import { useState } from 'react';
 
 const shortcuts = [
