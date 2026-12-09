@@ -6,7 +6,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 const field: CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 6, padding: 10, borderRadius: 7, border: '1px solid #475569', background: '#0b1220', color: '#e5edf8' };
 const panel: CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 18 };
 const btn: CSSProperties = { border: 0, borderRadius: 7, padding: '10px 14px', background: '#1d4ed8', color: 'white', fontWeight: 700, cursor: 'pointer' };
-const initial = { buyerName: '', buyerEmail: '', url: '', asset: '', authorization: '', methods: '', exclusions: '', window: '', limits: '', eligibility: '', rewardTerms: '', reportRules: '', policyQuote: '', demand: '', title: '', quote: '' };
+const initial = { buyerName: '', buyerEmail: '', url: '', asset: '', authorization: '', methods: '', exclusions: '', window: '', limits: '', eligibility: '', rewardTerms: '', reportRules: '', policyQuote: '', policyReview: '', demand: '', title: '', quote: '' };
 
 export default function SecurityServicesPage() {
   const [v, S] = useState(initial);
@@ -40,6 +40,7 @@ export default function SecurityServicesPage() {
       ['Reward, payout and acceptance terms reviewed', reviewChecks[1] && v.rewardTerms.trim().length >= 10],
       ['Disclosure/reporting requirements reviewed', reviewChecks[2] && v.reportRules.trim().length >= 10],
       ['Exact policy excerpt explicitly confirms AI/agent permission', v.policyQuote.trim().length >= 20 && policyQuoteConfirmsAi],
+      ['Yandex-specific policy review completed (required for Yandex)', !/yandex/i.test(v.url + ' ' + v.buyerName + ' ' + v.title) || (['https://yandex.com/bugbounty/i/llms.txt','https://yandex.ru/bugbounty/i/rules','Target category rules URL:','Exact in-scope asset:','Researcher-controlled accounts:','Permitted methods:','Stop conditions:','PoC/evidence plan:'].every((marker) => v.policyReview.toLowerCase().includes(marker.toLowerCase())) && v.policyReview.split(/\\r?\\n/).every((line) => !/^(Target category rules URL|Exact in-scope asset|Researcher-controlled accounts|Permitted methods|Stop conditions|PoC\/evidence plan):\\s*$/i.test(line.trim())))],
       ['AI permission and target scope personally verified', reviewChecks[3]],
     ] as [string, boolean][];
     return { rows, ready: rows.every(row => row[1]) };
@@ -75,7 +76,7 @@ export default function SecurityServicesPage() {
     } catch (e) { E(e instanceof Error ? e.message : 'Passive baseline failed.'); } finally { SR(''); }
   }
   function useProgram(item: any) {
-    S(o => ({ ...o, buyerName: item.company || item.title || '', url: item.sourceUrl || '', title: item.title || 'Security program review', demand: item.description || 'Official bug bounty or security program listing; verify current policy before qualification.' }));
+    S(o => ({ ...o, buyerName: item.company || item.title || '', url: item.sourceUrl || '', title: item.title || 'Security program review', demand: item.description || 'Official bug bounty or security program listing; verify current policy before qualification.', policyReview: /yandex/i.test((item.company || '') + ' ' + (item.title || '') + ' ' + (item.sourceUrl || '')) ? 'AI agent rules: https://yandex.com/bugbounty/i/llms.txt\nGeneral rules: https://yandex.ru/bugbounty/i/rules\nTarget category rules URL: \nExact in-scope asset: \nResearcher-controlled accounts: \nPermitted methods: \nStop conditions: \nPoC/evidence plan: ' : o.policyReview }));
     N('Program lead loaded into the qualification form. Its listing is not authorization; complete every policy check below.');
     document.getElementById('security-qualification')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -94,7 +95,7 @@ export default function SecurityServicesPage() {
       ].join('\n');
       const evidence = [
         `Official program policy URL: ${v.url}`, `Authorization: ${v.authorization}`,
-        `Policy quotation: ${v.policyQuote}`, `Assets/methods: ${v.asset}; ${v.methods}`,
+        `Policy quotation: ${v.policyQuote}`, `Yandex policy review:\n${v.policyReview}`, `Assets/methods: ${v.asset}; ${v.methods}`,
         `Exclusions: ${v.exclusions}`, `Testing window/rate limits: ${v.window}; ${v.limits}`,
         `Eligibility: ${v.eligibility}`, `Reward/payout: ${v.rewardTerms}`,
         `Report rules: ${v.reportRules}`, 'Qualification recorded for owner review only. No testing is authorized or initiated.',
@@ -136,6 +137,7 @@ export default function SecurityServicesPage() {
         {input('asset', 'Exact in-scope asset(s) and boundary', true)}
         {input('authorization', 'Exact written authorization wording; must explicitly allow AI/agent-assisted testing', true)}
         {input('policyQuote', 'Copy the relevant policy excerpt, including AI permission, from the official source', true)}
+        {input('policyReview', 'Yandex only: include exact category policy URL, in-scope asset, controlled accounts, permitted methods, stop conditions, and PoC/evidence plan', true, false)}
         {input('methods', 'Explicitly permitted methods and test types', true)}
         {input('exclusions', 'Explicit exclusions and prohibited actions', true)}
         {input('window', 'Testing window, timezone, and dates')}
