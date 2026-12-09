@@ -79,9 +79,10 @@ Implemented on the feature branch:
 - Personal Companion Factory landing page and local-only character concept builder.
 - Family Hub static product preview with explicit non-collection notice and safety boundaries.
 - Companion 3D avatar prototype with procedural WebGL geometry, articulated limb movement and interactive rotation.
+- LS launcher with browser-based spoken greeting, device-voice selection, language selection from voices installed on the device, and locally saved voice preferences.
 
 Not yet implemented or connected:
-- Live model conversation, speech synthesis, multilingual speech, audio recording/playback, or subtitle synchronization.
+- Live model conversation, provider-backed speech synthesis, consistent cross-language voice identity, audio recording, or subtitle synchronization. The current greeting uses browser SpeechSynthesis only; available voices and languages depend on the user's device.
 - Account persistence, production skill execution, billing, family accounts, or location tracking.
 - A public purchase flow or live customer checkout.
 
