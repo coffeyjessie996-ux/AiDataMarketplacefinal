@@ -31,6 +31,9 @@ model User {
   outboundEmails OutboundEmail[]
   labelingJobs LabelingJob[]
   emailSendQuotas EmailSendQuota[]
+  companionPurchases CompanionPurchase[]
+  companionEntitlements CompanionEntitlement[]
+  companionProfiles CompanionProfile[]
 }
 
 model WalletAccount {
@@ -777,4 +780,51 @@ model DropshipProductCandidate {
   @@index([supplierId, reviewStatus])
   @@index([estimatedMarginBps])
   @@index([createdAt])
+}
+
+
+model CompanionPurchase {
+  id                       String   @id @default(cuid())
+  userId                   String
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId                String
+  productName              String
+  amountCents              Int
+  currency                 String   @default("USD")
+  status                   String   @default("PENDING")
+  stripeCheckoutSessionId  String?  @unique
+  stripePaymentIntentId    String?  @unique
+  paidAt                   DateTime?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  entitlements             CompanionEntitlement[]
+
+  @@index([userId, status, createdAt])
+  @@index([productId, status])
+}
+
+model CompanionEntitlement {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purchaseId  String
+  purchase    CompanionPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String
+  grantedAt   DateTime @default(now())
+  revokedAt   DateTime?
+
+  @@unique([userId, productId])
+  @@index([purchaseId])
+}
+
+model CompanionProfile {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  profile   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
 }
