@@ -150,7 +150,7 @@ export default function SecurityServicesPage() {
           <hr style={{ borderColor: '#334155', width: '100%' }} />
           {['I verified source rights and the official current program rules.','Written authorization covers the exact listed assets and methods.','The work will not intentionally access, collect, or disclose sensitive personal data or credentials.'].map((label, i) => <label key={i}><input type="checkbox" checked={checks[i]} onChange={e => C(old => old.map((x, j) => j === i ? e.target.checked : x))} /> {label}</label>)}
         </div>
-        <button type="submit" disabled={busy || !qualification.ready || !checks.every(Boolean)} style={{ ...btn, gridColumn: '1/-1', opacity: busy || !qualification.ready || !checks.every(Boolean) ? 0.55 : 1 }}>{busy ? 'Saving dossier…' : 'Save qualified dossier for owner review'}</button>
+        <button type="submit" disabled={busy || !qualification.ready || !checks.every(Boolean)} style={{ ...btn, gridColumn: '1/-1', opacity: busy || !qualification.ready || !checks.every(Boolean) ? 0.55 : 1 }}>{busy ? 'Saving dossier…' : 'Save for human qualification review'}</button>
       </form>
     </section>
     {error && <p role="alert" style={{ color: '#fca5a5' }}>{error}</p>}{notice && <p role="status" style={{ color: '#86efac' }}>{notice}</p>}{baseline && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: '#0b1220', padding: 12, borderRadius: 8, color: '#cbd5e1' }}>{JSON.stringify(baseline, null, 2)}</pre>}
