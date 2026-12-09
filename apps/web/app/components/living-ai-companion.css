@@ -36,3 +36,14 @@
 @keyframes livingPanelIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:480px){.living-ai-root{right:10px;bottom:10px}.living-ai-launcher{transform:scale(.9);transform-origin:bottom right}.living-ai-panel{bottom:112px;right:-2px}}
 @media(prefers-reduced-motion:reduce){.living-ai-genie,.living-ai-orbit,.living-ai-panel{animation:none}}
+
+
+/* LS voice controls */
+.living-ai-voice{display:grid;gap:7px;padding:12px;margin:0 0 13px;border:1px solid rgba(125,211,252,.2);border-radius:13px;background:rgba(9,28,46,.78)}
+.living-ai-voice label{font-size:10px;font-weight:800;color:#a9c5d8;letter-spacing:.35px}
+.living-ai-voice select{width:100%;min-height:38px;padding:8px 10px;border:1px solid #35536d;border-radius:9px;background:#10263d;color:#e7f4ff;font:inherit;font-size:11px}
+.living-ai-voice select:focus-visible,.living-ai-voice button:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}
+.living-ai-voice-actions{display:flex;gap:8px;margin-top:3px}
+.living-ai-voice-actions button{min-height:38px;padding:8px 12px;border:1px solid rgba(103,232,249,.35);border-radius:9px;background:#16445b;color:#e8fdff;font-size:11px;font-weight:800;cursor:pointer}
+.living-ai-voice-actions button:disabled{opacity:.45;cursor:not-allowed}
+.living-ai-voice-note{margin:2px 0 0;color:#91a9c0;font-size:10px;line-height:1.5}
