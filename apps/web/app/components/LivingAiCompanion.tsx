@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 const shortcuts = [
   { label: 'Meet the AI workforce', href: '/agents', icon: '👥', detail: 'See departments and configured skills' },
+  { label: 'Companion Factory', href: '/companion-factory', icon: '🧞', detail: 'Create and customize AI characters' },
   { label: 'Open Agent Factory', href: '/agent-factory', icon: '⚙️', detail: 'Design and package specialist agents' },
   { label: 'View work orders', href: '/agents/work-orders', icon: '📋', detail: 'Review queued work and results' },
   { label: 'Create digital products', href: '/product-factory', icon: '🎨', detail: 'Explore the product production area' },
