@@ -38,6 +38,10 @@ function isTestStripeConfigured(): boolean {
     process.env.STRIPE_SECRET_TEST_KEY?.startsWith('sk_test_') === true;
 }
 
+function isTestDatabaseConfigured(): boolean {
+  return typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.length > 0;
+}
+
 export function createCompanionStoreRouter(
   prisma: PrismaClient,
   auth: express.RequestHandler,
