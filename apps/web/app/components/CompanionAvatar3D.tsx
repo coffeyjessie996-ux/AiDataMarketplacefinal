@@ -69,7 +69,7 @@ export default function CompanionAvatar3D(props:Props){
       gl.vertexAttribPointer(position,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(normal,3,gl.FLOAT,false,24,12);
       gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(0,0,0,0);
       const projectionLoc=gl.getUniformLocation(program,'uProjection'),viewLoc=gl.getUniformLocation(program,'uView'),modelLoc=gl.getUniformLocation(program,'uModel'),colorLoc=gl.getUniformLocation(program,'uColor');
-      const view=translate(0,-0.05,-5.35);
+      const view=translate(0,-0.05,-6.2);
       const body=color(props.bodyColor),cloth=color(props.outfitColor),eyes=color(props.eyeColor),hairColor:[number,number,number]=[0.12,0.105,0.19],shoeColor:[number,number,number]=props.shoes==='boots'?[0.35,0.22,0.13]:[0.78,0.88,0.94];
       const draw=(base:Mat,offset:[number,number,number],size:[number,number,number])=>{
         const model=multiply(base,multiply(translate(...offset),scale(...size)));
@@ -87,30 +87,30 @@ export default function CompanionAvatar3D(props:Props){
         const bob=props.motion==='still'?0:props.motion==='bounce'?Math.abs(Math.sin(frame*4))*0.11:Math.sin(frame*1.8)*0.055;
         const sway=props.motion==='still'?0:props.motion==='sway'?Math.sin(frame*1.3)*0.22:Math.sin(frame*1.1)*0.055;
         const root=multiply(translate(0,bob-0.15,0),multiply(rotateY(dragX+sway),rotateX(dragY)));
-        const limb=(x:number,y:number,z:number,angle:number,length:number,width:number,tint:[number,number,number],isArm:boolean)=>{
+        const limb=(x:number,y:number,z:number,angle:number,length:number,width:number,tint:[number,number,number])=>{
           const joint=multiply(root,multiply(translate(x,y,z),rotateZ(angle)));
           gl.uniform3fv(colorLoc,tint);gl.uniformMatrix4fv(modelLoc,false,multiply(joint,multiply(translate(0,-length*.48,0),scale(width,length*.58,width))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
           const elbow=multiply(joint,translate(0,-length*.88,0));
           gl.uniform3fv(colorLoc,body);gl.uniformMatrix4fv(modelLoc,false,multiply(elbow,multiply(translate(0,-length*.35,0),scale(width*.72,length*.4,width*.72))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
           gl.uniformMatrix4fv(modelLoc,false,multiply(elbow,multiply(translate(0,-length*.7,0),scale(width*.76,width*.76,width*.76))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         };
-        const torsoSize: [number,number,number]=props.bodyShape==='slim'?[.46,.72,.3]:props.bodyShape==='round'?[.62,.68,.42]:props.outfit==='dress'||props.outfit==='robe'?[.65,.82,.34]:[.56,.7,.36];
+        const torsoSize: [number,number,number]=props.bodyShape==='slim'?[.46,.72,.3]:props.bodyShape==='round'?[.62,.68,.42]:props.bodyShape==='tall'?[.52,.82,.34]:props.outfit==='dress'||props.outfit==='robe'?[.65,.82,.34]:[.56,.7,.36];
         gl.uniform3fv(colorLoc,cloth);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,-.12,0),scale(...torsoSize))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         if(props.outfit==='jacket'||props.outfit==='suit'){gl.uniform3fv(colorLoc,[.87,.91,.94]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,.1,.34),scale(.055,.43,.025))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
         if(props.outfitPattern==='stripes'){for(let i=-2;i<=2;i++){gl.uniform3fv(colorLoc,[.91,.98,1]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(i*.16,-.1,.335),scale(.018,.48,.014))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}}
         if(props.outfitPattern==='stars'){for(const [x,y] of [[-.25,.1],[.2,-.12],[0,-.36]] as [number,number][]){gl.uniform3fv(colorLoc,[1,.92,.66]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(x,y,.35),scale(.045,.045,.025))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}}
-        limb(-.61,.42,0,-.18-sway*.8,.64,.17,cloth,true);limb(.61,.42,0,.18+sway*.8,.64,.17,cloth,true);
+        limb(-.61,.42,0,-.18-sway*.8,.64,.17,cloth);limb(.61,.42,0,.18+sway*.8,.64,.17,cloth);
         const legSwing=props.motion==='still'?0:Math.sin(frame*2.2)*.07;
-        limb(-.27,-.68,0,-legSwing,.58,.2,cloth,false);limb(.27,-.68,0,legSwing,.58,.2,cloth,false);
-        for(const side of [-1,1]){gl.uniform3fv(colorLoc,shoeColor);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(side*.28,-1.68,.08),scale(.25,.12,.42))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
+        limb(-.27,-.68,0,-legSwing,.58,.2,cloth);limb(.27,-.68,0,legSwing,.58,.2,cloth);
+        if(props.shoes!=='barefoot'){const selectedShoe: [number,number,number]=props.shoes==='boots'?[.35,.22,.13]:props.shoes==='dress-shoes'?[.09,.13,.2]:shoeColor;for(const side of [-1,1]){gl.uniform3fv(colorLoc,selectedShoe);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(side*.28,-1.68,.08),scale(.25,.12,.42))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}}
         gl.uniform3fv(colorLoc,body);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,.66,0),scale(.16,.25,.17))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         const headScale: [number,number,number]=props.bodyShape==='round'?[.57,.58,.5]:props.bodyShape==='tall'?[.48,.64,.43]:[.52,.57,.46];
         gl.uniform3fv(colorLoc,body);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,1.36,0),scale(...headScale))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         for(const side of [-1,1]){gl.uniform3fv(colorLoc,body);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(side*.53,1.34,0),scale(.14,.18,.14))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
           gl.uniform3fv(colorLoc,eyes);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(side*.2,1.42,.43),scale(.055,props.expression==='sleepy'?.018:.075,.025))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         }
-        if(props.hair!=='none'){gl.uniform3fv(colorLoc,hairColor);const hairY=props.hair==='spiky'?1.93:1.82,hairSize:[number,number,number]=props.hair==='long'?[.55,.66,.48]:props.hair==='bob'?[.57,.38,.5]:props.hair==='curly'?[.58,.28,.5]:[.53,.22,.48];gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,hairY,0),scale(...hairSize))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
-        const mouthY=props.expression==='surprised'?1.18:1.17;gl.uniform3fv(colorLoc,[.12,.25,.37]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,mouthY,.455),scale(props.expression==='surprised'?.055:.105,props.expression==='surprised'?.085:.025,.025))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
+        if(props.hair!=='none'){gl.uniform3fv(colorLoc,hairColor);const hairY=props.hair==='spiky'?1.94:props.hair==='curly'?1.87:1.82,hairSize:[number,number,number]=props.hair==='long'?[.55,.66,.48]:props.hair==='bob'?[.57,.38,.5]:props.hair==='curly'?[.62,.31,.53]:props.hair==='spiky'?[.5,.28,.45]:[.53,.22,.48];gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,hairY,0),scale(...hairSize))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
+        const mouthY=props.expression==='surprised'?1.18:1.17;gl.uniform3fv(colorLoc,[.12,.25,.37]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,mouthY,.455),scale(props.expression==='surprised'?.055:.105,props.expression==='surprised'?.085:props.expression==='serious'?.012:.025,.025))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);
         if(props.accessory==='bow'){gl.uniform3fv(colorLoc,[1,.35,.62]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(.35,1.88,.05),scale(.18,.09,.09))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
         if(props.accessory==='crown'){gl.uniform3fv(colorLoc,[1,.75,.25]);gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(0,1.99,0),scale(.31,.09,.25))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}
         if(props.accessory==='glasses'){gl.uniform3fv(colorLoc,[.08,.13,.22]);for(const side of [-1,1]){gl.uniformMatrix4fv(modelLoc,false,multiply(root,multiply(translate(side*.2,1.43,.48),scale(.12,.09,.018))));gl.drawElements(gl.TRIANGLES,18*24*6,gl.UNSIGNED_SHORT,0);}}
