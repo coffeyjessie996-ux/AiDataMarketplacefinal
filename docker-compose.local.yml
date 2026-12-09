@@ -1,0 +1,24 @@
+# Local-only PostgreSQL for Companion Factory development.
+# This does not connect to or modify the hosted production Supabase project.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: companion-factory-local-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: companion_factory_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local_dev_only_change_me
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - companion_factory_local_pgdata:/var/lib/postgresql/data
+      - ./scripts/local-db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d companion_factory_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  companion_factory_local_pgdata:
