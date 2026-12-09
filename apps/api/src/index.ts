@@ -26,6 +26,7 @@ import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
 import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/subscriptions';
+import { createCompanionStoreRouter } from './routes/companion-store';
 import { createDropshippingRouter } from './routes/dropshipping';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
@@ -238,6 +239,7 @@ app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
 app.use('/subscriptions', createSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
+app.use('/companion-store', createCompanionStoreRouter(prisma, requireAuth, () => stripeClient()));
 
 const registerSchema = z.object({
   name: z.string().min(2),
@@ -1282,6 +1284,45 @@ app.post('/webhooks/stripe', async (req, res) => {
       return res.json({ received: true });
     }
     const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.productType === 'companion_factory' && [
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'checkout.session.async_payment_failed',
+      'checkout.session.expired',
+    ].includes(event.type)) {
+      const purchaseId = session.metadata.purchaseId;
+      if (!purchaseId) return res.status(400).json({ error: 'Companion checkout session is missing its purchase reference.' });
+      const purchase = await prisma.companionPurchase.findUnique({ where: { id: purchaseId } });
+      if (!purchase || session.mode !== 'payment' || session.client_reference_id !== purchase.id ||
+          session.id !== purchase.stripeCheckoutSessionId ||
+          session.metadata.buyerId !== purchase.userId ||
+          session.metadata.productId !== purchase.productId ||
+          session.amount_total !== purchase.amountCents ||
+          session.currency?.toLowerCase() !== purchase.currency.toLowerCase()) {
+        return res.status(400).json({ error: 'Stripe session does not match the Companion Factory purchase.' });
+      }
+      if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+        if (session.payment_status !== 'paid') return res.status(200).json({ received: true, pendingPayment: true });
+        const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+        await prisma.$transaction(async (tx) => {
+          await tx.companionPurchase.updateMany({
+            where: { id: purchase.id, status: 'PENDING' },
+            data: { status: 'PAID', paidAt: new Date(), stripePaymentIntentId: paymentIntentId },
+          });
+          await tx.companionEntitlement.upsert({
+            where: { userId_productId: { userId: purchase.userId, productId: purchase.productId } },
+            create: { userId: purchase.userId, purchaseId: purchase.id, productId: purchase.productId },
+            update: { purchaseId: purchase.id, revokedAt: null },
+          });
+        });
+      } else {
+        await prisma.companionPurchase.updateMany({
+          where: { id: purchase.id, status: 'PENDING' },
+          data: { status: 'FAILED' },
+        });
+      }
+      return res.json({ received: true });
+    }
     const agentWorkOrderId = session.metadata?.agentWorkOrderId;
     if (agentWorkOrderId && [
       'checkout.session.completed',
