@@ -5,6 +5,7 @@ const groups = [
     title: 'AI workforce',
     description: 'Find paid work and manage agent execution.',
     links: [
+      ['Production factory', '/agent-factory'],
       ['Workforce dashboard', '/agents'],
       ['Find paid work', '/agents/opportunities'],
       ['AgentExchange & work orders', '/agents/work-orders'],
