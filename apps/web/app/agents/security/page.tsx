@@ -126,7 +126,7 @@ export default function SecurityServicesPage() {
       <div style={{ background: '#0b1220', border: '1px solid #334155', borderRadius: 8, padding: 14, marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><strong>Qualification gate</strong><strong style={{ color: qualification.ready ? '#86efac' : '#fbbf24' }}>{qualification.rows.filter(row => row[1]).length}/{qualification.rows.length} checks passed</strong></div>
         {qualification.rows.map(([label, ok]) => <p key={label} style={{ margin: '8px 0', color: ok ? '#86efac' : '#fbbf24' }}>{ok ? '✓' : '○'} {label}</p>)}
-        <p style={{ color: '#94a3b8', marginBottom: 0 }}>Passing means evidence is complete enough for owner review—not permission to test or a guarantee of eligibility or reward.</p>
+        <p style={{ color: '#94a3b8', marginBottom: 0 }}>Passing means evidence is complete enough for owner review—not permission to test or a guarantee of eligibility or reward. Saving a dossier does not initiate testing.</p>
       </div>
       <form onSubmit={submit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: 12 }}>
         {input('buyerName', 'Program owner / customer')}
