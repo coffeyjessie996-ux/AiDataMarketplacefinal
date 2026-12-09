@@ -37,3 +37,6 @@
 .storeBuy button:focus-visible{outline:2px solid #76e2df;outline-offset:3px}
 @media(hover:none){.storeCard:hover,.storeBase:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){.storeBase,.storeCard{transition:none}.storeCard:hover,.storeCard:focus-within,.storeBase:hover{transform:none}}
+
+.storePrice{display:grid;justify-items:end;gap:7px;min-width:175px}.storePrice>strong{font-size:29px;color:#83e8e4}.storePrice>small{font-size:10px;color:#9cb5c9}.storePrice button,.saveProfileButton{border:1px solid #3c7c84;border-radius:10px;padding:11px 14px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#061524;font-weight:900;font-size:11px;cursor:pointer}.storePrice button:disabled{background:#1b3448;color:#829bb0;border-color:#35536b;cursor:not-allowed}.storePrice button:focus-visible,.saveProfileButton:focus-visible{outline:2px solid #76e2df;outline-offset:3px}.saveProfileButton{margin-top:14px;align-self:flex-start}.storeError{padding:12px 15px;border:1px solid #814c56;border-radius:10px;background:#321e2b;color:#ffd5d8;font-size:12px}.storeError a{color:#9fe8ed;font-weight:800;margin-left:5px}.storeBase{align-items:center}.storeBase>strong{white-space:nowrap}
+@media(max-width:600px){.storeBase{align-items:flex-start;flex-direction:column}.storePrice{justify-items:start}.storePrice button{width:100%}}
