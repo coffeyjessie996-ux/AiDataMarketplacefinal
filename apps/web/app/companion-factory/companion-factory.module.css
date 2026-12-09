@@ -27,3 +27,13 @@
 @media(prefers-reduced-motion:reduce){.previewCharacter,.previewEyes{animation:none!important;transition:none!important}}
 
 .store{padding:82px 0 0}.storeBase{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:22px;border:1px solid #39717b;border-radius:16px;background:linear-gradient(120deg,#102d42,#17374a);margin:20px 0 28px}.storeBase small,.storeCard small{color:#76e2df;font-size:9px;letter-spacing:1.2px;font-weight:900}.storeBase h3{margin:8px 0;font-size:20px}.storeBase p,.storeCard p{color:#9bb2c7;font-size:11px;line-height:1.6;margin:0;max-width:500px}.storeBase>strong{font-size:25px;white-space:nowrap;color:#e9ffff}.storeBase>strong small{display:block;text-align:right;color:#9bb2c7;font-size:10px}.storeSubhead{font-size:16px;margin:26px 0 12px}.storeGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.storeCard{display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:17px;border:1px solid #23435b;border-radius:14px;background:#0b1c2d}.storeCard h3{font-size:14px;margin:8px 0}.storeBuy{display:flex;align-items:center;justify-content:space-between;gap:8px}.storeBuy strong{font-size:16px;color:#e5fbff}.storeBuy button{font-size:10px;font-weight:800;padding:9px 10px;border:1px solid #3a5267;border-radius:8px;background:#172b3d;color:#91a6b8;cursor:not-allowed}.storeBuy button:disabled{opacity:.8}@media(max-width:800px){.storeGrid{grid-template-columns:repeat(2,1fr)}}@media(max-width:480px){.storeGrid{grid-template-columns:1fr}.storeBase{align-items:flex-start;flex-direction:column}.storeBase>strong small{text-align:left}}
+
+/* Tactile storefront cards with a subtle 3D lift on pointer devices. */
+.storeBase,.storeCard{transform-style:preserve-3d;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.storeBase{box-shadow:0 18px 40px #020a1833}
+.storeCard{box-shadow:0 12px 26px #020a1822}
+.storeCard:hover,.storeCard:focus-within{transform:translateY(-5px) rotateX(1deg);border-color:#4d8991;box-shadow:0 20px 34px #020a1855}
+.storeBase:hover{transform:translateY(-3px);border-color:#5ba4a5}
+.storeBuy button:focus-visible{outline:2px solid #76e2df;outline-offset:3px}
+@media(hover:none){.storeCard:hover,.storeBase:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.storeBase,.storeCard{transition:none}.storeCard:hover,.storeCard:focus-within,.storeBase:hover{transform:none}}
