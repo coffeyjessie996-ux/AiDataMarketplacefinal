@@ -100,6 +100,30 @@ async function passiveHttpsHead(hostname: string) {
   });
 }
 
+
+function isYandexSecurityOrder(order: any): boolean {
+  const evidence = [order.opportunityUrl, order.scope, order.sourceEvidence].filter(Boolean).join('\n').toLowerCase();
+  return evidence.includes('yandex.') || evidence.includes('yandex bug bounty');
+}
+
+function yandexPolicyGate(order: any): string[] {
+  const evidence = String(order.sourceEvidence || '');
+  const required = [
+    ['AI agent rules', 'https://yandex.com/bugbounty/i/llms.txt'],
+    ['General rules', 'https://yandex.ru/bugbounty/i/rules'],
+    ['Target category rules URL', 'Target category rules URL:'],
+    ['Exact in-scope asset', 'Exact in-scope asset:'],
+    ['Researcher-controlled accounts', 'Researcher-controlled accounts:'],
+    ['Permitted methods', 'Permitted methods:'],
+    ['Stop conditions', 'Stop conditions:'],
+    ['PoC/evidence plan', 'PoC/evidence plan:'],
+  ] as const;
+  return required.filter(([label, marker]) => {
+    const line = evidence.split(/\\r?\\n/).find((entry) => entry.trim().toLowerCase().startsWith(marker.toLowerCase()));
+    return !line || line.slice(marker.length).trim().length < (label.endsWith('URL') || label === 'AI agent rules' || label === 'General rules' ? 12 : 8);
+  }).map(([label]) => label);
+}
+
 function extractOpportunityList(value: any, depth = 0): any[] | null {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object' || depth > 4) return null;
@@ -464,6 +488,7 @@ export function createAgentWorkOrdersRouter(
       const order = await prisma.agentWorkOrder.findUnique({ where: { id: req.params.id } });
       if (!order) return res.status(404).json({ error: 'Work order not found.' });
       if (order.serviceType !== 'CYBERSECURITY_REVIEW') return res.status(409).json({ error: 'This work order is not a security engagement.' });
+      if (isYandexSecurityOrder(order)) return res.status(409).json({ error: 'Yandex bounty policy excludes scanner-only/configuration-only reports. This generic passive header baseline is disabled for Yandex; no target request was sent.' });
       if (order.status !== 'APPROVED' || !order.approvedByUserId || !order.approvedAt) return res.status(409).json({ error: 'A human-approved security engagement is required before any target request.' });
       if (!order.rightsConfirmedAt || !order.buyerPermissionConfirmedAt || !order.noSensitiveDataConfirmedAt) return res.status(409).json({ error: 'Rights, written target permission, and data-safety confirmations are required.' });
 
@@ -534,6 +559,7 @@ export function createAgentWorkOrdersRouter(
       const order = await prisma.agentWorkOrder.findUnique({ where: { id: req.params.id } });
       if (!order) return res.status(404).json({ error: 'Work order not found.' });
       if (order.status !== 'QUALIFIED' && order.status !== 'APPROVAL_REQUIRED') return res.status(409).json({ error: 'Only a qualified opportunity can be approved.' });
+      if (isYandexSecurityOrder(order)) { const missing = yandexPolicyGate(order); if (missing.length) return res.status(409).json({ error: 'Yandex policy dossier is incomplete. Approval is blocked.', missing }); }
       if (!order.rightsConfirmedAt || !order.buyerPermissionConfirmedAt || !order.noSensitiveDataConfirmedAt) return res.status(409).json({ error: 'Rights, buyer permission, and data-safety confirmations are required.' });
       const saved = await prisma.$transaction(async tx => {
         const updated = await tx.agentWorkOrder.update({ where: { id: order.id }, data: { status: 'APPROVED', approvedAt: new Date(), approvedByUserId: user.id } });
@@ -556,6 +582,7 @@ export function createAgentWorkOrdersRouter(
       const order = await prisma.agentWorkOrder.findUnique({ where: { id: req.params.id } });
       if (!order) return res.status(404).json({ error: 'Work order not found.' });
       if (order.status !== 'APPROVED') return res.status(409).json({ error: 'A human-approved work order is required before agent execution.' });
+      if (isYandexSecurityOrder(order)) return res.status(409).json({ error: 'Autonomous Yandex target testing is disabled until a category-specific, policy-aware runner is implemented and separately reviewed. No work was queued.' });
       const queued = await prisma.$transaction(async tx => {
         const updated = await tx.agentWorkOrder.updateMany({ where: { id: order.id, status: 'APPROVED' }, data: { status: 'QUEUED' } });
         if (updated.count !== 1) throw new Error('Work order state changed before it could be queued.');
