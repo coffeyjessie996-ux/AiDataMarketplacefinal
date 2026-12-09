@@ -46,7 +46,7 @@ export function createCompanionStoreRouter(
   const router = express.Router();
 
   router.get('/catalog', (_req, res) => {
-    const testModeReady = isTestStripeConfigured() &&
+    const testModeReady = isTestStripeConfigured() && isTestDatabaseConfigured() &&
       Boolean(process.env.STRIPE_WEBHOOK_SECRET) &&
       process.env.COMPANION_FACTORY_CHECKOUT_ENABLED === 'true';
     return res.json({
@@ -74,7 +74,7 @@ export function createCompanionStoreRouter(
     if (req.user.status !== 'active') return res.status(403).json({ error: 'An active account is required.' });
     if (process.env.VERCEL_ENV !== 'preview' ||
         process.env.COMPANION_FACTORY_CHECKOUT_ENABLED !== 'true' ||
-        !isTestStripeConfigured() || !process.env.STRIPE_WEBHOOK_SECRET) {
+        !isTestStripeConfigured() || !isTestDatabaseConfigured() || !process.env.STRIPE_WEBHOOK_SECRET) {
       return res.status(503).json({ error: 'Companion Factory checkout is not enabled in this test preview. No payment was taken.' });
     }
 
@@ -90,7 +90,25 @@ export function createCompanionStoreRouter(
       if (existing && !existing.revokedAt) return res.status(409).json({ error: 'This account already owns the Companion Creator.' });
 
       const product = COMPANION_PRODUCTS.personal_companion_creator;
-      const purchase = await prisma.companionPurchase.create({
+      let purchase = await prisma.companionPurchase.findFirst({
+        where: { userId: req.user.id, productId: parsed.data.productId, status: 'PENDING' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (purchase?.stripeCheckoutSessionId) {
+        const existingSession = await stripe.checkout.sessions.retrieve(purchase.stripeCheckoutSessionId);
+        if (existingSession.status === 'open' && existingSession.url) {
+          return res.status(200).json({ purchaseId: purchase.id, checkoutUrl: existingSession.url, status: 'pending' });
+        }
+        if (existingSession.status === 'complete') {
+          return res.status(409).json({ error: 'This payment is being verified. Please check your account before trying again.' });
+        }
+        await prisma.companionPurchase.updateMany({
+          where: { id: purchase.id, status: 'PENDING' },
+          data: { status: 'FAILED' },
+        });
+        purchase = null;
+      }
+      purchase = purchase ?? await prisma.companionPurchase.create({
         data: {
           userId: req.user.id,
           productId: parsed.data.productId,
