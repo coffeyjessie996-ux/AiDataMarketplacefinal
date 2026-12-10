@@ -81,3 +81,29 @@
 @keyframes sparklePop{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.18)}}
 @media(max-width:600px){.assemblyLine{padding:14px 12px}.assemblyHeading{align-items:flex-start;flex-direction:column}.assemblyStations{gap:5px}.assemblyStations>div{padding:8px 5px}.assemblyStations span{font-size:9px}.assemblyStations small{font-size:8px}.assemblyStations b{width:19px;height:19px}.conveyorTrack{height:86px}}
 @media(prefers-reduced-motion:reduce){.conveyorBelt,.conveyorCompanion,.conveyorSpark,.conveyorEnd{animation:none}.conveyorCompanion{left:44%}}
+
+
+/* Robotic assembly hardware: articulated arms, joints and grippers */
+.conveyorTrack{isolation:isolate}
+.robotArm{position:absolute;top:0;width:104px;height:78px;z-index:3;pointer-events:none}
+.robotArmLeft{left:0}
+.robotArmRight{right:0;transform:scaleX(-1);transform-origin:center}
+.robotBase{position:absolute;left:5px;top:0;width:31px;height:12px;border:2px solid #86a9b8;border-radius:7px 7px 3px 3px;background:linear-gradient(90deg,#345b70,#173449);box-shadow:0 3px 0 #091c2b}
+.robotShoulder{position:absolute;left:22px;top:8px;width:21px;height:21px;border:4px solid #8ee6dc;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d7fff6,#2b7184 72%);box-shadow:0 0 12px #6be4d866}
+.robotUpper{position:absolute;left:36px;top:20px;width:11px;height:31px;border:2px solid #7eabbc;border-radius:7px;background:linear-gradient(90deg,#254b61,#a1c7cc 48%,#315b6c);transform:rotate(-30deg);transform-origin:top center;animation:robotUpperMove 3.4s ease-in-out infinite}
+.robotElbow{position:absolute;left:29px;top:42px;width:17px;height:17px;border:3px solid #b3d2d6;border-radius:50%;background:#286177;box-shadow:0 0 0 3px #183d52}
+.robotForearm{position:absolute;left:36px;top:48px;width:9px;height:23px;border:2px solid #86b5c0;border-radius:6px;background:linear-gradient(90deg,#2a5267,#b2d6d5 50%,#2b566b);transform:rotate(28deg);transform-origin:top center;animation:robotForearmMove 3.4s ease-in-out infinite}
+.robotClaw{position:absolute;left:42px;top:66px;width:20px;height:10px;border-top:3px solid #a6f4e9;transform:rotate(22deg);animation:robotGrip 3.4s ease-in-out infinite}
+.robotClaw:before,.robotClaw:after{content:"";position:absolute;top:-2px;width:9px;height:12px;border:2px solid #a6f4e9;border-top:0;border-radius:0 0 7px 7px}
+.robotClaw:before{left:0;transform:rotate(24deg)}
+.robotClaw:after{right:0;transform:rotate(-24deg)}
+.robotArmRight .robotUpper{animation-delay:1.7s}
+.robotArmRight .robotForearm{animation-delay:1.7s}
+.robotArmRight .robotClaw{animation-delay:1.7s}
+.conveyorFace{z-index:2}
+.conveyorCompanion{z-index:4}
+@keyframes robotUpperMove{0%,100%{transform:rotate(-30deg)}45%{transform:rotate(-5deg)}70%{transform:rotate(-22deg)}}
+@keyframes robotForearmMove{0%,100%{transform:rotate(28deg)}45%{transform:rotate(62deg)}70%{transform:rotate(12deg)}}
+@keyframes robotGrip{0%,35%,100%{transform:rotate(22deg) scaleX(1)}48%,62%{transform:rotate(22deg) scaleX(.72)}}
+@media(max-width:600px){.robotArm{transform:scale(.82);transform-origin:top left}.robotArmRight{transform:scaleX(-1) scale(.82);transform-origin:top right}.robotArmLeft{left:-5px}.robotArmRight{right:-5px}}
+@media(prefers-reduced-motion:reduce){.robotUpper,.robotForearm,.robotClaw{animation:none}}
