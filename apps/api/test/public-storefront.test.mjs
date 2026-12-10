@@ -21,7 +21,7 @@ test('customer storefront contains customer links but no internal workforce navi
   assert.doesNotMatch(companionPage, /href="\/(?:agent-factory|agents)"/);
 });
 
-test('web middleware verifies the session and requires the admin role for internal pages', () => {
+test('customer access gate verifies the session and requires the admin role for internal pages', () => {
   assert.match(accessGate, /localStorage\.getItem\('auth_token'\)/);
   assert.match(accessGate, /\/auth\/me/);
   assert.match(accessGate, /data\.user\?\.role !== 'admin'/);
