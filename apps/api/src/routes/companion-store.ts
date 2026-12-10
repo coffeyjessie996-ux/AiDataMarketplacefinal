@@ -84,6 +84,7 @@ export function createCompanionStoreRouter(
       currency: 'USD',
       checkoutEnabled: mode !== 'disabled',
       mode,
+      aiChatEnabled: process.env.COMPANION_AI_CHAT_ENABLED === 'true' && Boolean(process.env.OPENAI_API_KEY),
       products: [
         { id: 'personal_companion_creator', ...COMPANION_PRODUCTS.personal_companion_creator, available: true },
         { id: 'daily_planner_skill', name: 'Daily Planner', amountCents: 299, available: false },
@@ -278,10 +279,6 @@ export function createCompanionStoreRouter(
     const parsed = z.object({ profile: profileSchema }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
     try {
-      const entitlement = await prisma.companionEntitlement.findUnique({
-        where: { userId_productId: { userId: req.user.id, productId: 'personal_companion_creator' } },
-      });
-      if (!entitlement || entitlement.revokedAt) return res.status(403).json({ error: 'An active Companion Creator entitlement is required.' });
       const existing = await prisma.companionProfile.findFirst({ where: { id: String(req.params.id), userId: req.user.id } });
       if (!existing) return res.status(404).json({ error: 'Saved companion profile not found.' });
       const profile = await prisma.companionProfile.update({
@@ -307,10 +304,6 @@ export function createCompanionStoreRouter(
         select: { id: true },
       });
       if (!profile) return res.status(404).json({ error: 'Companion profile not found.' });
-      const entitlement = await prisma.companionEntitlement.findUnique({
-        where: { userId_productId: { userId: req.user.id, productId: 'personal_companion_creator' } },
-      });
-      if (!entitlement || entitlement.revokedAt) return res.status(403).json({ error: 'An active Companion Creator entitlement is required.' });
       const conversation = await prisma.companionConversation.findUnique({
         where: { userId_profileId: { userId: req.user.id, profileId: profile.id } },
         select: { messages: true, updatedAt: true },
@@ -331,7 +324,9 @@ export function createCompanionStoreRouter(
     const parsed = chatRequestSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Enter a message of up to 2,000 characters.' });
     const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: 'AI conversation is not configured on this deployment yet.' });
+    if (process.env.COMPANION_AI_CHAT_ENABLED !== 'true' || !apiKey) {
+      return res.status(503).json({ error: 'AI conversation is not enabled on this deployment yet.' });
+    }
 
     try {
       const profile = await prisma.companionProfile.findFirst({
