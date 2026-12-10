@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const rootPage = readFileSync(new URL('../../web/app/page.tsx', import.meta.url), 'utf8');
 const companionPage = readFileSync(new URL('../../web/app/companion-factory/page.tsx', import.meta.url), 'utf8');
-const middleware = readFileSync(new URL('../../web/middleware.ts', import.meta.url), 'utf8');
+const accessGate = readFileSync(new URL('../../web/app/components/CustomerAccessGate.tsx', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
 const registerPage = readFileSync(new URL('../../web/app/register/page.tsx', import.meta.url), 'utf8');
 
@@ -22,10 +22,10 @@ test('customer storefront contains customer links but no internal workforce navi
 });
 
 test('web middleware verifies the session and requires the admin role for internal pages', () => {
-  assert.match(middleware, /request\.cookies\.get\('auth_token'\)/);
-  assert.match(middleware, /\/auth\/me/);
-  assert.match(middleware, /data\.user\?\.role !== 'admin'/);
-  assert.match(middleware, /NextResponse\.redirect\(new URL\('\/companion-factory'/);
+  assert.match(accessGate, /localStorage\.getItem\('auth_token'\)/);
+  assert.match(accessGate, /\/auth\/me/);
+  assert.match(accessGate, /data\.user\?\.role !== 'admin'/);
+  assert.match(accessGate, /window\.location\.replace\('\/companion-factory'\)/);
 });
 
 test('API protects internal business endpoints while preserving companion store and explicit public routes', () => {
