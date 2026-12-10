@@ -113,7 +113,7 @@ export default function LivingAiCompanion() {
           <div className="living-ai-greeting">
             <div className="living-ai-mini-avatar" aria-hidden="true">✦</div>
             <div>
-              <strong>Greetings, human! I'm LS.</strong>
+              <strong>Greetings, human! I&apos;m LS.</strong>
               <p>Your personal AI companion character. My visual identity and greeting are ready; live AI conversation and professional task execution are still being connected.</p>
             </div>
           </div>
