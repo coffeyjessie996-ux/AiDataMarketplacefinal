@@ -40,3 +40,16 @@
 
 .storePrice{display:grid;justify-items:end;gap:7px;min-width:175px}.storePrice>strong{font-size:29px;color:#83e8e4}.storePrice>small{font-size:10px;color:#9cb5c9}.storePrice button,.saveProfileButton{border:1px solid #3c7c84;border-radius:10px;padding:11px 14px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#061524;font-weight:900;font-size:11px;cursor:pointer}.storePrice button:disabled{background:#1b3448;color:#829bb0;border-color:#35536b;cursor:not-allowed}.storePrice button:focus-visible,.saveProfileButton:focus-visible{outline:2px solid #76e2df;outline-offset:3px}.saveProfileButton{margin-top:14px;align-self:flex-start}.storeError{padding:12px 15px;border:1px solid #814c56;border-radius:10px;background:#321e2b;color:#ffd5d8;font-size:12px}.storeError a{color:#9fe8ed;font-weight:800;margin-left:5px}.storeBase{align-items:center}.storeBase>strong{white-space:nowrap}
 @media(max-width:600px){.storeBase{align-items:flex-start;flex-direction:column}.storePrice{justify-items:start}.storePrice button{width:100%}}
+
+
+.savedProfiles{margin-top:16px;padding:14px;border:1px solid #294b62;border-radius:12px;background:#091a2a}
+.savedProfilesHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#e5f7ff;font-size:12px}
+.savedProfilesHead button{border:1px solid #3d7c84;border-radius:8px;padding:7px 10px;background:#16394a;color:#a5f3ee;font-size:11px;font-weight:800;cursor:pointer}
+.savedProfiles ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.savedProfiles li{min-width:0}
+.savedProfile,.savedProfileActive{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 11px;border:1px solid #294b62;border-radius:8px;background:#10283b;color:#e4f6ff;text-align:left;cursor:pointer}
+.savedProfileActive{border-color:#70dcd9;background:#153b49}
+.savedProfile span,.savedProfileActive span{font-size:12px;font-weight:800;overflow-wrap:anywhere}
+.savedProfile small,.savedProfileActive small{flex:none;color:#9db7c9;font-size:9px}
+.savedProfile:focus-visible,.savedProfileActive:focus-visible,.savedProfilesHead button:focus-visible{outline:2px solid #76e2df;outline-offset:3px}
+@media(max-width:480px){.savedProfile,.savedProfileActive{align-items:flex-start;flex-direction:column;gap:4px}}
