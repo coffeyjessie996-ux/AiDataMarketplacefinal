@@ -126,6 +126,7 @@ model BuyerDemandEvent {
   createdAt   DateTime @default(now())
 
   @@index([createdAt])
+  @@index([buyerEmail, createdAt])
   @@index([query, createdAt])
   @@index([category, createdAt])
 }
@@ -261,7 +262,7 @@ model ApiRateLimitBucket {
   key       String   @id
   hits      Int      @default(0)
   resetAt   DateTime
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   @@index([resetAt])
 }
@@ -306,7 +307,7 @@ model OpportunityScoutItem {
 
   @@index([category, lastSeenAt])
   @@index([source, lastSeenAt])
-  @@index([observationCount, firstSeenAt, lastSeenAt])
+  @@index([observationCount, firstSeenAt, lastSeenAt], map: "OpportunityScoutItem_observationCount_firstSeenAt_lastSeenAt_id")
 }
 
 model OpportunityScoutScanItem {
@@ -364,6 +365,7 @@ model AgentExchangeContract {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+  @@index([applicationId])
   @@index([fundingWorkMayStart, providerStatus])
   @@index([payoutStatus, updatedAt])
 }
@@ -544,6 +546,7 @@ model OutboundEmail {
   createdAt             DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([leadId])
   @@index([recipient, createdAt])
 }
 
@@ -736,7 +739,7 @@ model DropshipSupplier {
   website             String
   contactEmail        String?
   termsUrl            String?
-  fulfillmentRegions  String[]
+  fulfillmentRegions  String[] @default([])
   shippingDaysMin     Int?
   shippingDaysMax     Int?
   returnPolicy        String   @default("")
@@ -796,7 +799,7 @@ model CompanionPurchase {
   stripePaymentIntentId    String?  @unique
   paidAt                   DateTime?
   createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  updatedAt                DateTime @default(now()) @updatedAt
   entitlements             CompanionEntitlement[]
 
   @@index([userId, status, createdAt])
@@ -824,7 +827,7 @@ model CompanionProfile {
   name      String
   profile   Json
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   @@index([userId, updatedAt])
 }
