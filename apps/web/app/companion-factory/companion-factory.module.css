@@ -149,3 +149,9 @@
 .chatForm button:disabled{opacity:.5;cursor:not-allowed}
 .chatError{margin:9px 0 0;color:#ffb7bc;font-size:11px}
 @media(max-width:600px){.companionChat{padding:13px}.chatHeading{align-items:flex-start;flex-direction:column}.chatForm button{min-height:42px}.chatTranscript{max-height:230px}}
+
+
+.voiceControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.voiceControls button{padding:8px 11px;border:1px solid #3c7c84;border-radius:8px;background:#16394a;color:#a5f3ee;font-size:10px;font-weight:900;cursor:pointer}
+.voiceControls button:disabled{opacity:.45;cursor:not-allowed}
+.voiceControls span{color:#8fa9bb;font-size:10px;line-height:1.45}
