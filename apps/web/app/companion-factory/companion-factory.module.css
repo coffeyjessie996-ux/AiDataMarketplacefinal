@@ -107,3 +107,23 @@
 @keyframes robotGrip{0%,35%,100%{transform:rotate(22deg) scaleX(1)}48%,62%{transform:rotate(22deg) scaleX(.72)}}
 @media(max-width:600px){.robotArm{transform:scale(.82);transform-origin:top left}.robotArmRight{transform:scaleX(-1) scale(.82);transform-origin:top right}.robotArmLeft{left:-5px}.robotArmRight{right:-5px}}
 @media(prefers-reduced-motion:reduce){.robotUpper,.robotForearm,.robotClaw{animation:none}}
+
+
+/* Component parts are picked up and fitted by the animated factory arms. */
+.assemblyParts{position:absolute;z-index:5;left:42%;top:2px;width:110px;height:72px;pointer-events:none}
+.assemblyParts>span{position:absolute;display:grid;place-items:center;color:#bafbf2;text-shadow:0 0 10px #65e4db;font-weight:900}
+.partHead{left:12px;top:4px;width:25px;height:25px;border:3px solid #9be8e1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e5fffa,#32788a 72%);animation:fitHead 3.8s ease-in-out infinite}
+.partTorso{left:47px;top:28px;width:28px;height:32px;border:2px solid #8ed6db;border-radius:9px;background:linear-gradient(135deg,#b8f5eb,#28637a);animation:fitBody 3.8s ease-in-out infinite}
+.partCoat{left:72px;top:5px;width:22px;height:25px;border:1px solid #b2c7ff;border-radius:6px;background:#344c7d;animation:fitCoat 3.8s ease-in-out infinite}
+.partAccessory{left:4px;top:43px;width:17px;height:17px;border:2px solid #c6b7ff;border-radius:50%;animation:fitAccessory 3.8s ease-in-out infinite}
+.conveyorBody{position:absolute;left:50%;top:30px;width:31px;height:34px;transform:translateX(-50%);border:2px solid #9de9e4;border-radius:10px 10px 7px 7px;background:linear-gradient(135deg,#b5f5ed,#28637a);box-shadow:0 0 12px #6be4dc55}
+.conveyorOutfit{position:absolute;left:50%;top:33px;transform:translateX(-50%);z-index:1;color:#d7d5ff;font-size:17px;text-shadow:0 0 8px #9d91ff;animation:outfitInstall 3.8s ease-in-out infinite}
+.conveyorFace{top:0}
+.conveyorCompanion{top:0}
+@keyframes fitHead{0%,18%{transform:translate(0,0) scale(1);opacity:1}34%,100%{transform:translate(30px,24px) scale(.15);opacity:0}}
+@keyframes fitBody{0%,28%{transform:translate(0,0);opacity:1}48%,100%{transform:translate(-22px,10px) scale(.2);opacity:0}}
+@keyframes fitCoat{0%,48%{transform:translate(0,0) rotate(0);opacity:1}68%,100%{transform:translate(-40px,25px) rotate(35deg) scale(.2);opacity:0}}
+@keyframes fitAccessory{0%,64%{transform:translate(0,0);opacity:1}84%,100%{transform:translate(65px,-12px) scale(.2);opacity:0}}
+@keyframes outfitInstall{0%,48%{opacity:0;transform:translate(-50%,-12px) scale(.5)}68%,100%{opacity:1;transform:translate(-50%,0) scale(1)}}
+@media(max-width:600px){.assemblyParts{left:36%;transform:scale(.82);transform-origin:top left}}
+@media(prefers-reduced-motion:reduce){.partHead,.partTorso,.partCoat,.partAccessory,.conveyorOutfit{animation:none}.assemblyParts{display:none}}
