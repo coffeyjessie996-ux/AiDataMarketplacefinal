@@ -45,6 +45,8 @@ function isProductionLiveConfigured(): boolean {
   return process.env.VERCEL_ENV === 'production' &&
     process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') === true &&
     process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') === true &&
+    typeof process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID === 'string' &&
+    /^acct_[A-Za-z0-9]+$/.test(process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID) &&
     process.env.COMPANION_FACTORY_LIVE_CHECKOUT_ENABLED === 'true' &&
     isDatabaseConfigured();
 }
@@ -66,8 +68,18 @@ export function createCompanionStoreRouter(
 ) {
   const router = express.Router();
 
-  router.get('/catalog', (_req, res) => {
-    const mode = checkoutMode();
+  router.get('/catalog', async (_req, res) => {
+    let mode = checkoutMode();
+    if (mode === 'live') {
+      const stripe = getStripe();
+      try {
+        const account = stripe ? await stripe.accounts.retrieve() : null;
+        if (!account || account.id !== process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID) mode = 'disabled';
+      } catch (error) {
+        console.error('Companion Factory live Stripe preflight failed', error);
+        mode = 'disabled';
+      }
+    }
     return res.json({
       currency: 'USD',
       checkoutEnabled: mode !== 'disabled',
