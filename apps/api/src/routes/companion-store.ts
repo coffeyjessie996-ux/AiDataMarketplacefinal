@@ -33,13 +33,32 @@ const profileSchema = z.object({
   motion: z.enum(['float','bounce','sway','still']),
 });
 
-function isTestStripeConfigured(): boolean {
+function isPreviewTestConfigured(): boolean {
   return process.env.VERCEL_ENV === 'preview' &&
-    process.env.STRIPE_SECRET_TEST_KEY?.startsWith('sk_test_') === true;
+    process.env.STRIPE_SECRET_TEST_KEY?.startsWith('sk_test_') === true &&
+    process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') === true &&
+    process.env.COMPANION_FACTORY_CHECKOUT_ENABLED === 'true' &&
+    isDatabaseConfigured();
 }
 
-function isTestDatabaseConfigured(): boolean {
-  return typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.length > 0;
+function isProductionLiveConfigured(): boolean {
+  return process.env.VERCEL_ENV === 'production' &&
+    process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_') === true &&
+    process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') === true &&
+    typeof process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID === 'string' &&
+    /^acct_[A-Za-z0-9]+$/.test(process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID) &&
+    process.env.COMPANION_FACTORY_LIVE_CHECKOUT_ENABLED === 'true' &&
+    isDatabaseConfigured();
+}
+
+function isDatabaseConfigured(): boolean {
+  return typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.startsWith('postgres');
+}
+
+function checkoutMode(): 'live' | 'test' | 'disabled' {
+  if (isProductionLiveConfigured()) return 'live';
+  if (isPreviewTestConfigured()) return 'test';
+  return 'disabled';
 }
 
 export function createCompanionStoreRouter(
@@ -49,14 +68,22 @@ export function createCompanionStoreRouter(
 ) {
   const router = express.Router();
 
-  router.get('/catalog', (_req, res) => {
-    const testModeReady = isTestStripeConfigured() && isTestDatabaseConfigured() &&
-      Boolean(process.env.STRIPE_WEBHOOK_SECRET) &&
-      process.env.COMPANION_FACTORY_CHECKOUT_ENABLED === 'true';
+  router.get('/catalog', async (_req, res) => {
+    let mode = checkoutMode();
+    if (mode === 'live') {
+      const stripe = getStripe();
+      try {
+        const account = stripe ? await stripe.accounts.retrieve() : null;
+        if (!account || account.id !== process.env.COMPANION_FACTORY_STRIPE_ACCOUNT_ID) mode = 'disabled';
+      } catch (error) {
+        console.error('Companion Factory live Stripe preflight failed', error);
+        mode = 'disabled';
+      }
+    }
     return res.json({
       currency: 'USD',
-      checkoutEnabled: testModeReady,
-      mode: 'preview_test_only',
+      checkoutEnabled: mode !== 'disabled',
+      mode,
       products: [
         { id: 'personal_companion_creator', ...COMPANION_PRODUCTS.personal_companion_creator, available: true },
         { id: 'daily_planner_skill', name: 'Daily Planner', amountCents: 299, available: false },
@@ -76,10 +103,8 @@ export function createCompanionStoreRouter(
   router.post('/checkout', auth, async (req: AuthRequest, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
     if (req.user.status !== 'active') return res.status(403).json({ error: 'An active account is required.' });
-    if (process.env.VERCEL_ENV !== 'preview' ||
-        process.env.COMPANION_FACTORY_CHECKOUT_ENABLED !== 'true' ||
-        !isTestStripeConfigured() || !isTestDatabaseConfigured() || !process.env.STRIPE_WEBHOOK_SECRET) {
-      return res.status(503).json({ error: 'Companion Factory checkout is not enabled in this test preview. No payment was taken.' });
+    if (checkoutMode() === 'disabled') {
+      return res.status(503).json({ error: 'Companion Factory checkout is not enabled for this deployment. No payment was taken.' });
     }
 
     const parsed = z.object({ productId: z.literal('personal_companion_creator') }).safeParse(req.body);
@@ -164,13 +189,19 @@ export function createCompanionStoreRouter(
   router.get('/purchases/session/:sessionId', auth, async (req: AuthRequest, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
     const sessionId = String(req.params.sessionId || '');
-    if (!/^cs_test_[A-Za-z0-9]+$/.test(sessionId)) return res.status(400).json({ error: 'Invalid test Checkout session reference.' });
+    const mode = checkoutMode();
+    const validSessionId = mode === 'live'
+      ? /^cs_live_[A-Za-z0-9]+$/.test(sessionId)
+      : mode === 'test'
+        ? /^cs_test_[A-Za-z0-9]+$/.test(sessionId)
+        : false;
+    if (!validSessionId) return res.status(400).json({ error: 'Invalid Checkout session reference for this environment.' });
     const stripe = getStripe();
-    if (!stripe || !isTestStripeConfigured()) return res.status(503).json({ error: 'Test payment service is not configured.' });
+    if (!stripe || mode === 'disabled') return res.status(503).json({ error: 'Payment service is not configured for this environment.' });
     try {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       const purchaseId = session.metadata?.purchaseId;
-      if (session.mode !== 'payment' || session.metadata?.productType !== 'companion_factory' ||
+      if (session.livemode !== (mode === 'live') || session.mode !== 'payment' || session.metadata?.productType !== 'companion_factory' ||
           session.metadata?.buyerId !== req.user.id || !purchaseId || session.client_reference_id !== purchaseId) {
         return res.status(404).json({ error: 'Checkout session not found for this account.' });
       }
@@ -185,7 +216,7 @@ export function createCompanionStoreRouter(
       }
       return res.json({
         purchaseId: purchase.id, productId: purchase.productId, productName: purchase.productName,
-        status: purchase.status.toLowerCase(), paymentStatus: session.payment_status,
+        status: purchase.status.toLowerCase(), paymentStatus: session.payment_status, mode,
         amountCents: purchase.amountCents, currency: purchase.currency,
       });
     } catch (error) {
