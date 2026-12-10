@@ -50,6 +50,8 @@ test('Companion Factory live checkout is separately gated by live Stripe credent
   assert.match(companionStore, /STRIPE_SECRET_KEY\?\.startsWith\('sk_live_'\)/);
   assert.match(companionStore, /STRIPE_WEBHOOK_SECRET\?\.startsWith\('whsec_'\)/);
   assert.match(companionStore, /COMPANION_FACTORY_LIVE_CHECKOUT_ENABLED === 'true'/);
+  assert.match(companionStore, /COMPANION_FACTORY_STRIPE_ACCOUNT_ID/);
+  assert.match(companionStore, /stripe\.accounts\.retrieve\(\)/);
   assert.match(companionStore, /function checkoutMode/);
   assert.match(companionStore, /session\.livemode !== \(mode === 'live'\)/);
   assert.match(companionStore, /cs_live_/);
