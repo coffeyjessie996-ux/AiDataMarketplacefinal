@@ -127,3 +127,25 @@
 @keyframes outfitInstall{0%,48%{opacity:0;transform:translate(-50%,-12px) scale(.5)}68%,100%{opacity:1;transform:translate(-50%,0) scale(1)}}
 @media(max-width:600px){.assemblyParts{left:36%;transform:scale(.82);transform-origin:top left}}
 @media(prefers-reduced-motion:reduce){.partHead,.partTorso,.partCoat,.partAccessory,.conveyorOutfit{animation:none}.assemblyParts{display:none}}
+
+
+.companionChat{margin-top:18px;padding:17px;border:1px solid #31566d;border-radius:14px;background:linear-gradient(145deg,#0c2032,#0a1828);color:#e6f7ff}
+.chatHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.chatHeading small{color:#82dcd9;font-size:9px;font-weight:900;letter-spacing:.13em}
+.chatHeading h4{margin:5px 0 0;font-size:17px}
+.chatLive,.chatPending{padding:6px 8px;border:1px solid #376e68;border-radius:20px;color:#9ef2d9;font-size:9px;font-weight:900;white-space:nowrap}
+.chatPending{border-color:#6b5a3e;color:#e8c98f}
+.chatNotice{margin:8px 0;color:#a9bfd0;font-size:12px;line-height:1.6}
+.chatTranscript{display:grid;gap:9px;max-height:280px;overflow:auto;padding:10px;border:1px solid #24465c;border-radius:10px;background:#071522}
+.chatUser,.chatAssistant{max-width:88%;padding:9px 11px;border-radius:10px}
+.chatUser{justify-self:end;background:#164451;border:1px solid #286b72}
+.chatAssistant{justify-self:start;background:#172b40;border:1px solid #2b4d63}
+.chatUser span,.chatAssistant span{font-size:8px;font-weight:900;letter-spacing:.1em;color:#91e6df}
+.chatUser p,.chatAssistant p{margin:4px 0 0;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.chatForm{display:flex;gap:8px;margin-top:10px}
+.chatForm input{flex:1;min-width:0;padding:11px 12px;border:1px solid #36576d;border-radius:9px;background:#071522;color:#f1fbff;font-size:13px}
+.chatForm input:focus-visible{outline:2px solid #76e2df;outline-offset:2px}
+.chatForm button{padding:0 15px;border:0;border-radius:9px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#071522;font-weight:900;font-size:11px}
+.chatForm button:disabled{opacity:.5;cursor:not-allowed}
+.chatError{margin:9px 0 0;color:#ffb7bc;font-size:11px}
+@media(max-width:600px){.companionChat{padding:13px}.chatHeading{align-items:flex-start;flex-direction:column}.chatForm button{min-height:42px}.chatTranscript{max-height:230px}}
