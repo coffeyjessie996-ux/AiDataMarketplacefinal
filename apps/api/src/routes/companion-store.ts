@@ -38,7 +38,7 @@ function isPreviewTestConfigured(): boolean {
     process.env.STRIPE_SECRET_TEST_KEY?.startsWith('sk_test_') === true &&
     process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') === true &&
     process.env.COMPANION_FACTORY_CHECKOUT_ENABLED === 'true' &&
-    isDatabaseConfigured();
+    isTestDatabaseConfigured();
 }
 
 function isProductionLiveConfigured(): boolean {
@@ -53,6 +53,10 @@ function isProductionLiveConfigured(): boolean {
 
 function isDatabaseConfigured(): boolean {
   return typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.startsWith('postgres');
+}
+
+function isTestDatabaseConfigured(): boolean {
+  return isDatabaseConfigured();
 }
 
 function checkoutMode(): 'live' | 'test' | 'disabled' {
