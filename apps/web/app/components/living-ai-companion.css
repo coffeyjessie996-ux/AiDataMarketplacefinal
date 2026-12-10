@@ -1,0 +1,49 @@
+
+/* Floating genie companion */
+.living-ai-root{position:fixed;right:18px;bottom:18px;z-index:1000;font-family:inherit}
+.living-ai-launcher{position:relative;width:92px;height:112px;border:0;background:transparent;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;filter:drop-shadow(0 8px 18px rgba(34,211,238,.25))}
+.living-ai-orbit{position:absolute;width:82px;height:82px;top:7px;border-radius:50%;background:radial-gradient(circle,rgba(34,211,238,.22),rgba(99,102,241,.08) 62%,transparent 70%);border:1px solid rgba(125,211,252,.38);animation:livingOrbit 5s linear infinite}
+.living-ai-bottle{position:absolute;bottom:21px;width:39px;height:43px;border-radius:10px 10px 14px 14px;background:linear-gradient(120deg,rgba(34,211,238,.28),rgba(99,102,241,.42));border:1px solid rgba(186,230,253,.65);color:#fff;display:grid;place-items:center;font-size:17px;box-shadow:inset 0 0 14px rgba(255,255,255,.22),0 0 22px rgba(34,211,238,.25)}
+.living-ai-bottle:before{content:"";position:absolute;top:-8px;width:17px;height:9px;border-radius:4px 4px 2px 2px;background:#9be8f5;border:1px solid #d9fbff}
+.living-ai-genie{position:absolute;top:-1px;width:66px;height:76px;animation:livingFloat 2.8s ease-in-out infinite;transform-origin:center bottom}
+.living-ai-genie svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 4px 7px rgba(14,165,233,.24))}
+.living-ai-launcher-label{position:absolute;bottom:0;padding:4px 9px;border-radius:99px;background:#10263d;color:#dffaff;border:1px solid #35617a;font-size:10px;font-weight:800;white-space:nowrap}
+.living-ai-launcher:hover .living-ai-genie{animation:livingPop .55s ease}
+.living-ai-panel{position:absolute;right:0;bottom:120px;width:min(365px,calc(100vw - 28px));max-height:min(75vh,650px);overflow:auto;border:1px solid rgba(125,211,252,.32);border-radius:20px;background:linear-gradient(155deg,#10243a,#091525 72%);color:#e7f4ff;box-shadow:0 22px 65px rgba(0,0,0,.48),0 0 35px rgba(34,211,238,.12);padding:17px;animation:livingPanelIn .22s ease-out}
+.living-ai-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(148,163,184,.16)}
+.living-ai-kicker{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#67e8f9}
+.living-ai-panel-head h2{font-size:20px;margin:5px 0 0;color:#f0fbff}
+.living-ai-close{width:32px;height:32px;border-radius:50%;border:1px solid #35516b;background:#172f48;color:#d9f5ff;font-size:23px;line-height:1;cursor:pointer}
+.living-ai-greeting{display:flex;gap:12px;align-items:flex-start;padding:15px 0}
+.living-ai-mini-avatar{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:16px;background:radial-gradient(circle at 30% 20%,#9ff7ff,#3479b7 65%,#394b9e);font-size:27px;box-shadow:0 0 20px rgba(34,211,238,.18)}
+.living-ai-greeting strong{font-size:14px;color:#fff}
+.living-ai-greeting p{font-size:12px;line-height:1.55;color:#b5c9dc;margin:5px 0 0}
+.living-ai-shortcuts{display:grid;gap:8px}
+.living-ai-shortcut{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid rgba(125,211,252,.16);border-radius:12px;background:rgba(17,42,65,.72);color:#e7f4ff;text-decoration:none;transition:transform .16s,border-color .16s}
+.living-ai-shortcut:hover{transform:translateY(-1px);border-color:rgba(103,232,249,.55)}
+.living-ai-shortcut-icon{font-size:20px;width:28px;text-align:center}
+.living-ai-shortcut strong,.living-ai-shortcut small{display:block}
+.living-ai-shortcut strong{font-size:12px}
+.living-ai-shortcut small{font-size:10px;color:#91a9c0;margin-top:3px}
+.living-ai-arrow{margin-left:auto;color:#67e8f9;font-size:22px}
+.living-ai-expand{margin-top:12px;border:0;background:transparent;color:#67e8f9;font-size:11px;font-weight:800;padding:7px 0;cursor:pointer}
+.living-ai-disclosure{margin:2px 0 10px;padding:10px;border-radius:10px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);font-size:11px;line-height:1.55;color:#e7d6a6}
+.living-ai-panel-foot{display:flex;align-items:center;gap:7px;padding-top:11px;border-top:1px solid rgba(148,163,184,.14);font-size:10px;color:#91a9c0}
+.living-ai-dot{width:7px;height:7px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.12)}
+@keyframes livingFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-9px) rotate(2deg)}}
+@keyframes livingPop{0%{transform:translateY(12px) scale(.8)}70%{transform:translateY(-8px) scale(1.08)}100%{transform:translateY(0) scale(1)}}
+@keyframes livingOrbit{to{transform:rotate(360deg)}}
+@keyframes livingPanelIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:480px){.living-ai-root{right:10px;bottom:10px}.living-ai-launcher{transform:scale(.9);transform-origin:bottom right}.living-ai-panel{bottom:112px;right:-2px}}
+@media(prefers-reduced-motion:reduce){.living-ai-genie,.living-ai-orbit,.living-ai-panel{animation:none}}
+
+
+/* LS voice controls */
+.living-ai-voice{display:grid;gap:7px;padding:12px;margin:0 0 13px;border:1px solid rgba(125,211,252,.2);border-radius:13px;background:rgba(9,28,46,.78)}
+.living-ai-voice label{font-size:10px;font-weight:800;color:#a9c5d8;letter-spacing:.35px}
+.living-ai-voice select{width:100%;min-height:38px;padding:8px 10px;border:1px solid #35536d;border-radius:9px;background:#10263d;color:#e7f4ff;font:inherit;font-size:11px}
+.living-ai-voice select:focus-visible,.living-ai-voice button:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}
+.living-ai-voice-actions{display:flex;gap:8px;margin-top:3px}
+.living-ai-voice-actions button{min-height:38px;padding:8px 12px;border:1px solid rgba(103,232,249,.35);border-radius:9px;background:#16445b;color:#e8fdff;font-size:11px;font-weight:800;cursor:pointer}
+.living-ai-voice-actions button:disabled{opacity:.45;cursor:not-allowed}
+.living-ai-voice-note{margin:2px 0 0;color:#91a9c0;font-size:10px;line-height:1.5}

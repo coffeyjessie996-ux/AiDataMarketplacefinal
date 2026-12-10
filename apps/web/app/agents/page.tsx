@@ -285,7 +285,7 @@ export default function AgentActivityPage() {
             </div>)}
           </div>}
           {executive && <div style={{ background: '#17263a', borderRadius: 8, padding: 13, marginBottom: 12 }}>
-            <strong>CEO's current assessment</strong>
+            <strong>CEO&apos;s current assessment</strong>
             <p style={{ color: '#dbeafe', lineHeight: 1.5, marginBottom: 8 }}>{executive.executiveSummary.headline}</p>
             {executive.executiveSummary.priorities.map((item, index) => <p key={index} style={{ color: '#cbd5e1', lineHeight: 1.45, fontSize: 13, margin: '7px 0' }}><strong>{item.priority} · {item.owner}:</strong> {item.action}<br /><span style={{ color: '#93a4bd' }}>Evidence: {item.evidence}</span></p>)}
           </div>}

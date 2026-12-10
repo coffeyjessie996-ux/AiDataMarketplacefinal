@@ -1,5 +1,6 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import LivingAiCompanion from './components/LivingAiCompanion';
 
 export const metadata: Metadata = {
   title: 'AI Data Marketplace',
@@ -11,6 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         {children}
+        <LivingAiCompanion />
         <footer style={{ borderTop: '1px solid rgba(148,163,184,.22)', background: '#0b1220', color: '#cbd5e1', padding: '24px 20px', marginTop: 36 }}>
           <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
             <div>
