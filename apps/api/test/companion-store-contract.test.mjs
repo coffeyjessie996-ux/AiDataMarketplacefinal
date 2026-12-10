@@ -63,3 +63,19 @@ test('Companion purchase and entitlement data are modeled with uniqueness and ow
   assert.match(schema, /model CompanionProfile/);
   assert.match(schema, /profile\s+Json/);
 });
+
+
+test('Companion AI chat is disabled unless an explicit deployment feature flag and provider key are present', () => {
+  assert.match(route, /COMPANION_AI_CHAT_ENABLED === 'true'/);
+  assert.match(route, /OPENAI_API_KEY/);
+  assert.match(route, /router\.post\('\/profiles\/:id\/chat'/);
+  assert.match(route, /router\.get\('\/profiles\/:id\/conversation'/);
+});
+
+test('Companion conversations are persisted per account and companion profile', () => {
+  assert.match(schema, /model CompanionConversation/);
+  assert.match(schema, /@@unique\(\[userId, profileId\]\)/);
+  assert.match(schema, /messages\s+Json/);
+  assert.match(route, /companionConversation\.upsert/);
+  assert.match(route, /userId: req\.user\.id/);
+});
