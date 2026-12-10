@@ -74,7 +74,7 @@ export default function SecurityServicesPage() {
       const d = await r.json(); if (!r.ok) throw Error(d.error || 'Passive baseline was blocked.'); SB(d.report); N(d.message || 'Passive baseline saved.'); await loadOrders();
     } catch (e) { E(e instanceof Error ? e.message : 'Passive baseline failed.'); } finally { SR(''); }
   }
-  function useProgram(item: any) {
+  function loadProgramIntoQualification(item: any) {
     S(o => ({ ...o, buyerName: item.company || item.title || '', url: item.sourceUrl || '', title: item.title || 'Security program review', demand: item.description || 'Official bug bounty or security program listing; verify current policy before qualification.' }));
     N('Program lead loaded into the qualification form. Its listing is not authorization; complete every policy check below.');
     document.getElementById('security-qualification')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
