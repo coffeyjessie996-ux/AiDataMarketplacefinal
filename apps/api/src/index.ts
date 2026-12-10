@@ -224,6 +224,29 @@ function requireRole(roles: string[]) {
   };
 }
 
+/**
+ * Companion Factory is the only customer-facing product surface.
+ * All other application APIs are administrator-only. Public auth, health,
+ * explicit buyer inquiry submission, Stripe webhooks, scheduled jobs, and
+ * the separately permissioned Companion Store retain their own access rules.
+ */
+app.use((req, res, next) => {
+  const publicRequest =
+    req.path === '/health' ||
+    req.path === '/auth/login' ||
+    req.path === '/auth/register' ||
+    req.path === '/auth/me' ||
+    req.path === '/webhooks/stripe' ||
+    req.path === '/companion-store' ||
+    req.path.startsWith('/companion-store/') ||
+    req.path === '/cron' ||
+    req.path.startsWith('/cron/') ||
+    (req.method === 'POST' && req.path === '/buyer-inquiries');
+
+  if (publicRequest) return next();
+  return requireAuth(req, res, () => requireRole(['admin'])(req, res, next));
+});
+
 app.use('/pipeline', createPipelineRouter(prisma, requireAuth));
 app.use('/cron', createCronRouter(prisma));
 app.use('/cron/ai', createAiResearchAgentRouter(prisma));
