@@ -3,11 +3,6 @@
 import { FormEvent, useState } from 'react';
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-function saveSessionCookie(token: string) {
-  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `auth_token=${encodeURIComponent(token)}; Path=/; Max-Age=604800; SameSite=Lax${secure}`;
-}
-
 export default function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,7 +23,6 @@ export default function RegisterPage() {
         throw new Error(message);
       }
       localStorage.setItem('auth_token', data.token);
-      saveSessionCookie(data.token);
       window.location.assign('/companion-factory');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create your account. Please try again.');
