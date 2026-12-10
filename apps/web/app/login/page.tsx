@@ -1,43 +1,14 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 const SIGN_IN_TIMEOUT_MS = 15_000;
-
-function saveSessionCookie(token: string) {
-  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `auth_token=${encodeURIComponent(token)}; Path=/; Max-Age=604800; SameSite=Lax${secure}`;
-}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // Migrate existing signed-in sessions to the role-checked route cookie.
-  useEffect(() => {
-    const token = localStorage.getItem('auth_token');
-    if (!token) return;
-    let active = true;
-    fetch(`${API}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    })
-      .then(async response => {
-        if (!response.ok) throw new Error('Session expired');
-        return response.json();
-      })
-      .then(data => {
-        if (!active || !data.user) return;
-        saveSessionCookie(token);
-        window.location.replace(data.user.role === 'admin' ? '/dashboard' : '/companion-factory');
-      })
-      .catch(() => {
-        if (active) localStorage.removeItem('auth_token');
-      });
-    return () => { active = false; };
-  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,7 +35,6 @@ export default function LoginPage() {
       }
 
       localStorage.setItem('auth_token', data.token);
-      saveSessionCookie(data.token);
       window.location.assign('/dashboard');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
