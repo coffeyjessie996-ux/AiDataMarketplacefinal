@@ -34,6 +34,7 @@ model User {
   companionPurchases CompanionPurchase[]
   companionEntitlements CompanionEntitlement[]
   companionProfiles CompanionProfile[]
+  companionConversations CompanionConversation[]
 }
 
 model WalletAccount {
