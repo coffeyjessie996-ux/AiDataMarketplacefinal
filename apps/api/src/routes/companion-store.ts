@@ -294,5 +294,121 @@ export function createCompanionStoreRouter(
     }
   });
 
+
+  const chatRequestSchema = z.object({
+    message: z.string().trim().min(1).max(2000),
+  });
+
+  router.get('/profiles/:id/conversation', auth, async (req: AuthRequest, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const profile = await prisma.companionProfile.findFirst({
+        where: { id: String(req.params.id), userId: req.user.id },
+        select: { id: true },
+      });
+      if (!profile) return res.status(404).json({ error: 'Companion profile not found.' });
+      const entitlement = await prisma.companionEntitlement.findUnique({
+        where: { userId_productId: { userId: req.user.id, productId: 'personal_companion_creator' } },
+      });
+      if (!entitlement || entitlement.revokedAt) return res.status(403).json({ error: 'An active Companion Creator entitlement is required.' });
+      const conversation = await prisma.companionConversation.findUnique({
+        where: { userId_profileId: { userId: req.user.id, profileId: profile.id } },
+        select: { messages: true, updatedAt: true },
+      });
+      return res.json({
+        messages: Array.isArray(conversation?.messages) ? conversation.messages : [],
+        updatedAt: conversation?.updatedAt?.toISOString() ?? null,
+      });
+    } catch (error) {
+      console.error('Companion conversation load failed', error);
+      return res.status(500).json({ error: 'Unable to load this companion conversation.' });
+    }
+  });
+
+  router.post('/profiles/:id/chat', auth, async (req: AuthRequest, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    if (req.user.status !== 'active') return res.status(403).json({ error: 'An active account is required.' });
+    const parsed = chatRequestSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Enter a message of up to 2,000 characters.' });
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) return res.status(503).json({ error: 'AI conversation is not configured on this deployment yet.' });
+
+    try {
+      const profile = await prisma.companionProfile.findFirst({
+        where: { id: String(req.params.id), userId: req.user.id },
+        select: { id: true, name: true, profile: true },
+      });
+      if (!profile) return res.status(404).json({ error: 'Companion profile not found.' });
+      const entitlement = await prisma.companionEntitlement.findUnique({
+        where: { userId_productId: { userId: req.user.id, productId: 'personal_companion_creator' } },
+      });
+      if (!entitlement || entitlement.revokedAt) return res.status(403).json({ error: 'An active Companion Creator entitlement is required.' });
+
+      const existing = await prisma.companionConversation.findUnique({
+        where: { userId_profileId: { userId: req.user.id, profileId: profile.id } },
+        select: { messages: true },
+      });
+      const history = Array.isArray(existing?.messages)
+        ? existing.messages.filter((item): item is { role: 'user' | 'assistant'; content: string } =>
+            !!item && typeof item === 'object' &&
+            ((item as any).role === 'user' || (item as any).role === 'assistant') &&
+            typeof (item as any).content === 'string').slice(-18)
+        : [];
+      const userMessage = { role: 'user' as const, content: parsed.data.message };
+      const companion = profile.profile as Record<string, unknown>;
+      const systemPrompt = [
+        'You are a personal AI companion. Keep the same identity and personality across conversations.',
+        'Be warm, helpful, honest, age-neutral, and clear. Do not claim to have performed real-world actions, accessed private data, or used tools you do not have.',
+        'Never request passwords, payment card details, or sensitive identity information.',
+        'If asked to perform consequential actions such as purchases, contacting people, location tracking, or changing accounts, explain that you cannot do that from this chat and ask for the appropriate human-approved workflow.',
+        'Companion profile:',
+        JSON.stringify({
+          name: profile.name,
+          personality: companion.personality,
+          purpose: companion.purpose,
+          template: companion.template,
+          voiceStyle: companion.voice,
+        }),
+      ].join('\n');
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          temperature: 0.7,
+          max_tokens: 500,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...history,
+            userMessage,
+          ],
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!response.ok) {
+        const detail = await response.text();
+        console.error('Companion AI provider request failed', response.status, detail.slice(0, 500));
+        return res.status(response.status === 429 ? 429 : 502).json({
+          error: response.status === 429
+            ? 'The companion is busy right now. Please try again shortly.'
+            : 'The companion could not respond right now. Please try again later.',
+        });
+      }
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+      const reply = payload.choices?.[0]?.message?.content?.trim();
+      if (!reply) return res.status(502).json({ error: 'The companion returned an empty response. Please try again.' });
+      const messages = [...history, userMessage, { role: 'assistant' as const, content: reply }].slice(-20);
+      await prisma.companionConversation.upsert({
+        where: { userId_profileId: { userId: req.user.id, profileId: profile.id } },
+        create: { userId: req.user.id, profileId: profile.id, messages },
+        update: { messages },
+      });
+      return res.json({ reply, messages });
+    } catch (error) {
+      console.error('Companion chat failed', error);
+      return res.status(502).json({ error: 'The companion could not respond right now. Please try again.' });
+    }
+  });
+
   return router;
 }
