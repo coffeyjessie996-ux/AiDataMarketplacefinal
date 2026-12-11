@@ -283,6 +283,10 @@ export function createCompanionStoreRouter(
     const parsed = z.object({ profile: profileSchema }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
     try {
+      const entitlement = await prisma.companionEntitlement.findUnique({
+        where: { userId_productId: { userId: req.user.id, productId: 'personal_companion_creator' } },
+      });
+      if (!entitlement || entitlement.revokedAt) return res.status(403).json({ error: 'An active Companion Creator entitlement is required.' });
       const existing = await prisma.companionProfile.findFirst({ where: { id: String(req.params.id), userId: req.user.id } });
       if (!existing) return res.status(404).json({ error: 'Saved companion profile not found.' });
       const profile = await prisma.companionProfile.update({
