@@ -79,3 +79,22 @@ test('Companion conversations are persisted per account and companion profile', 
   assert.match(route, /companionConversation\.upsert/);
   assert.match(route, /userId: req\.user\.id/);
 });
+
+
+test('Professional companion skills are draft-only and require an explicit execution gate', () => {
+  assert.match(route, /COMPANION_SKILL_EXECUTION_ENABLED === 'true'/);
+  assert.match(route, /router\.get\('\/profiles\/:id\/skills'/);
+  assert.match(route, /router\.post\('\/profiles\/:id\/skills\/:skillId\/run'/);
+  assert.match(route, /noSensitiveDataConfirmed: z\.literal\(true\)/);
+  assert.match(route, /recentRuns >= 10/);
+  assert.match(route, /draft only/);
+  assert.match(route, /No browsing, call tools, send messages, change accounts, spend money, submit bids, sign contracts, publish/);
+});
+
+test('Companion skill runs are isolated to the owning account and profile', () => {
+  assert.match(route, /where: \{ id: String\(req\.params\.id\), userId: req\.user\.id \}/);
+  assert.match(route, /companionSkillRun\.create/);
+  assert.match(route, /companionSkillRun\.update/);
+  assert.match(schema, /model CompanionSkillRun/);
+  assert.match(schema, /@@index\(\[userId, profileId, createdAt\]\)/);
+});
