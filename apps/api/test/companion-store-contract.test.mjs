@@ -88,7 +88,7 @@ test('Professional companion skills are draft-only and require an explicit execu
   assert.match(route, /noSensitiveDataConfirmed: z\.literal\(true\)/);
   assert.match(route, /recentRuns >= 10/);
   assert.match(route, /draft only/);
-  assert.match(route, /No browsing, call tools, send messages, change accounts, spend money, submit bids, sign contracts, publish/);
+  assert.match(route, /Never browse, call tools, send messages, change accounts, spend money, submit bids, sign contracts, publish/);
 });
 
 test('Companion skill runs are isolated to the owning account and profile', () => {
