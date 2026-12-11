@@ -98,3 +98,13 @@ test('Companion skill runs are isolated to the owning account and profile', () =
   assert.match(schema, /model CompanionSkillRun/);
   assert.match(schema, /@@index\(\[userId, profileId, createdAt\]\)/);
 });
+
+
+test('Saved companion updates retain the Creator entitlement check', () => {
+  const start = route.indexOf("router.put('/profiles/:id'");
+  const end = route.indexOf("router.", start + 10);
+  const updateRoute = route.slice(start, end === -1 ? undefined : end);
+  assert.match(updateRoute, /companionEntitlement\.findUnique/);
+  assert.match(updateRoute, /productId: 'personal_companion_creator'/);
+  assert.match(updateRoute, /if \(!entitlement \|\| entitlement\.revokedAt\)/);
+});
