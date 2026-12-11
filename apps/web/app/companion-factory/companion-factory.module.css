@@ -40,3 +40,147 @@
 
 .storePrice{display:grid;justify-items:end;gap:7px;min-width:175px}.storePrice>strong{font-size:29px;color:#83e8e4}.storePrice>small{font-size:10px;color:#9cb5c9}.storePrice button,.saveProfileButton{border:1px solid #3c7c84;border-radius:10px;padding:11px 14px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#061524;font-weight:900;font-size:11px;cursor:pointer}.storePrice button:disabled{background:#1b3448;color:#829bb0;border-color:#35536b;cursor:not-allowed}.storePrice button:focus-visible,.saveProfileButton:focus-visible{outline:2px solid #76e2df;outline-offset:3px}.saveProfileButton{margin-top:14px;align-self:flex-start}.storeError{padding:12px 15px;border:1px solid #814c56;border-radius:10px;background:#321e2b;color:#ffd5d8;font-size:12px}.storeError a{color:#9fe8ed;font-weight:800;margin-left:5px}.storeBase{align-items:center}.storeBase>strong{white-space:nowrap}
 @media(max-width:600px){.storeBase{align-items:flex-start;flex-direction:column}.storePrice{justify-items:start}.storePrice button{width:100%}}
+
+
+.savedProfiles{margin-top:16px;padding:14px;border:1px solid #294b62;border-radius:12px;background:#091a2a}
+.savedProfilesHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#e5f7ff;font-size:12px}
+.savedProfilesHead button{border:1px solid #3d7c84;border-radius:8px;padding:7px 10px;background:#16394a;color:#a5f3ee;font-size:11px;font-weight:800;cursor:pointer}
+.savedProfiles ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.savedProfiles li{min-width:0}
+.savedProfile,.savedProfileActive{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 11px;border:1px solid #294b62;border-radius:8px;background:#10283b;color:#e4f6ff;text-align:left;cursor:pointer}
+.savedProfileActive{border-color:#70dcd9;background:#153b49}
+.savedProfile span,.savedProfileActive span{font-size:12px;font-weight:800;overflow-wrap:anywhere}
+.savedProfile small,.savedProfileActive small{flex:none;color:#9db7c9;font-size:9px}
+.savedProfile:focus-visible,.savedProfileActive:focus-visible,.savedProfilesHead button:focus-visible{outline:2px solid #76e2df;outline-offset:3px}
+@media(max-width:480px){.savedProfile,.savedProfileActive{align-items:flex-start;flex-direction:column;gap:4px}}
+
+
+/* Animated companion assembly line */
+.assemblyLine{margin:0 0 22px;padding:18px 18px 15px;border:1px solid #2a5268;border-radius:18px;background:linear-gradient(135deg,#0b2031,#102b3e 58%,#12283d);overflow:hidden;box-shadow:inset 0 1px 0 #ffffff0b}
+.assemblyHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.assemblyHeading h3{margin:4px 0 0;color:#f1f8ff;font-size:clamp(16px,2vw,21px);letter-spacing:-.03em}
+.assemblyStatus{flex:none;padding:7px 9px;border:1px solid #346a72;border-radius:999px;color:#a5f1e7;font-size:9px;font-weight:900;letter-spacing:.08em}
+.assemblyStations{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;position:relative;z-index:1}
+.assemblyStations>div{display:grid;gap:4px;min-width:0;padding:10px 9px;border:1px solid #29495d;border-radius:10px;background:#0a1b2a}
+.assemblyStations b{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#1d4855;color:#82e7df;font-size:10px}
+.assemblyStations span{color:#e9f5ff;font-size:11px;font-weight:850}
+.assemblyStations small{color:#91aabd;font-size:9px;line-height:1.35}
+.conveyorTrack{height:95px;position:relative;margin:8px 0 0;overflow:hidden}
+.conveyorBelt{position:absolute;left:0;right:0;bottom:11px;height:25px;border:2px solid #42677b;border-radius:7px;background:repeating-linear-gradient(115deg,#1b4055 0 12px,#234e63 12px 24px);box-shadow:0 7px 0 #081624,0 10px 0 #36576b;animation:beltTravel 1.1s linear infinite}
+.conveyorBelt i{position:relative;display:inline-block;width:18px;height:18px;margin:2px 10px;border-radius:50%;border:3px solid #7396a8;background:#132b3d;box-shadow:inset 0 0 0 2px #0b1d2b}
+.conveyorCompanion{position:absolute;left:8%;bottom:34px;display:grid;justify-items:center;gap:3px;animation:companionTravel 9s ease-in-out infinite alternate}
+.conveyorFace{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;width:45px;height:42px;border:2px solid #a3f3ec;border-radius:45% 45% 42% 42%;background:linear-gradient(145deg,#8ce8df,#4b9fb7);box-shadow:0 0 22px #59d6d355,0 5px 0 #23566d}
+.conveyorFace i{width:5px;height:7px;border-radius:50%;background:#143b57}
+.conveyorFace b{position:absolute;bottom:7px;color:#17425b;font-size:12px}
+.conveyorCompanion small{padding:3px 7px;border-radius:999px;background:#d3fbf4;color:#0c2a3a;font-size:8px;font-weight:950;letter-spacing:.07em;white-space:nowrap}
+.conveyorSpark{position:absolute;top:-14px;right:-10px;color:#a8f4e8;font-size:17px;animation:sparklePop 1.6s ease-in-out infinite}
+.conveyorEnd{position:absolute;right:5%;bottom:39px;color:#7fe4db;font-size:27px;animation:sparklePop 2s ease-in-out infinite}
+.assemblyCaption{margin:10px 0 0;color:#a4bdcf;font-size:10px;line-height:1.5}
+@keyframes beltTravel{to{background-position:24px 0}}
+@keyframes companionTravel{from{left:8%;transform:translateX(0) rotate(-2deg)}to{left:80%;transform:translateX(-50%) rotate(2deg)}}
+@keyframes sparklePop{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.18)}}
+@media(max-width:600px){.assemblyLine{padding:14px 12px}.assemblyHeading{align-items:flex-start;flex-direction:column}.assemblyStations{gap:5px}.assemblyStations>div{padding:8px 5px}.assemblyStations span{font-size:9px}.assemblyStations small{font-size:8px}.assemblyStations b{width:19px;height:19px}.conveyorTrack{height:86px}}
+@media(prefers-reduced-motion:reduce){.conveyorBelt,.conveyorCompanion,.conveyorSpark,.conveyorEnd{animation:none}.conveyorCompanion{left:44%}}
+
+
+/* Robotic assembly hardware: articulated arms, joints and grippers */
+.conveyorTrack{isolation:isolate}
+.robotArm{position:absolute;top:0;width:104px;height:78px;z-index:3;pointer-events:none}
+.robotArmLeft{left:0}
+.robotArmRight{right:0;transform:scaleX(-1);transform-origin:center}
+.robotBase{position:absolute;left:5px;top:0;width:31px;height:12px;border:2px solid #86a9b8;border-radius:7px 7px 3px 3px;background:linear-gradient(90deg,#345b70,#173449);box-shadow:0 3px 0 #091c2b}
+.robotShoulder{position:absolute;left:22px;top:8px;width:21px;height:21px;border:4px solid #8ee6dc;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d7fff6,#2b7184 72%);box-shadow:0 0 12px #6be4d866}
+.robotUpper{position:absolute;left:36px;top:20px;width:11px;height:31px;border:2px solid #7eabbc;border-radius:7px;background:linear-gradient(90deg,#254b61,#a1c7cc 48%,#315b6c);transform:rotate(-30deg);transform-origin:top center;animation:robotUpperMove 3.4s ease-in-out infinite}
+.robotElbow{position:absolute;left:29px;top:42px;width:17px;height:17px;border:3px solid #b3d2d6;border-radius:50%;background:#286177;box-shadow:0 0 0 3px #183d52}
+.robotForearm{position:absolute;left:36px;top:48px;width:9px;height:23px;border:2px solid #86b5c0;border-radius:6px;background:linear-gradient(90deg,#2a5267,#b2d6d5 50%,#2b566b);transform:rotate(28deg);transform-origin:top center;animation:robotForearmMove 3.4s ease-in-out infinite}
+.robotClaw{position:absolute;left:42px;top:66px;width:20px;height:10px;border-top:3px solid #a6f4e9;transform:rotate(22deg);animation:robotGrip 3.4s ease-in-out infinite}
+.robotClaw:before,.robotClaw:after{content:"";position:absolute;top:-2px;width:9px;height:12px;border:2px solid #a6f4e9;border-top:0;border-radius:0 0 7px 7px}
+.robotClaw:before{left:0;transform:rotate(24deg)}
+.robotClaw:after{right:0;transform:rotate(-24deg)}
+.robotArmRight .robotUpper{animation-delay:1.7s}
+.robotArmRight .robotForearm{animation-delay:1.7s}
+.robotArmRight .robotClaw{animation-delay:1.7s}
+.conveyorFace{z-index:2}
+.conveyorCompanion{z-index:4}
+@keyframes robotUpperMove{0%,100%{transform:rotate(-30deg)}45%{transform:rotate(-5deg)}70%{transform:rotate(-22deg)}}
+@keyframes robotForearmMove{0%,100%{transform:rotate(28deg)}45%{transform:rotate(62deg)}70%{transform:rotate(12deg)}}
+@keyframes robotGrip{0%,35%,100%{transform:rotate(22deg) scaleX(1)}48%,62%{transform:rotate(22deg) scaleX(.72)}}
+@media(max-width:600px){.robotArm{transform:scale(.82);transform-origin:top left}.robotArmRight{transform:scaleX(-1) scale(.82);transform-origin:top right}.robotArmLeft{left:-5px}.robotArmRight{right:-5px}}
+@media(prefers-reduced-motion:reduce){.robotUpper,.robotForearm,.robotClaw{animation:none}}
+
+
+/* Component parts are picked up and fitted by the animated factory arms. */
+.assemblyParts{position:absolute;z-index:5;left:42%;top:2px;width:110px;height:72px;pointer-events:none}
+.assemblyParts>span{position:absolute;display:grid;place-items:center;color:#bafbf2;text-shadow:0 0 10px #65e4db;font-weight:900}
+.partHead{left:12px;top:4px;width:25px;height:25px;border:3px solid #9be8e1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e5fffa,#32788a 72%);animation:fitHead 3.8s ease-in-out infinite}
+.partTorso{left:47px;top:28px;width:28px;height:32px;border:2px solid #8ed6db;border-radius:9px;background:linear-gradient(135deg,#b8f5eb,#28637a);animation:fitBody 3.8s ease-in-out infinite}
+.partCoat{left:72px;top:5px;width:22px;height:25px;border:1px solid #b2c7ff;border-radius:6px;background:#344c7d;animation:fitCoat 3.8s ease-in-out infinite}
+.partAccessory{left:4px;top:43px;width:17px;height:17px;border:2px solid #c6b7ff;border-radius:50%;animation:fitAccessory 3.8s ease-in-out infinite}
+.conveyorBody{position:absolute;left:50%;top:30px;width:31px;height:34px;transform:translateX(-50%);border:2px solid #9de9e4;border-radius:10px 10px 7px 7px;background:linear-gradient(135deg,#b5f5ed,#28637a);box-shadow:0 0 12px #6be4dc55}
+.conveyorOutfit{position:absolute;left:50%;top:33px;transform:translateX(-50%);z-index:1;color:#d7d5ff;font-size:17px;text-shadow:0 0 8px #9d91ff;animation:outfitInstall 3.8s ease-in-out infinite}
+.conveyorFace{top:0}
+.conveyorCompanion{top:0}
+@keyframes fitHead{0%,18%{transform:translate(0,0) scale(1);opacity:1}34%,100%{transform:translate(30px,24px) scale(.15);opacity:0}}
+@keyframes fitBody{0%,28%{transform:translate(0,0);opacity:1}48%,100%{transform:translate(-22px,10px) scale(.2);opacity:0}}
+@keyframes fitCoat{0%,48%{transform:translate(0,0) rotate(0);opacity:1}68%,100%{transform:translate(-40px,25px) rotate(35deg) scale(.2);opacity:0}}
+@keyframes fitAccessory{0%,64%{transform:translate(0,0);opacity:1}84%,100%{transform:translate(65px,-12px) scale(.2);opacity:0}}
+@keyframes outfitInstall{0%,48%{opacity:0;transform:translate(-50%,-12px) scale(.5)}68%,100%{opacity:1;transform:translate(-50%,0) scale(1)}}
+@media(max-width:600px){.assemblyParts{left:36%;transform:scale(.82);transform-origin:top left}}
+@media(prefers-reduced-motion:reduce){.partHead,.partTorso,.partCoat,.partAccessory,.conveyorOutfit{animation:none}.assemblyParts{display:none}}
+
+
+.companionChat{margin-top:18px;padding:17px;border:1px solid #31566d;border-radius:14px;background:linear-gradient(145deg,#0c2032,#0a1828);color:#e6f7ff}
+.chatHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.chatHeading small{color:#82dcd9;font-size:9px;font-weight:900;letter-spacing:.13em}
+.chatHeading h4{margin:5px 0 0;font-size:17px}
+.chatLive,.chatPending{padding:6px 8px;border:1px solid #376e68;border-radius:20px;color:#9ef2d9;font-size:9px;font-weight:900;white-space:nowrap}
+.chatPending{border-color:#6b5a3e;color:#e8c98f}
+.chatNotice{margin:8px 0;color:#a9bfd0;font-size:12px;line-height:1.6}
+.chatTranscript{display:grid;gap:9px;max-height:280px;overflow:auto;padding:10px;border:1px solid #24465c;border-radius:10px;background:#071522}
+.chatUser,.chatAssistant{max-width:88%;padding:9px 11px;border-radius:10px}
+.chatUser{justify-self:end;background:#164451;border:1px solid #286b72}
+.chatAssistant{justify-self:start;background:#172b40;border:1px solid #2b4d63}
+.chatUser span,.chatAssistant span{font-size:8px;font-weight:900;letter-spacing:.1em;color:#91e6df}
+.chatUser p,.chatAssistant p{margin:4px 0 0;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.chatForm{display:flex;gap:8px;margin-top:10px}
+.chatForm input{flex:1;min-width:0;padding:11px 12px;border:1px solid #36576d;border-radius:9px;background:#071522;color:#f1fbff;font-size:13px}
+.chatForm input:focus-visible{outline:2px solid #76e2df;outline-offset:2px}
+.chatForm button{padding:0 15px;border:0;border-radius:9px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#071522;font-weight:900;font-size:11px}
+.chatForm button:disabled{opacity:.5;cursor:not-allowed}
+.chatError{margin:9px 0 0;color:#ffb7bc;font-size:11px}
+@media(max-width:600px){.companionChat{padding:13px}.chatHeading{align-items:flex-start;flex-direction:column}.chatForm button{min-height:42px}.chatTranscript{max-height:230px}}
+
+
+.voiceControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.voiceControls button{padding:8px 11px;border:1px solid #3c7c84;border-radius:8px;background:#16394a;color:#a5f3ee;font-size:10px;font-weight:900;cursor:pointer}
+.voiceControls button:disabled{opacity:.45;cursor:not-allowed}
+.voiceControls span{color:#8fa9bb;font-size:10px;line-height:1.45}
+
+
+.professionalSkills{margin:18px 0;padding:18px;border:1px solid #31566d;border-radius:14px;background:linear-gradient(145deg,#0c2032,#0a1828);color:#e6f7ff}
+.skillExecutionHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.skillExecutionHeading small{font-size:9px;letter-spacing:.13em;color:#82dcd9;font-weight:900}
+.skillExecutionHeading h3{margin:5px 0;font-size:18px}
+.skillExecutionHeading p{margin:0;color:#a9bfd0;font-size:12px;line-height:1.55;max-width:640px}
+.skillRunForm{display:grid;gap:12px;margin-top:14px}
+.skillRunForm>label{display:grid;gap:6px;color:#b8cedd;font-size:11px;font-weight:800}
+.skillRunForm select,.skillRunForm textarea{width:100%;min-width:0;padding:11px 12px;border:1px solid #36576d;border-radius:9px;background:#071522;color:#f1fbff;font:inherit;font-weight:400}
+.skillRunForm textarea{resize:vertical;line-height:1.5}
+.skillRunForm select:focus-visible,.skillRunForm textarea:focus-visible{outline:2px solid #76e2df;outline-offset:2px}
+.skillRunForm .skillConsent{display:flex;align-items:flex-start;gap:8px;font-weight:500;line-height:1.5}
+.skillConsent input{margin-top:2px;accent-color:#64e4e1}
+.skillRunForm>button{justify-self:start;padding:11px 15px;border:0;border-radius:9px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#071522;font-size:11px;font-weight:900}
+.skillRunForm>button:disabled{opacity:.45;cursor:not-allowed}
+.skillRunHistory{display:grid;gap:10px;margin-top:18px}
+.skillRunHistory h4{margin:0;font-size:13px}
+.skillRunHistory article{padding:12px;border:1px solid #2b4d63;border-radius:10px;background:#071522}
+.skillRunHistory small{color:#8fded8;font-size:9px;text-transform:uppercase}
+.skillRunHistory pre{margin:9px 0 0;color:#d5e7f1;font:inherit;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.professionalSkills{padding:13px}.skillExecutionHeading{flex-direction:column}.skillRunForm>button{width:100%;min-height:42px}}
+
+ 
+.voiceInputControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.voiceInputControls button{min-height:38px;padding:8px 11px;border:1px solid #3c7c84;border-radius:8px;background:#16394a;color:#a5f3ee;font-size:10px;font-weight:900;cursor:pointer}
+.voiceInputControls button:disabled{opacity:.45;cursor:not-allowed}
+.voiceInputControls span{max-width:560px;color:#8fa9bb;font-size:10px;line-height:1.45}
+@media(max-width:600px){.voiceInputControls{align-items:flex-start;flex-direction:column}.voiceInputControls button{width:100%}}

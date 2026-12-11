@@ -63,3 +63,88 @@ test('Companion purchase and entitlement data are modeled with uniqueness and ow
   assert.match(schema, /model CompanionProfile/);
   assert.match(schema, /profile\s+Json/);
 });
+
+
+test('Companion AI chat is disabled unless an explicit deployment feature flag and provider key are present', () => {
+  assert.match(route, /COMPANION_AI_CHAT_ENABLED === 'true'/);
+  assert.match(route, /OPENAI_API_KEY/);
+  assert.match(route, /router\.post\('\/profiles\/:id\/chat'/);
+  assert.match(route, /router\.get\('\/profiles\/:id\/conversation'/);
+});
+
+test('Companion conversations are persisted per account and companion profile', () => {
+  assert.match(schema, /model CompanionConversation/);
+  assert.match(schema, /@@unique\(\[userId, profileId\]\)/);
+  assert.match(schema, /messages\s+Json/);
+  assert.match(route, /companionConversation\.upsert/);
+  assert.match(route, /userId: req\.user\.id/);
+});
+
+
+test('Professional companion skills are draft-only and require an explicit execution gate', () => {
+  assert.match(route, /COMPANION_SKILL_EXECUTION_ENABLED === 'true'/);
+  assert.match(route, /router\.get\('\/profiles\/:id\/skills'/);
+  assert.match(route, /router\.post\('\/profiles\/:id\/skills\/:skillId\/run'/);
+  assert.match(route, /noSensitiveDataConfirmed: z\.literal\(true\)/);
+  assert.match(route, /recentRuns >= 10/);
+  assert.match(route, /draft only/);
+  assert.match(route, /Never browse, call tools, send messages, change accounts, spend money, submit bids, sign contracts, publish/);
+});
+
+test('Companion skill runs are isolated to the owning account and profile', () => {
+  assert.match(route, /where: \{ id: String\(req\.params\.id\), userId: req\.user\.id \}/);
+  assert.match(route, /companionSkillRun\.create/);
+  assert.match(route, /companionSkillRun\.update/);
+  assert.match(schema, /model CompanionSkillRun/);
+  assert.match(schema, /@@index\(\[userId, profileId, createdAt\]\)/);
+});
+
+
+test('Saved companion updates retain the Creator entitlement check', () => {
+  const start = route.indexOf("router.put('/profiles/:id'");
+  const end = route.indexOf("router.", start + 10);
+  const updateRoute = route.slice(start, end === -1 ? undefined : end);
+  assert.match(updateRoute, /companionEntitlement\.findUnique/);
+  assert.match(updateRoute, /productId: 'personal_companion_creator'/);
+  assert.match(updateRoute, /if \(!entitlement \|\| entitlement\.revokedAt\)/);
+});
+
+
+test('Professional skill runs receive the saved companion identity profile', () => {
+  assert.match(route, /Persistent companion identity: retain the same name, core personality, purpose, and character voice in every task/);
+  assert.match(route, /voiceStyle: \(profile\.profile as Record<string, unknown>\)\.voice/);
+  assert.match(route, /template: \(profile\.profile as Record<string, unknown>\)\.template/);
+  assert.match(route, /purpose: \(profile\.profile as Record<string, unknown>\)\.purpose/);
+});
+
+ 
+test('Companion chat receives the saved identity and keeps the conversation scoped to that profile', () => {
+  const start = route.indexOf("router.post('/profiles/:id/chat'");
+  const end = route.indexOf("router.get('/profiles/:id/skills'", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const chatRoute = route.slice(start, end);
+  assert.match(chatRoute, /Persistent companion identity|personal AI companion/i);
+  assert.match(chatRoute, /name: profile\.name/);
+  assert.match(chatRoute, /personality: companion\.personality/);
+  assert.match(chatRoute, /purpose: companion\.purpose/);
+  assert.match(chatRoute, /template: companion\.template/);
+  assert.match(chatRoute, /voiceStyle: companion\.voice/);
+  assert.match(chatRoute, /userId: req\.user\.id, profileId: profile\.id/);
+  assert.match(chatRoute, /companionConversation\.upsert/);
+});
+
+
+test('Disabled companion chat and skill catalog reads do not query new tables before migrations are applied', () => {
+  const conversationStart = route.indexOf("router.get('/profiles/:id/conversation'");
+  const conversationEnd = route.indexOf("router.post('/profiles/:id/chat'", conversationStart);
+  const conversationRoute = route.slice(conversationStart, conversationEnd);
+  assert.ok(conversationRoute.indexOf('COMPANION_AI_CHAT_ENABLED') < conversationRoute.indexOf('prisma.companionProfile.findFirst'));
+  assert.ok(conversationRoute.indexOf('return res.json({ messages: [], updatedAt: null })') < conversationRoute.indexOf('prisma.companionProfile.findFirst'));
+
+  const skillsStart = route.indexOf("router.get('/profiles/:id/skills'");
+  const skillsEnd = route.indexOf("router.post('/profiles/:id/skills/:skillId/run'", skillsStart);
+  const skillsRoute = route.slice(skillsStart, skillsEnd);
+  assert.ok(skillsRoute.indexOf('COMPANION_SKILL_EXECUTION_ENABLED') < skillsRoute.indexOf('prisma.companionProfile.findFirst'));
+  assert.ok(skillsRoute.indexOf('enabled: false') < skillsRoute.indexOf('prisma.companionProfile.findFirst'));
+});

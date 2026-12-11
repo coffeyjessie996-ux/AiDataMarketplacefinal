@@ -34,6 +34,8 @@ model User {
   companionPurchases CompanionPurchase[]
   companionEntitlements CompanionEntitlement[]
   companionProfiles CompanionProfile[]
+  companionConversations CompanionConversation[]
+  companionSkillRuns CompanionSkillRun[]
 }
 
 model WalletAccount {
@@ -830,4 +832,39 @@ model CompanionProfile {
   updatedAt DateTime @default(now()) @updatedAt
 
   @@index([userId, updatedAt])
+  conversations CompanionConversation[]
+  skillRuns CompanionSkillRun[]
 }
+
+
+model CompanionSkillRun {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId  String
+  profile    CompanionProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skillId    String
+  inputText  String
+  outputText String   @default("")
+  status     String   @default("RUNNING")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, profileId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CompanionConversation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   CompanionProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  messages  Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, profileId])
+  @@index([profileId, updatedAt])
+}
+
