@@ -155,3 +155,25 @@
 .voiceControls button{padding:8px 11px;border:1px solid #3c7c84;border-radius:8px;background:#16394a;color:#a5f3ee;font-size:10px;font-weight:900;cursor:pointer}
 .voiceControls button:disabled{opacity:.45;cursor:not-allowed}
 .voiceControls span{color:#8fa9bb;font-size:10px;line-height:1.45}
+
+
+.professionalSkills{margin:18px 0;padding:18px;border:1px solid #31566d;border-radius:14px;background:linear-gradient(145deg,#0c2032,#0a1828);color:#e6f7ff}
+.skillExecutionHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.skillExecutionHeading small{font-size:9px;letter-spacing:.13em;color:#82dcd9;font-weight:900}
+.skillExecutionHeading h3{margin:5px 0;font-size:18px}
+.skillExecutionHeading p{margin:0;color:#a9bfd0;font-size:12px;line-height:1.55;max-width:640px}
+.skillRunForm{display:grid;gap:12px;margin-top:14px}
+.skillRunForm>label{display:grid;gap:6px;color:#b8cedd;font-size:11px;font-weight:800}
+.skillRunForm select,.skillRunForm textarea{width:100%;min-width:0;padding:11px 12px;border:1px solid #36576d;border-radius:9px;background:#071522;color:#f1fbff;font:inherit;font-weight:400}
+.skillRunForm textarea{resize:vertical;line-height:1.5}
+.skillRunForm select:focus-visible,.skillRunForm textarea:focus-visible{outline:2px solid #76e2df;outline-offset:2px}
+.skillRunForm .skillConsent{display:flex;align-items:flex-start;gap:8px;font-weight:500;line-height:1.5}
+.skillConsent input{margin-top:2px;accent-color:#64e4e1}
+.skillRunForm>button{justify-self:start;padding:11px 15px;border:0;border-radius:9px;background:linear-gradient(110deg,#64e4e1,#82a9ff);color:#071522;font-size:11px;font-weight:900}
+.skillRunForm>button:disabled{opacity:.45;cursor:not-allowed}
+.skillRunHistory{display:grid;gap:10px;margin-top:18px}
+.skillRunHistory h4{margin:0;font-size:13px}
+.skillRunHistory article{padding:12px;border:1px solid #2b4d63;border-radius:10px;background:#071522}
+.skillRunHistory small{color:#8fded8;font-size:9px;text-transform:uppercase}
+.skillRunHistory pre{margin:9px 0 0;color:#d5e7f1;font:inherit;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.professionalSkills{padding:13px}.skillExecutionHeading{flex-direction:column}.skillRunForm>button{width:100%;min-height:42px}}
