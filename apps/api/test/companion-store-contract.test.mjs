@@ -116,3 +116,20 @@ test('Professional skill runs receive the saved companion identity profile', () 
   assert.match(route, /template: \(profile\.profile as Record<string, unknown>\)\.template/);
   assert.match(route, /purpose: \(profile\.profile as Record<string, unknown>\)\.purpose/);
 });
+
+ 
+test('Companion chat receives the saved identity and keeps the conversation scoped to that profile', () => {
+  const start = route.indexOf("router.post('/profiles/:id/chat'");
+  const end = route.indexOf("router.get('/profiles/:id/skills'", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const chatRoute = route.slice(start, end);
+  assert.match(chatRoute, /Persistent companion identity|personal AI companion/i);
+  assert.match(chatRoute, /name: profile\.name/);
+  assert.match(chatRoute, /personality: companion\.personality/);
+  assert.match(chatRoute, /purpose: companion\.purpose/);
+  assert.match(chatRoute, /template: companion\.template/);
+  assert.match(chatRoute, /voiceStyle: companion\.voice/);
+  assert.match(chatRoute, /userId: req\.user\.id, profileId: profile\.id/);
+  assert.match(chatRoute, /companionConversation\.upsert/);
+});
