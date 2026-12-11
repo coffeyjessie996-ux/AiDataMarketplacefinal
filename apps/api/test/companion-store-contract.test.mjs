@@ -133,3 +133,18 @@ test('Companion chat receives the saved identity and keeps the conversation scop
   assert.match(chatRoute, /userId: req\.user\.id, profileId: profile\.id/);
   assert.match(chatRoute, /companionConversation\.upsert/);
 });
+
+
+test('Disabled companion chat and skill catalog reads do not query new tables before migrations are applied', () => {
+  const conversationStart = route.indexOf("router.get('/profiles/:id/conversation'");
+  const conversationEnd = route.indexOf("router.post('/profiles/:id/chat'", conversationStart);
+  const conversationRoute = route.slice(conversationStart, conversationEnd);
+  assert.ok(conversationRoute.indexOf('COMPANION_AI_CHAT_ENABLED') < conversationRoute.indexOf('prisma.companionProfile.findFirst'));
+  assert.ok(conversationRoute.indexOf('return res.json({ messages: [], updatedAt: null })') < conversationRoute.indexOf('prisma.companionProfile.findFirst'));
+
+  const skillsStart = route.indexOf("router.get('/profiles/:id/skills'");
+  const skillsEnd = route.indexOf("router.post('/profiles/:id/skills/:skillId/run'", skillsStart);
+  const skillsRoute = route.slice(skillsStart, skillsEnd);
+  assert.ok(skillsRoute.indexOf('COMPANION_SKILL_EXECUTION_ENABLED') < skillsRoute.indexOf('prisma.companionProfile.findFirst'));
+  assert.ok(skillsRoute.indexOf('enabled: false') < skillsRoute.indexOf('prisma.companionProfile.findFirst'));
+});
