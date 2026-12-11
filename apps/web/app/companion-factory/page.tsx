@@ -50,7 +50,7 @@ export default function CompanionFactoryPage(){
 <button type="submit" disabled={skillLoading||skillInput.trim().length<50||!skillNoSensitiveConfirmed}>{skillLoading?'Working…':'Run skill and create draft'}</button>
 </form>}
 {skillError&&<p className={styles.chatError} role="alert">{skillError}</p>}
-{skillRuns.length>0&&<div className={styles.skillRunHistory}><h4>Recent skill drafts</h4>{skillRuns.map(run=><article key={run.id}><small>{run.skillId.replaceAll('_',' ')} · {new Date(run.createdAt).toLocaleString()}</small><pre>{run.outputText||run.status}</pre></article>)}</div>}
+{skillRuns.length>0&&<div className={styles.skillRunHistory}><h4>Recent skill drafts</h4>{skillRuns.map(run=><article key={run.id}><small>{run.skillId.split('_').join(' ')} · {new Date(run.createdAt).toLocaleString()}</small><pre>{run.outputText||run.status}</pre></article>)}</div>}
 </div><div className={styles.skillGrid}>{skills.map(skill=><article key={skill.id} className={styles.skillCard}><div><small>{skill.category}</small><h3>{skill.name}</h3><p>{skill.detail}</p></div><button type="button" onClick={()=>toggleSkill(skill.id)} aria-pressed={installedSkills.includes(skill.id)} className={installedSkills.includes(skill.id)?styles.skillInstalled:styles.skillInstall}>{installedSkills.includes(skill.id)?'✓ Preview enabled':'＋ Preview skill'}</button></article>)}</div><p className={styles.localNote}>Skill buttons toggle local previews only and do not grant paid entitlements. The one-time Creator purchase unlocks secure account saving for 3D companion profiles after confirmed payment; AI chat, voice synthesis, and autonomous skill execution are not included yet.</p></section>
 
  <section className={styles.store} id="shop">
