@@ -108,3 +108,11 @@ test('Saved companion updates retain the Creator entitlement check', () => {
   assert.match(updateRoute, /productId: 'personal_companion_creator'/);
   assert.match(updateRoute, /if \(!entitlement \|\| entitlement\.revokedAt\)/);
 });
+
+
+test('Professional skill runs receive the saved companion identity profile', () => {
+  assert.match(route, /Persistent companion identity: retain the same name, core personality, purpose, and character voice in every task/);
+  assert.match(route, /voiceStyle: \(profile\.profile as Record<string, unknown>\)\.voice/);
+  assert.match(route, /template: \(profile\.profile as Record<string, unknown>\)\.template/);
+  assert.match(route, /purpose: \(profile\.profile as Record<string, unknown>\)\.purpose/);
+});
