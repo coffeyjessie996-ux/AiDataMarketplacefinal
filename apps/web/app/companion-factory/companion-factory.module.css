@@ -177,3 +177,10 @@
 .skillRunHistory small{color:#8fded8;font-size:9px;text-transform:uppercase}
 .skillRunHistory pre{margin:9px 0 0;color:#d5e7f1;font:inherit;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.professionalSkills{padding:13px}.skillExecutionHeading{flex-direction:column}.skillRunForm>button{width:100%;min-height:42px}}
+
+ 
+.voiceInputControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.voiceInputControls button{min-height:38px;padding:8px 11px;border:1px solid #3c7c84;border-radius:8px;background:#16394a;color:#a5f3ee;font-size:10px;font-weight:900;cursor:pointer}
+.voiceInputControls button:disabled{opacity:.45;cursor:not-allowed}
+.voiceInputControls span{max-width:560px;color:#8fa9bb;font-size:10px;line-height:1.45}
+@media(max-width:600px){.voiceInputControls{align-items:flex-start;flex-direction:column}.voiceInputControls button{width:100%}}
