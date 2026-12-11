@@ -318,6 +318,9 @@ const chatRequestSchema = z.object({
 
   router.get('/profiles/:id/conversation', auth, async (req: AuthRequest, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    if (process.env.COMPANION_AI_CHAT_ENABLED !== 'true' || !process.env.OPENAI_API_KEY?.trim()) {
+      return res.json({ messages: [], updatedAt: null });
+    }
     try {
       const profile = await prisma.companionProfile.findFirst({
         where: { id: String(req.params.id), userId: req.user.id },
@@ -428,6 +431,14 @@ const chatRequestSchema = z.object({
 
   router.get('/profiles/:id/skills', auth, async (req: AuthRequest, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    if (process.env.COMPANION_SKILL_EXECUTION_ENABLED !== 'true' || !process.env.OPENAI_API_KEY?.trim()) {
+      return res.json({
+        enabled: false,
+        skills: companionSkills.map(({ id, name, description }) => ({ id, name, description, mode: 'draft_only' })),
+        runs: [],
+        restrictions: ['Only material supplied by the account owner is processed.', 'No browsing, file edits, external messages, purchases, bids, contracts, or other external actions.', 'Do not submit personal, confidential, regulated, or sensitive information.'],
+      });
+    }
     try {
       const profile = await prisma.companionProfile.findFirst({
         where: { id: String(req.params.id), userId: req.user.id },
