@@ -91,10 +91,10 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         where: { credentialId_datasetId: { credentialId: credential.id, datasetId: dataset.id } },
         create: {
           credentialId: credential.id, datasetId: dataset.id,
-          planCode: activeSubscription ? 'SUBSCRIPTION_STARTER' : 'PURCHASED_STARTER',
-          expiresAt: activeSubscription?.currentPeriodEnd ?? null,
+          planCode: paidOrder ? 'PURCHASED_STARTER' : 'SUBSCRIPTION_STARTER',
+          expiresAt: paidOrder ? null : (activeSubscription?.currentPeriodEnd ?? null),
         },
-        update: { status: 'ACTIVE', expiresAt: activeSubscription?.currentPeriodEnd ?? null },
+        update: { status: 'ACTIVE', planCode: paidOrder ? 'PURCHASED_STARTER' : 'SUBSCRIPTION_STARTER', expiresAt: paidOrder ? null : (activeSubscription?.currentPeriodEnd ?? null) },
         select: { id: true, credentialId: true, datasetId: true, status: true, planCode: true, monthlyRequestLimit: true, monthlyRecordLimit: true, requestsPerMinute: true, expiresAt: true },
       });
       return res.status(201).json({ entitlement, note: 'Starter quotas are hard limits. Overage charging is not enabled.' });
