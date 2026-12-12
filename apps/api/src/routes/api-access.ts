@@ -191,13 +191,6 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         return res.status(403).json({ error: 'This API key has no active entitlement for the requested dataset.' });
       }
       const now = new Date();
-      const recentRequests = await prisma.apiUsageEvent.count({
-        where: { credential: { buyerId: credential.buyerId }, createdAt: { gte: new Date(now.getTime() - 60_000) }, status: 'SERVED' },
-      });
-      if (recentRequests >= entitlement.requestsPerMinute) {
-        await prisma.apiUsageEvent.create({ data: { requestId: randomUUID(), credentialId: credential.id, entitlementId: entitlement.id, datasetId: String(req.params.datasetId), operation: 'READ_DATASET', status: 'RATE_LIMITED', units: 0 } });
-        return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
-      }
 
       const product = await prisma.dataset.findFirst({
         where: { id: String(req.params.datasetId), status: 'PUBLISHED', licenseType: { in: ['COMMERCIAL', 'PERSONAL', 'ENTERPRISE'] }, tags: { has: 'factory:v1' } },
@@ -223,6 +216,18 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       const { periodStart, periodEnd } = currentUsagePeriod(now);
       const requestId = randomUUID();
       const result = await prisma.$transaction(async tx => {
+        // Serialize rate-limit decisions per buyer across credentials and server instances.
+        // The transaction-scoped PostgreSQL advisory lock is released automatically on commit/rollback.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${credential.buyerId}))`;
+        const recentRequests = await tx.apiUsageEvent.count({
+          where: { credential: { buyerId: credential.buyerId }, createdAt: { gte: new Date(now.getTime() - 60_000) }, status: 'SERVED' },
+        });
+        if (recentRequests >= entitlement.requestsPerMinute) {
+          await tx.apiUsageEvent.create({
+            data: { requestId, credentialId: credential.id, entitlementId: entitlement.id, datasetId: product.id, operation: 'READ_DATASET', status: 'RATE_LIMITED', units: 0 },
+          });
+          return 'RATE_LIMITED' as const;
+        }
         await tx.apiUsageLedger.upsert({
           where: { buyerId_datasetId_periodStart: { buyerId: credential.buyerId, datasetId: product.id, periodStart } },
           create: { buyerId: credential.buyerId, datasetId: product.id, periodStart, periodEnd },
@@ -240,7 +245,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           await tx.apiUsageEvent.create({
             data: { requestId, credentialId: credential.id, entitlementId: entitlement.id, datasetId: product.id, operation: 'READ_DATASET', status: 'QUOTA_BLOCKED', units: 0 },
           });
-          return false;
+          return 'QUOTA_BLOCKED' as const;
         }
         await tx.apiUsageEvent.create({
           data: { requestId, credentialId: credential.id, entitlementId: entitlement.id, datasetId: product.id, operation: 'READ_DATASET', status: 'SERVED', units: records.length },
@@ -254,9 +259,10 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           update: { requestsUsed: { increment: 1 }, recordsServed: { increment: records.length }, periodEnd },
         });
         await tx.apiCredential.update({ where: { id: credential.id }, data: { lastUsedAt: now } });
-        return true;
+        return 'SERVED' as const;
       });
-      if (!result) return res.status(429).json({ error: 'Monthly API quota exhausted.', monthlyRequestLimit: entitlement.monthlyRequestLimit, monthlyRecordLimit: entitlement.monthlyRecordLimit });
+      if (result === 'RATE_LIMITED') return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
+      if (result === 'QUOTA_BLOCKED') return res.status(429).json({ error: 'Monthly API quota exhausted.', monthlyRequestLimit: entitlement.monthlyRequestLimit, monthlyRecordLimit: entitlement.monthlyRecordLimit });
       return res.json({
         dataset: { id: product.id, title: product.title, category: product.category, description: product.description, updatedAt: product.updatedAt },
         records: records.map(record => ({ ...record, retrievedAt: record.retrievedAt.toISOString() })),
