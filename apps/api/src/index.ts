@@ -242,6 +242,7 @@ app.use((req, res, next) => {
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
     req.path === '/api-access' ||
+    req.path === '/billing-catalog/available' ||
     req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
     req.path.startsWith('/companion-store/') ||
