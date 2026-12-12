@@ -175,7 +175,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           entitlements: { where: { datasetId: String(req.params.datasetId), status: 'ACTIVE' }, take: 1 },
         },
       });
-      let credential = null;
+      let credential: (typeof candidates)[number] | null = null;
       for (const candidate of candidates) {
         if (await bcrypt.compare(rawKey, candidate.keyHash)) {
           credential = candidate;
