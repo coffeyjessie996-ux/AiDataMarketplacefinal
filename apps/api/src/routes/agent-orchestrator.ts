@@ -332,5 +332,170 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
     }
   });
 
+
+  // Zero-cost specialist runner: executes bounded, read-only production-data audits.
+  // It deliberately does not call model APIs, browse, send messages, publish, or move money.
+  router.post('/run-ready', async (req, res) => {
+    const parsed = z.object({ limit: z.number().int().min(1).max(10).default(5) }).safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid worker batch limit.' });
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const auditForRole = (role: string, input: Record<string, unknown>) => {
+      const requested = typeof input.auditType === 'string' ? input.auditType : '';
+      const roleKey = role.toLowerCase();
+      const roleMap: Record<string, string> = {
+        'research & opportunity agent': 'research_opportunity_scan',
+        'research and opportunity agent': 'research_opportunity_scan',
+        'research & intelligence': 'research_opportunity_scan',
+        'data production & rights agent': 'data_rights_audit',
+        'data product management': 'data_rights_audit',
+        'risk, rights & quality assurance': 'data_rights_audit',
+        'buyer & sales support agent': 'buyer_pipeline_audit',
+        'sales & partnerships': 'buyer_pipeline_audit',
+        'marketing expert': 'buyer_pipeline_audit',
+        'content, marketing & growth': 'buyer_pipeline_audit',
+        'business intelligence agent': 'business_intelligence_audit',
+        'business intelligence': 'business_intelligence_audit',
+        'ai ceo / chief of staff': 'business_intelligence_audit',
+        'finance / revenue control': 'finance_revenue_audit',
+        'unified revenue operations': 'finance_revenue_audit',
+        'chief financial officer': 'finance_revenue_audit',
+        'operations coordinator': 'operations_reliability_audit',
+        'business & operations': 'operations_reliability_audit',
+        'coo / production reliability': 'operations_reliability_audit',
+        'communications agent': 'communications_audit',
+        'communications': 'communications_audit',
+        'data movement specialist': 'data_quality_audit',
+        'data & spreadsheet operations': 'data_quality_audit',
+        'innovation & growth agent': 'innovation_signal_audit',
+        'innovation & growth': 'innovation_signal_audit',
+      };
+      return requested || roleMap[roleKey] || '';
+    };
+
+    const candidates = await prisma.agentTaskRun.findMany({
+      where: {
+        agentType: 'specialist_child',
+        status: 'QUEUED',
+        approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: parsed.data.limit,
+    });
+    const results: Array<Record<string, unknown>> = [];
+    for (const candidate of candidates) {
+      const claimed = await prisma.agentTaskRun.updateMany({
+        where: { id: candidate.id, status: 'QUEUED', approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] } },
+        data: { status: 'RUNNING', startedAt: now, blockedReason: null, message: 'Zero-cost read-only specialist audit claimed.' },
+      });
+      if (claimed.count !== 1) continue;
+      try {
+        const dependencyIds = asStringArray(candidate.dependsOnTaskIds);
+        if (dependencyIds.length) {
+          const dependencies = await prisma.agentTaskRun.findMany({
+            where: { id: { in: dependencyIds } }, select: { id: true, status: true },
+          });
+          if (dependencies.length !== dependencyIds.length || dependencies.some(item => item.status !== 'COMPLETED')) {
+            await prisma.agentTaskRun.update({ where: { id: candidate.id }, data: { status: 'BLOCKED', blockedReason: 'Dependencies are not all completed.' } });
+            await prisma.agentTaskEvent.create({ data: { taskId: candidate.id, actorRole: 'worker', eventType: 'WORKER_BLOCKED_DEPENDENCY', note: 'All declared dependencies must complete before this task can run.' } });
+            results.push({ taskId: candidate.id, status: 'BLOCKED', reason: 'Dependencies are not all completed.' });
+            continue;
+          }
+        }
+        const input = candidate.input && typeof candidate.input === 'object' && !Array.isArray(candidate.input)
+          ? candidate.input as Record<string, unknown> : {};
+        const auditType = auditForRole(candidate.assignedRoleName || candidate.agentName, input);
+        let output: Record<string, unknown>;
+        if (auditType === 'research_opportunity_scan') {
+          const [total, named, bySource] = await Promise.all([
+            prisma.supplierResearchRecord.count(),
+            prisma.supplierResearchRecord.count({ where: { supplierName: { not: null } } }),
+            prisma.supplierResearchRecord.groupBy({ by: ['source'], _count: { _all: true } }),
+          ]);
+          output = { auditType, totalResearchRecords: total, recordsWithSupplierName: named, bySource: bySource.map(row => ({ source: row.source, count: row._count._all })), interpretation: 'Research records are not verified suppliers, buyers, contracts, or revenue.' };
+        } else if (auditType === 'data_rights_audit') {
+          const [datasets, listings] = await Promise.all([
+            prisma.dataset.findMany({ select: { status: true, tags: true } }),
+            prisma.listing.count(),
+          ]);
+          const byStatus: Record<string, number> = {};
+          const sourceTags = new Set<string>();
+          for (const dataset of datasets) {
+            byStatus[dataset.status] = (byStatus[dataset.status] || 0) + 1;
+            for (const tag of dataset.tags) if (tag.startsWith('source:')) sourceTags.add(tag.slice(7));
+          }
+          output = { auditType, datasetCount: datasets.length, listings, datasetsByStatus: byStatus, taggedSources: [...sourceTags], rightsStatus: 'NOT_CERTIFIED_BY_THIS_AUDIT', interpretation: 'Source tags and review records do not independently establish commercial redistribution rights.' };
+        } else if (auditType === 'buyer_pipeline_audit') {
+          const [externalLeads, buyerInquiryLeads, buyerEvents, stages] = await Promise.all([
+            prisma.lead.count({ where: { source: { not: 'buyer_inquiry' } } }),
+            prisma.lead.count({ where: { source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } } }),
+            prisma.buyerDemandEvent.count(),
+            prisma.lead.groupBy({ by: ['stage'], where: { source: 'buyer_inquiry', NOT: { companyName: { contains: 'aidatamarketplace', mode: 'insensitive' } } }, _count: { _all: true } }),
+          ]);
+          output = { auditType, nonBuyerInquiryLeads: externalLeads, externalBuyerInquiryLeads: buyerInquiryLeads, buyerDemandEvents: buyerEvents, externalBuyerStages: stages.map(row => ({ stage: row.stage, count: row._count._all })), interpretation: 'Leads and search events are not verified purchase intent or sales.' };
+        } else if (auditType === 'finance_revenue_audit') {
+          const [orders, commissions, workOrders] = await Promise.all([
+            prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.brokerCommissionReceipt.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.agentWorkOrder.groupBy({ by: ['status'], _count: { _all: true } }),
+          ]);
+          output = { auditType, orderStatuses: orders.map(row => ({ status: row.status, count: row._count._all })), commissionReceiptStatuses: commissions.map(row => ({ status: row.status, count: row._count._all })), workOrderStatuses: workOrders.map(row => ({ status: row.status, count: row._count._all })), clearedRevenueRule: 'Only processor-settled funds independently reconciled to records count as cleared revenue.' };
+        } else if (auditType === 'operations_reliability_audit') {
+          const [recentRuns, recentFailures, queued] = await Promise.all([
+            prisma.agentTaskRun.count({ where: { createdAt: { gte: cutoff } } }),
+            prisma.agentTaskRun.count({ where: { createdAt: { gte: cutoff }, status: 'FAILED' } }),
+            prisma.agentTaskRun.count({ where: { status: 'QUEUED' } }),
+          ]);
+          output = { auditType, taskRunsLast24Hours: recentRuns, failedTaskRunsLast24Hours: recentFailures, queuedTaskRuns: queued, interpretation: 'Database task counts only; this is not external uptime monitoring.' };
+        } else if (auditType === 'communications_audit') {
+          const [emailStatuses, suppressions] = await Promise.all([
+            prisma.outboundEmail.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.emailSuppression.count(),
+          ]);
+          output = { auditType, outboundEmailStatuses: emailStatuses.map(row => ({ status: row.status, count: row._count._all })), suppressionRecords: suppressions, action: 'READ_ONLY_NO_MESSAGES_SENT' };
+        } else if (auditType === 'data_quality_audit') {
+          const [researchRecords, datasets, leads] = await Promise.all([
+            prisma.supplierResearchRecord.count(), prisma.dataset.count(), prisma.lead.count(),
+          ]);
+          output = { auditType, researchRecords, datasets, leads, limitation: 'No source files or dataset rows were modified; a full row-level QA requires a defined dataset and acceptance schema.' };
+        } else if (auditType === 'innovation_signal_audit') {
+          const [opportunities, categories, demandEvents] = await Promise.all([
+            prisma.opportunityScoutItem.count(),
+            prisma.opportunityScoutItem.groupBy({ by: ['category'], _count: { _all: true } }),
+            prisma.buyerDemandEvent.count(),
+          ]);
+          output = { auditType, opportunitySignals: opportunities, categories: categories.map(row => ({ category: row.category, count: row._count._all })), buyerDemandEvents: demandEvents, interpretation: 'Existing signals only; no new market claims or forecasts were generated.' };
+        } else if (auditType === 'business_intelligence_audit') {
+          const [researchRecords, leads, datasets, orders, taskRuns] = await Promise.all([
+            prisma.supplierResearchRecord.count(), prisma.lead.count(), prisma.dataset.count(), prisma.order.count(), prisma.agentTaskRun.count(),
+          ]);
+          output = { auditType, researchRecords, leads, datasets, orders, taskRuns, revenueStatus: 'NOT_INFERRED_FROM_RECORD_COUNTS' };
+        } else {
+          throw new Error('No safe zero-cost executor is registered for this specialist role. Add a supported auditType or leave the task queued for a capable worker.');
+        }
+        const evidenceUrl = 'https://aidatamarketplacefinal.vercel.app/agent-orchestrator/tasks/' + encodeURIComponent(candidate.id);
+        const summary = 'Completed ' + auditType + ' using read-only production database queries. No external actions or model API calls were made.';
+        await prisma.$transaction(async tx => {
+          await tx.agentTaskRun.update({ where: { id: candidate.id }, data: {
+            status: 'COMPLETED', completedAt: new Date(), resultSummary: summary,
+            output: { ...output, executedAt: new Date().toISOString(), executionMode: 'zero_cost_read_only_database_audit' } as any,
+            evidenceRefs: [evidenceUrl] as any, recordsFetched: 1, recordsSaved: 0, recordsFailed: 0,
+          } });
+          await tx.agentTaskEvent.create({ data: {
+            taskId: candidate.id, actorRole: 'worker', eventType: 'WORKER_COMPLETED',
+            note: summary, payload: { auditType, executionMode: 'zero_cost_read_only_database_audit' } as any,
+          } });
+        });
+        results.push({ taskId: candidate.id, status: 'COMPLETED', auditType, output });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.slice(0, 500) : 'Specialist worker failed.';
+        await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'RUNNING' }, data: { status: 'FAILED', blockedReason: reason, message: reason, completedAt: new Date(), recordsFailed: 1 } });
+        await prisma.agentTaskEvent.create({ data: { taskId: candidate.id, actorRole: 'worker', eventType: 'WORKER_FAILED', note: reason } }).catch(() => undefined);
+        results.push({ taskId: candidate.id, status: 'FAILED', reason });
+      }
+    }
+    return res.json({ ok: true, executionMode: 'zero_cost_read_only_database_audit', claimed: results.length, results, note: 'This runner performs bounded database audits only. It does not call an AI model, browse the web, contact buyers, modify listings, process customer data, submit bids, accept contracts, or move money.' });
+  });
+
   return router;
 }
