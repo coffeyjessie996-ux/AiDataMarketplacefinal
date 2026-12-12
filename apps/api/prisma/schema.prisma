@@ -19,6 +19,8 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   datasets      Dataset[]
+  ownedDatasetProducts DatasetProductProfile[] @relation("DatasetProductOwner")
+  datasetProductEvents DatasetProductEvent[] @relation("DatasetProductEventActor")
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -72,6 +74,8 @@ model Dataset {
   marketplaceSubscriptions MarketplaceSubscription[]
   rightsReviews DatasetRightsReview[]
   auctions     Auction[]
+  productProfile DatasetProductProfile?
+  productEvents DatasetProductEvent[]
 }
 
 model Listing {
@@ -901,3 +905,37 @@ model CompanionConversation {
   @@index([profileId, updatedAt])
 }
 
+
+
+model DatasetProductProfile {
+  id                    String   @id @default(cuid())
+  datasetId             String   @unique
+  dataset               Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  ownerUserId           String?
+  owner                 User?    @relation("DatasetProductOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  freshnessSlaHours     Int      @default(168)
+  completenessTargetPct Float    @default(98)
+  qualityTargetScore    Int      @default(80)
+  lastQualityReviewedAt DateTime?
+  lastFreshnessCheckedAt DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([ownerUserId])
+  @@index([updatedAt])
+}
+
+model DatasetProductEvent {
+  id          String   @id @default(cuid())
+  datasetId   String
+  dataset     Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  actor       User?    @relation("DatasetProductEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  eventType   String
+  note        String   @default("")
+  evidence    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([datasetId, createdAt])
+  @@index([eventType, createdAt])
+}
