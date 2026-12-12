@@ -1,15 +1,16 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../services/source-rights';
 import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
 
-function hashKey(key: string): string {
-  return createHash('sha256').update(key, 'utf8').digest('hex');
+async function hashKey(key: string): Promise<string> {
+  return bcrypt.hash(key, 12);
 }
 
 function currentUsagePeriod(now: Date) {
@@ -51,7 +52,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     const secret = `gsg_${randomBytes(32).toString('base64url')}`;
     const keyPrefix = secret.slice(0, 12);
     const credential = await prisma.apiCredential.create({
-      data: { buyerId: user.id, name: parsed.data.name, keyPrefix, keyHash: hashKey(secret) },
+      data: { buyerId: user.id, name: parsed.data.name, keyPrefix, keyHash: await hashKey(secret) },
       select: { id: true, name: true, keyPrefix: true, status: true, createdAt: true },
     });
     res.setHeader('Cache-Control', 'no-store');
@@ -166,13 +167,21 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     const rawKey = req.header('x-api-key')?.trim();
     if (!rawKey || rawKey.length < 20 || rawKey.length > 160) return res.status(401).json({ error: 'A valid x-api-key header is required.' });
     try {
-      const credential = await prisma.apiCredential.findUnique({
-        where: { keyHash: hashKey(rawKey) },
+      const candidates = await prisma.apiCredential.findMany({
+        where: { keyPrefix: rawKey.slice(0, 12), status: 'ACTIVE' },
+        take: 10,
         include: {
           buyer: { select: { id: true, status: true } },
           entitlements: { where: { datasetId: String(req.params.datasetId), status: 'ACTIVE' }, take: 1 },
         },
       });
+      let credential = null;
+      for (const candidate of candidates) {
+        if (await bcrypt.compare(rawKey, candidate.keyHash)) {
+          credential = candidate;
+          break;
+        }
+      }
       if (!credential || credential.status !== 'ACTIVE' || credential.buyer.status !== 'ACTIVE' ||
           (credential.expiresAt && credential.expiresAt <= new Date())) {
         return res.status(401).json({ error: 'API credential is invalid, expired, or revoked.' });
