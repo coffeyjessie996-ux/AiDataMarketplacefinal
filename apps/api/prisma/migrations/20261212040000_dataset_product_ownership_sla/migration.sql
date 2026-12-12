@@ -36,3 +36,20 @@ ALTER TABLE "DatasetProductEvent" ADD CONSTRAINT "DatasetProductEvent_actorUserI
 -- Product ownership and evidence records are internal-only; access is through the authenticated admin API.
 ALTER TABLE "DatasetProductProfile" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "DatasetProductEvent" ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE "DatasetGovernanceDecision" (
+  "id" TEXT NOT NULL,
+  "datasetId" TEXT NOT NULL,
+  "reviewerUserId" TEXT NOT NULL,
+  "decision" TEXT NOT NULL,
+  "scope" TEXT NOT NULL,
+  "note" TEXT NOT NULL,
+  "evidenceRefs" JSONB NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DatasetGovernanceDecision_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "DatasetGovernanceDecision_datasetId_createdAt_idx" ON "DatasetGovernanceDecision"("datasetId", "createdAt");
+CREATE INDEX "DatasetGovernanceDecision_decision_createdAt_idx" ON "DatasetGovernanceDecision"("decision", "createdAt");
+ALTER TABLE "DatasetGovernanceDecision" ADD CONSTRAINT "DatasetGovernanceDecision_datasetId_fkey" FOREIGN KEY ("datasetId") REFERENCES "Dataset"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "DatasetGovernanceDecision" ADD CONSTRAINT "DatasetGovernanceDecision_reviewerUserId_fkey" FOREIGN KEY ("reviewerUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "DatasetGovernanceDecision" ENABLE ROW LEVEL SECURITY;
