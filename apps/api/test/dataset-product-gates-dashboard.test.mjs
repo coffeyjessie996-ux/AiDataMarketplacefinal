@@ -9,8 +9,9 @@ const dataBank = readFileSync(new URL('../src/routes/data-bank.ts', import.meta.
 test('admin product dashboard reports owner, review, quality and freshness blockers', () => {
   assert.match(route, /router\.get\('\/dashboard'/);
   assert.match(route, /publishOrDeliveryEligible/);
-  assert.match(route, /Missing quality review/);
-  assert.match(route, /Freshness SLA missed/);
+  assert.match(route, /getDatasetProductGate\(prisma, dataset\.id\)/);
+  assert.match(route, /publishOrDeliveryEligible: gate\.allowed/);
+  assert.match(route, /blockers: gate\.reasons/);
 });
 
 test('shared gate blocks missing ownership, review, and failed or missing evidence', () => {
