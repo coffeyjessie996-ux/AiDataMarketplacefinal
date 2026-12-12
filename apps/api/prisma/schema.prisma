@@ -1061,3 +1061,60 @@ model ApiUsageStatement {
   @@unique([buyerId, datasetId, periodStart])
   @@index([periodStart, status])
 }
+
+
+model BillingPlanCatalog {
+  id                   String   @id @default(cuid())
+  code                 String   @unique
+  name                 String
+  description          String   @default("")
+  vertical             String   @default("GLOBAL")
+  billingInterval      String
+  amountCents          Int?
+  currency             String   @default("USD")
+  includedRequests     Int?
+  includedRecords      Int?
+  stripeProductId      String?
+  stripePriceId        String?
+  status               String   @default("DRAFT")
+  approvalRequired     Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status, vertical])
+}
+
+model UsageRateCard {
+  id                    String   @id @default(cuid())
+  code                  String   @unique
+  metricKey             String
+  displayName           String
+  vertical              String   @default("GLOBAL")
+  unitName              String
+  unitsPerBlock         Int      @default(1000)
+  pricePerBlockCents    Int?
+  currency              String   @default("USD")
+  billingProvider       String   @default("METRONOME_PENDING")
+  externalRateCardId    String?
+  status                String   @default("DRAFT")
+  approvalRequired      Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([status, vertical])
+  @@index([metricKey])
+}
+
+model BillingCatalogEvent {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  entityType  String
+  entityId    String
+  eventType   String
+  note        String   @default("")
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([eventType, createdAt])
+}
