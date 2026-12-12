@@ -141,7 +141,7 @@ The authenticated `/api-access` management API supports:
 - `GET /credentials` and `DELETE /credentials/:credentialId`: list or revoke the signed-in buyer's own credentials.
 - `POST /credentials/:credentialId/entitlements/:datasetId`: enable dataset access only after a completed paid order, an active subscription, or when the signed-in user owns the dataset. Product readiness and existing source-specific rights checks remain mandatory at delivery time.
 - `GET /usage`: view current-period request/record counters and unpriced usage statements.
-- `GET /v1/datasets/:datasetId`: server-to-server dataset access using the `x-api-key` header, with dataset entitlement checks, 30 requests/minute, 1,000 requests/month, and 100,000 records/month as initial hard limits.
+- `GET /api-access/v1/datasets/:datasetId`: server-to-server dataset access using the `x-api-key` header, with dataset entitlement checks, 30 requests/minute, 1,000 requests/month, and 100,000 records/month as initial hard limits.
 
 Monthly counters and statements are keyed by buyer plus dataset, not by credential, so issuing multiple API keys does not multiply the buyer's monthly quota. Request events preserve credential-level attribution. Usage statements currently remain `UNPRICED`; there is no overage charge, automatic invoice, or Stripe usage charge. These are usage/audit records only.
 
