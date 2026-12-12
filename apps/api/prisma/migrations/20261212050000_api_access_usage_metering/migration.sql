@@ -94,3 +94,6 @@ ALTER TABLE "ApiEntitlement" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ApiUsageLedger" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ApiUsageEvent" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ApiUsageStatement" ENABLE ROW LEVEL SECURITY;
+
+-- These are backend-only records. Do not expose them through Supabase's Data API.
+REVOKE ALL ON TABLE "ApiCredential", "ApiEntitlement", "ApiUsageLedger", "ApiUsageEvent", "ApiUsageStatement" FROM anon, authenticated;
