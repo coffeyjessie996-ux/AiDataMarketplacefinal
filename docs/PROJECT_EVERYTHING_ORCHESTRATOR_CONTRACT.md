@@ -137,7 +137,7 @@ The governance endpoint records an administrator-entered review decision; it is 
 ## Buyer API credentials, entitlements, and usage metering
 
 The authenticated `/api-access` management API supports:
-- `POST /credentials`: issue a high-entropy API key. The raw secret is returned once; only its SHA-256 digest and a display prefix are stored.
+- `POST /credentials`: issue a high-entropy API key. The raw secret is returned once; only a bcrypt hash (cost factor 12) and a display prefix are stored.
 - `GET /credentials` and `DELETE /credentials/:credentialId`: list or revoke the signed-in buyer's own credentials.
 - `POST /credentials/:credentialId/entitlements/:datasetId`: enable dataset access only after a completed paid order, an active subscription, or when the signed-in user owns the dataset. Product readiness and existing source-specific rights checks remain mandatory at delivery time.
 - `GET /usage`: view current-period request/record counters and unpriced usage statements.
