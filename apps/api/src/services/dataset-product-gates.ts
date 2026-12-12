@@ -11,18 +11,20 @@ export type DatasetProductGate = {
 };
 
 export async function getDatasetProductGate(prisma: PrismaClient, datasetId: string): Promise<DatasetProductGate> {
-  const [profile, latestReview] = await Promise.all([
+  const [profile, latestReview, governanceDecision] = await Promise.all([
     prisma.datasetProductProfile.findUnique({ where: { datasetId }, include: { owner: { select: { id: true, status: true } } } }),
     prisma.datasetProductEvent.findFirst({
       where: { datasetId, eventType: 'QUALITY_SLA_REVIEW' },
       orderBy: { createdAt: 'desc' },
       select: { evidence: true, createdAt: true },
     }),
+    prisma.datasetGovernanceDecision.findFirst({ where: { datasetId }, orderBy: { createdAt: 'desc' }, select: { decision: true, scope: true } }),
   ]);
   const reasons: string[] = [];
   if (!profile) reasons.push('Product ownership and SLA profile is missing.');
   if (profile && (!profile.owner || profile.owner.status !== 'ACTIVE')) reasons.push('An active product owner is not assigned.');
   if (!latestReview) reasons.push('No evidence-backed quality review is recorded.');
+  if (!governanceDecision || governanceDecision.decision !== 'APPROVED') reasons.push('No current governance-council approval is recorded; publication and delivery remain blocked.');
   const evidence = latestReview?.evidence && typeof latestReview.evidence === 'object' && !Array.isArray(latestReview.evidence)
     ? latestReview.evidence as Record<string, unknown> : {};
   const completeness = typeof evidence.completenessPct === 'number' ? evidence.completenessPct : null;
