@@ -118,3 +118,17 @@ No route may expose arbitrary tool invocation or accept caller-supplied permissi
 5. Extend the existing admin queue UI.
 6. Run API tests, TypeScript build, Prisma validation/generation, and security tests.
 7. Request owner review. Merge to `main` and deploy only after explicit approval; then verify production behavior before describing roles as active.
+
+
+## Dataset product ownership, RevOps, and governance
+
+The authenticated admin-only `/dataset-products` API provides:
+- `GET /dashboard`: dataset owner, configured targets, latest quality review, governance decision, and publish/delivery blockers.
+- `GET /revops`: lead stages, order statuses, subscription intervals/statuses, product readiness, and explicit unavailable-metric notes.
+- `PUT /:datasetId/profile`: assign an active user as product owner and configure freshness, completeness, and quality targets.
+- `POST /:datasetId/reviews`: record measured completeness, quality, freshness timestamp, and evidence references.
+- `POST /:datasetId/governance-decision`: record an administrator's scoped APPROVED or BLOCKED governance decision with evidence references.
+
+The shared product gate is enforced by the Product Factory publish and dataset download paths. A product must have an active owner, a quality review with measured completeness/quality/freshness that meets configured targets, and a latest APPROVED governance decision. Missing or blocked governance decisions stop publication and delivery. Existing source-specific rights policy checks and seller attestations remain separate and still apply.
+
+The governance endpoint records an administrator-entered review decision; it is not legal advice and does not itself prove that independent legal, privacy, security, product, and engineering reviewers participated. RevOps explicitly distinguishes database PAID-order status/gross value from processor settlement and cleared funds. Net dollar retention, API metering, overages, support-ticket quality/churn, and settlement reconciliation remain unavailable until their source systems are implemented.
