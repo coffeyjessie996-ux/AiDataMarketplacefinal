@@ -17,7 +17,7 @@ const profileInput = z.object({
 const reviewInput = z.object({
   completenessPct: z.number().min(0).max(100),
   qualityScore: z.number().int().min(0).max(100),
-  freshnessCheckedAt: z.string().datetime().optional(),
+  freshnessCheckedAt: z.string().datetime().refine(value => new Date(value).getTime() <= Date.now(), 'Freshness check cannot be in the future.').optional(),
   note: z.string().trim().min(3).max(1000),
   evidenceRefs: z.array(z.string().url().max(1000)).max(20).default([]),
 });
