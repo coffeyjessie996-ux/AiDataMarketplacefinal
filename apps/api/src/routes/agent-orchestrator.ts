@@ -26,7 +26,7 @@ const childInput = z.object({
     message: z.string().trim().max(1000).default('Assigned by the workforce orchestrator.'),
     input: z.record(z.unknown()).optional(),
     evidenceRefs: z.array(z.string().url().max(1000)).max(30).optional(),
-    dependsOnTaskIds: z.array(z.string().min(1).max(128)).max(20).default([]),
+    dependsOnTaskIds: z.array(z.string().min(1).max(128)).max(20).refine(ids => new Set(ids).size === ids.length, 'Dependency IDs must be unique.').default([]),
     requiresApproval: z.boolean().default(true),
     maxAttempts: z.number().int().min(1).max(5).default(1),
     idempotencyKey: z.string().trim().min(8).max(160).optional(),
