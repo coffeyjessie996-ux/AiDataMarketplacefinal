@@ -24,7 +24,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
   router.get('/credentials', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
-    if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'An active buyer account is required.' });
     try {
     const credentials = await prisma.apiCredential.findMany({
       where: { buyerId: user.id },
@@ -44,7 +44,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
   router.post('/credentials', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
-    if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'An active buyer account is required.' });
     const parsed = z.object({ name: z.string().trim().min(2).max(80) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'A credential name between 2 and 80 characters is required.' });
     try {
@@ -82,7 +82,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
   router.post('/credentials/:credentialId/entitlements/:datasetId', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
-    if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'An active buyer account is required.' });
     try {
       const credential = await prisma.apiCredential.findFirst({
         where: { id: String(req.params.credentialId), buyerId: user.id, status: 'ACTIVE' },
@@ -127,7 +127,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
   router.get('/usage', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
-    if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'An active buyer account is required.' });
     try {
     const now = new Date();
     const { periodStart } = currentUsagePeriod(now);
