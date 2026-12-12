@@ -178,6 +178,7 @@ model AgentTaskRun {
   input          Json?
   output         Json?
   evidenceRefs   Json?
+  dependsOnTaskIds Json?
   events         AgentTaskEvent[]
 
   @@index([startedAt])
