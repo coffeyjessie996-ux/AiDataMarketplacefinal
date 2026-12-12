@@ -162,7 +162,7 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
   router.post('/:datasetId/governance-decision', async (req, res) => {
     const parsed = z.object({
       decision: z.enum(['APPROVED', 'BLOCKED']),
-      scope: z.string().trim().min(10).max(2000),
+      scope: z.literal('PUBLISH_AND_DELIVERY'),
       note: z.string().trim().min(10).max(2000),
       evidenceRefs: z.array(z.string().url().max(1000).refine(value => value.startsWith('https://'), 'Evidence references must use HTTPS.')).min(1).max(20),
     }).safeParse(req.body);
