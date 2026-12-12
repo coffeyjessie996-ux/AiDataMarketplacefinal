@@ -55,3 +55,10 @@ test('schema and additive migration persist dependency and orchestration metadat
   assert.match(migration, /ADD COLUMN "dependsOnTaskIds" JSONB/);
   assert.match(migration, /CREATE TABLE "AgentTaskEvent"/);
 });
+
+
+test('task completion requires a summary and HTTPS acceptance evidence', () => {
+  assert.match(route, /At least one HTTPS acceptance-evidence reference is required to complete a task/);
+  assert.match(route, /A completion summary is required/);
+  assert.match(route, /evidenceRefs: parsed\.data\.evidenceRefs as any/);
+});
