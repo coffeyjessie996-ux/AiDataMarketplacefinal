@@ -42,6 +42,31 @@ export function createBillingCatalogRouter(prisma: PrismaClient, auth: express.R
     return req.user;
   };
 
+  router.get('/available', auth, async (req: AuthReq, res) => {
+    if (!req.user || req.user.status !== 'active') {
+      return res.status(req.user ? 403 : 401).json({ error: 'An active signed-in account is required.' });
+    }
+    try {
+      const plans = await prisma.billingPlanCatalog.findMany({
+        where: { status: 'ACTIVE', approvalRequired: false },
+        select: {
+          id: true, code: true, name: true, description: true, vertical: true,
+          billingInterval: true, amountCents: true, currency: true,
+          includedRequests: true, includedRecords: true,
+        },
+        orderBy: [{ vertical: 'asc' }, { amountCents: 'asc' }],
+      });
+      return res.json({
+        plans,
+        checkoutEnabled: false,
+        note: 'This catalog is informational only. Checkout remains disabled pending separate approval and verified payment integration.',
+      });
+    } catch (error) {
+      console.error('Buyer billing catalog read failed', error);
+      return res.status(500).json({ error: 'Unable to load available plans.' });
+    }
+  });
+
   router.get('/', auth, async (req: AuthReq, res) => {
     if (!requireAdmin(req, res)) return;
     try {
