@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import AgentWorkspaceNav from '../agents/AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
@@ -9,8 +9,8 @@ type Plan = {
   billingInterval: 'MONTH' | 'YEAR'; amountCents: number | null; currency: string;
   includedRequests: number | null; includedRecords: number | null;
 };
-const panel: React.CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 16 };
-const muted: React.CSSProperties = { color: '#94a3b8', fontSize: 13, lineHeight: 1.5 };
+const panel: CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 16 };
+const muted: CSSProperties = { color: '#94a3b8', fontSize: 13, lineHeight: 1.5 };
 
 export default function BillingPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
