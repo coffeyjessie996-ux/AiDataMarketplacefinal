@@ -17,6 +17,8 @@ const groups = [
     description: 'Discover opportunities, buyers and data products.',
     links: [
       ['Global Grain of Sand', '/global-grain'],
+      ['API access & usage', '/api-access'],
+      ['Plans & pricing', '/billing'],
       ['AI Data Bank', '/data-bank'],
       ['Sales pipeline', '/pipeline'],
       ['Opportunity Exchange', '/broker'],

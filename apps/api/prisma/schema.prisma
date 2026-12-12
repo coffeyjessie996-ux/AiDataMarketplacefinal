@@ -19,6 +19,12 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   datasets      Dataset[]
+  ownedDatasetProducts DatasetProductProfile[] @relation("DatasetProductOwner")
+  datasetProductEvents DatasetProductEvent[] @relation("DatasetProductEventActor")
+  governanceDecisions DatasetGovernanceDecision[] @relation("DatasetGovernanceReviewer")
+  apiCredentials ApiCredential[]
+  apiUsageLedgers ApiUsageLedger[]
+  apiUsageStatements ApiUsageStatement[]
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -72,6 +78,12 @@ model Dataset {
   marketplaceSubscriptions MarketplaceSubscription[]
   rightsReviews DatasetRightsReview[]
   auctions     Auction[]
+  productProfile DatasetProductProfile?
+  productEvents DatasetProductEvent[]
+  governanceDecisions DatasetGovernanceDecision[]
+  apiEntitlements ApiEntitlement[]
+  apiUsageLedgers ApiUsageLedger[]
+  apiUsageStatements ApiUsageStatement[]
 }
 
 model Listing {
@@ -164,8 +176,41 @@ model AgentTaskRun {
   completedAt    DateTime?
   createdAt      DateTime @default(now())
 
+  // Optional orchestration metadata. Existing cron/work-order tasks remain valid.
+  parentTaskId    String?
+  parentTask      AgentTaskRun?  @relation("AgentTaskRunTree", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  childTasks      AgentTaskRun[] @relation("AgentTaskRunTree")
+  assignedRoleName String?
+  idempotencyKey String? @unique
+  attemptNumber  Int      @default(1)
+  maxAttempts    Int      @default(1)
+  approvalStatus String   @default("NOT_REQUIRED")
+  blockedReason  String?
+  resultSummary  String?
+  input          Json?
+  output         Json?
+  evidenceRefs   Json?
+  dependsOnTaskIds Json?
+  events         AgentTaskEvent[]
+
   @@index([startedAt])
   @@index([status, startedAt])
+  @@index([parentTaskId, createdAt])
+  @@index([assignedRoleName, status])
+}
+
+model AgentTaskEvent {
+  id          String   @id @default(cuid())
+  taskId      String
+  task        AgentTaskRun @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actorRole   String
+  eventType   String
+  note        String   @default("")
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model Payout {
@@ -868,3 +913,208 @@ model CompanionConversation {
   @@index([profileId, updatedAt])
 }
 
+
+
+model DatasetProductProfile {
+  id                    String   @id @default(cuid())
+  datasetId             String   @unique
+  dataset               Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  ownerUserId           String?
+  owner                 User?    @relation("DatasetProductOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  freshnessSlaHours     Int      @default(168)
+  completenessTargetPct Float    @default(98)
+  qualityTargetScore    Int      @default(80)
+  lastQualityReviewedAt DateTime?
+  lastFreshnessCheckedAt DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([ownerUserId])
+  @@index([updatedAt])
+}
+
+model DatasetProductEvent {
+  id          String   @id @default(cuid())
+  datasetId   String
+  dataset     Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  actor       User?    @relation("DatasetProductEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  eventType   String
+  note        String   @default("")
+  evidence    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([datasetId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+
+model DatasetGovernanceDecision {
+  id            String   @id @default(cuid())
+  datasetId     String
+  dataset       Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  reviewerUserId String
+  reviewer      User     @relation("DatasetGovernanceReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  decision      String
+  scope         String
+  note          String
+  evidenceRefs  Json
+  createdAt     DateTime @default(now())
+
+  @@index([datasetId, createdAt])
+  @@index([decision, createdAt])
+}
+
+
+model ApiCredential {
+  id          String   @id @default(cuid())
+  buyerId     String
+  buyer       User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  name        String
+  keyPrefix   String
+  keyHash     String   @unique
+  status      String   @default("ACTIVE")
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  entitlements ApiEntitlement[]
+  usageEvents ApiUsageEvent[]
+
+  @@index([buyerId, status])
+}
+
+model ApiEntitlement {
+  id                    String   @id @default(cuid())
+  credentialId          String
+  credential            ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  datasetId             String
+  dataset               Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  status                String   @default("ACTIVE")
+  planCode              String   @default("PURCHASED_STARTER")
+  monthlyRequestLimit   Int      @default(1000)
+  monthlyRecordLimit    Int      @default(100000)
+  requestsPerMinute     Int      @default(30)
+  expiresAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  usageEvents           ApiUsageEvent[]
+
+  @@unique([credentialId, datasetId])
+  @@index([datasetId, status])
+}
+
+model ApiUsageLedger {
+  id           String   @id @default(cuid())
+  buyerId      String
+  buyer        User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  datasetId    String
+  dataset      Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  periodStart  DateTime
+  periodEnd    DateTime
+  requestCount Int      @default(0)
+  recordsServed Int     @default(0)
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@unique([buyerId, datasetId, periodStart])
+  @@index([periodStart, periodEnd])
+}
+
+model ApiUsageEvent {
+  id             String   @id @default(cuid())
+  requestId      String   @unique
+  credentialId   String
+  credential     ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  entitlementId  String
+  entitlement    ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  datasetId      String
+  operation      String
+  status         String
+  units          Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([credentialId, createdAt])
+  @@index([entitlementId, createdAt])
+  @@index([datasetId, createdAt])
+}
+
+model ApiUsageStatement {
+  id                    String   @id @default(cuid())
+  buyerId               String
+  buyer                 User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  datasetId             String
+  dataset               Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  periodStart           DateTime
+  periodEnd             DateTime
+  requestsUsed          Int      @default(0)
+  recordsServed         Int      @default(0)
+  includedRequests      Int      @default(1000)
+  overageRequests       Int      @default(0)
+  pricePerThousandCents Int?
+  amountCents           Int?
+  currency              String   @default("USD")
+  status                String   @default("UNPRICED")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+
+  @@unique([buyerId, datasetId, periodStart])
+  @@index([periodStart, status])
+}
+
+
+model BillingPlanCatalog {
+  id                   String   @id @default(cuid())
+  code                 String   @unique
+  name                 String
+  description          String   @default("")
+  vertical             String   @default("GLOBAL")
+  billingInterval      String
+  amountCents          Int?
+  currency             String   @default("USD")
+  includedRequests     Int?
+  includedRecords      Int?
+  stripeProductId      String?
+  stripePriceId        String?
+  status               String   @default("DRAFT")
+  approvalRequired     Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status, vertical])
+}
+
+model UsageRateCard {
+  id                    String   @id @default(cuid())
+  code                  String   @unique
+  metricKey             String
+  displayName           String
+  vertical              String   @default("GLOBAL")
+  unitName              String
+  unitsPerBlock         Int      @default(1000)
+  pricePerBlockCents    Int?
+  currency              String   @default("USD")
+  billingProvider       String   @default("METRONOME_PENDING")
+  externalRateCardId    String?
+  status                String   @default("DRAFT")
+  approvalRequired      Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([status, vertical])
+  @@index([metricKey])
+}
+
+model BillingCatalogEvent {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  entityType  String
+  entityId    String
+  eventType   String
+  note        String   @default("")
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([eventType, createdAt])
+}

@@ -23,6 +23,10 @@ import { createLabelingRouter } from './routes/labeling';
 import { createAgentWorkOrdersRouter } from './routes/agent-work-orders';
 import { createAgentExchangeLifecycleRouter } from './routes/agentexchange-lifecycle';
 import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
+import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
+import { createDatasetProductRouter } from './routes/dataset-products';
+import { createApiAccessRouter } from './routes/api-access';
+import { createBillingCatalogRouter } from './routes/billing-catalog';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
 import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/subscriptions';
@@ -226,9 +230,9 @@ function requireRole(roles: string[]) {
 
 /**
  * Companion Factory is the only customer-facing product surface.
- * All other application APIs are administrator-only. Public auth, health,
- * explicit buyer inquiry submission, Stripe webhooks, scheduled jobs, and
- * the separately permissioned Companion Store retain their own access rules.
+ * Most application APIs are administrator-only. Public auth, health, explicit
+ * buyer inquiry submission, Stripe webhooks, scheduled jobs, the separately
+ * permissioned Companion Store, and the API Access router use dedicated controls.
  */
 app.use((req, res, next) => {
   const publicRequest =
@@ -237,6 +241,9 @@ app.use((req, res, next) => {
     req.path === '/auth/register' ||
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
+    req.path === '/api-access' ||
+    req.path === '/billing-catalog/available' ||
+    req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
     req.path.startsWith('/companion-store/') ||
     req.path === '/cron' ||
@@ -259,6 +266,10 @@ app.use('/labeling', createLabelingRouter(prisma, requireAuth));
 app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
 app.use('/agentexchange-lifecycle', createAgentExchangeLifecycleRouter(prisma, requireAuth));
 app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
+app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth));
+app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
+app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
+app.use('/billing-catalog', createBillingCatalogRouter(prisma, requireAuth));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
 app.use('/subscriptions', createSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
