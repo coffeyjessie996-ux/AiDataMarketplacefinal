@@ -35,6 +35,12 @@ const childInput = z.object({
 const transitionInput = z.object({
   status: z.enum(taskStates),
   note: z.string().trim().max(2000).default(''),
+  evidenceRefs: z.array(z.string().url().max(1000).refine(value => value.startsWith('https://'), 'Evidence references must use HTTPS.')).max(30).optional(),
+}).superRefine((value, ctx) => {
+  if (value.status === 'COMPLETED') {
+    if (value.note.length < 3) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['note'], message: 'A completion summary is required.' });
+    if (!value.evidenceRefs?.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['evidenceRefs'], message: 'At least one HTTPS acceptance-evidence reference is required to complete a task.' });
+  }
 });
 const approveInput = z.object({
   approved: z.literal(true),
@@ -302,7 +308,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           data: {
             status: target,
             ...(target === 'FAILED' || target === 'BLOCKED' || target === 'NEEDS_APPROVAL' ? { blockedReason: parsed.data.note || target } : {}),
-            ...(target === 'COMPLETED' ? { completedAt: new Date(), resultSummary: parsed.data.note || task.resultSummary } : {}),
+            ...(target === 'COMPLETED' ? { completedAt: new Date(), resultSummary: parsed.data.note, evidenceRefs: parsed.data.evidenceRefs as any } : {}),
             ...(target === 'RUNNING' ? { blockedReason: null, completedAt: null } : {}),
             ...(target === 'QUEUED' && current === 'FAILED' ? { attemptNumber: { increment: 1 }, completedAt: null } : {}),
           },
@@ -311,7 +317,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           data: {
             taskId: task.id, actorRole: 'admin', eventType: `STATUS_${target}`,
             note: parsed.data.note || `Task moved from ${current} to ${target}.`,
-            payload: { from: current, to: target, changedByUserId: user.id } as any,
+            payload: { from: current, to: target, changedByUserId: user.id, ...(target === 'COMPLETED' ? { evidenceRefs: parsed.data.evidenceRefs } : {}) } as any,
           },
         });
         return { kind: 'updated' as const, task: updated };
