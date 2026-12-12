@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { z } from 'zod';
 import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../services/source-rights';
+import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
 type JsonObject = Record<string, unknown>;
@@ -562,6 +563,11 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
       if (!product) return res.status(404).json({ error: 'Product draft not found.' });
       if (product.status !== 'DRAFT') return res.status(409).json({ error: 'Only an unpublished draft can be published from this workflow.' });
 
+      const productGate = await getDatasetProductGate(prisma, product.id);
+      if (!productGate.allowed) {
+        return res.status(409).json({ error: 'Publishing is blocked by product ownership or quality/SLA requirements.', blockers: productGate.reasons });
+      }
+
       const sourceNames = product.tags
         .filter((tag) => tag.startsWith('source:'))
         .map((tag) => tag.slice('source:'.length));
@@ -698,6 +704,11 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
         select: { id: true, title: true, sellerId: true, tags: true },
       });
       if (!product) return res.status(404).json({ error: 'Published dataset not found or not available for download.' });
+
+      const productGate = await getDatasetProductGate(prisma, product.id);
+      if (!productGate.allowed) {
+        return res.status(409).json({ error: 'Delivery is paused because product ownership or quality/SLA requirements are not satisfied.', blockers: productGate.reasons });
+      }
 
       const isOwner = product.sellerId === user.id;
       const isAdmin = user.role === 'admin';
