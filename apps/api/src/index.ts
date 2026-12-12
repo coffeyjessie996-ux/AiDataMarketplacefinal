@@ -229,9 +229,9 @@ function requireRole(roles: string[]) {
 
 /**
  * Companion Factory is the only customer-facing product surface.
- * All other application APIs are administrator-only. Public auth, health,
- * explicit buyer inquiry submission, Stripe webhooks, scheduled jobs, and
- * the separately permissioned Companion Store retain their own access rules.
+ * Most application APIs are administrator-only. Public auth, health, explicit
+ * buyer inquiry submission, Stripe webhooks, scheduled jobs, the separately
+ * permissioned Companion Store, and the API Access router use dedicated controls.
  */
 app.use((req, res, next) => {
   const publicRequest =
