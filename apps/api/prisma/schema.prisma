@@ -21,6 +21,7 @@ model User {
   datasets      Dataset[]
   ownedDatasetProducts DatasetProductProfile[] @relation("DatasetProductOwner")
   datasetProductEvents DatasetProductEvent[] @relation("DatasetProductEventActor")
+  governanceDecisions DatasetGovernanceDecision[] @relation("DatasetGovernanceReviewer")
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -76,6 +77,7 @@ model Dataset {
   auctions     Auction[]
   productProfile DatasetProductProfile?
   productEvents DatasetProductEvent[]
+  governanceDecisions DatasetGovernanceDecision[]
 }
 
 model Listing {
@@ -938,4 +940,21 @@ model DatasetProductEvent {
 
   @@index([datasetId, createdAt])
   @@index([eventType, createdAt])
+}
+
+
+model DatasetGovernanceDecision {
+  id            String   @id @default(cuid())
+  datasetId     String
+  dataset       Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  reviewerUserId String
+  reviewer      User     @relation("DatasetGovernanceReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  decision      String
+  scope         String
+  note          String
+  evidenceRefs  Json
+  createdAt     DateTime @default(now())
+
+  @@index([datasetId, createdAt])
+  @@index([decision, createdAt])
 }
