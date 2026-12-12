@@ -11,7 +11,6 @@ type TaskState = typeof taskStates[number];
 const createTaskInput = z.object({
   taskName: z.string().trim().min(3).max(180),
   roleName: z.string().trim().min(2).max(120).default('AI Workforce Orchestrator'),
-  agentType: z.string().trim().min(2).max(80).default('orchestrated_parent'),
   message: z.string().trim().max(1000).default('Parent task created; specialist assignments may be attached.'),
   input: z.record(z.unknown()).optional(),
   evidenceRefs: z.array(z.string().url().max(1000)).max(30).optional(),
@@ -22,7 +21,6 @@ const childInput = z.object({
   assignments: z.array(z.object({
     taskName: z.string().trim().min(3).max(180),
     roleName: z.string().trim().min(2).max(120),
-    agentType: z.string().trim().min(2).max(80).default('specialist_child'),
     message: z.string().trim().max(1000).default('Assigned by the workforce orchestrator.'),
     input: z.record(z.unknown()).optional(),
     evidenceRefs: z.array(z.string().url().max(1000)).max(30).optional(),
@@ -141,7 +139,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         const created = await tx.agentTaskRun.create({
           data: {
             agentName: data.roleName,
-            agentType: data.agentType,
+            agentType: 'orchestrated_parent',
             taskName: data.taskName,
             status: 'DRAFT',
             message: data.message,
