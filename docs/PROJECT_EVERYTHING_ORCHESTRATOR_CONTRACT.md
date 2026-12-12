@@ -132,3 +132,17 @@ The authenticated admin-only `/dataset-products` API provides:
 The shared product gate is enforced by the Product Factory publish and dataset download paths. A product must have an active owner, a quality review with measured completeness/quality/freshness that meets configured targets, and a latest APPROVED governance decision. Missing or blocked governance decisions stop publication and delivery. Existing source-specific rights policy checks and seller attestations remain separate and still apply.
 
 The governance endpoint records an administrator-entered review decision; it is not legal advice and does not itself prove that independent legal, privacy, security, product, and engineering reviewers participated. RevOps explicitly distinguishes database PAID-order status/gross value from processor settlement and cleared funds. Net dollar retention, API metering, overages, support-ticket quality/churn, and settlement reconciliation remain unavailable until their source systems are implemented.
+
+
+## Buyer API credentials, entitlements, and usage metering
+
+The authenticated `/api-access` management API supports:
+- `POST /credentials`: issue a high-entropy API key. The raw secret is returned once; only its SHA-256 digest and a display prefix are stored.
+- `GET /credentials` and `DELETE /credentials/:credentialId`: list or revoke the signed-in buyer's own credentials.
+- `POST /credentials/:credentialId/entitlements/:datasetId`: enable dataset access only after a completed paid order, an active subscription, or when the signed-in user owns the dataset. Product readiness and existing source-specific rights checks remain mandatory at delivery time.
+- `GET /usage`: view current-period request/record counters and unpriced usage statements.
+- `GET /v1/datasets/:datasetId`: server-to-server dataset access using the `x-api-key` header, with dataset entitlement checks, 30 requests/minute, 1,000 requests/month, and 100,000 records/month as initial hard limits.
+
+Monthly counters and statements are keyed by buyer plus dataset, not by credential, so issuing multiple API keys does not multiply the buyer's monthly quota. Request events preserve credential-level attribution. Usage statements currently remain `UNPRICED`; there is no overage charge, automatic invoice, or Stripe usage charge. These are usage/audit records only.
+
+The first delivery adapter intentionally supports only the source-reviewed NWS forecast product currently implemented in the marketplace. Other cross-industry products need their own source-rights and delivery adapters before API exposure. No Supabase migration has been applied and no production API keys or entitlements have been created.
