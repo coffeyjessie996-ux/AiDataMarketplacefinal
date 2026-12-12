@@ -7,7 +7,6 @@ import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../servi
 import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
-type ApiCredentialWithEntitlement = Awaited<ReturnType<PrismaClient['apiCredential']['findUnique']>>;
 
 function hashKey(key: string): string {
   return createHash('sha256').update(key, 'utf8').digest('hex');
@@ -117,16 +116,23 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         entitlements: {
           select: {
             id: true, datasetId: true, status: true, monthlyRequestLimit: true, monthlyRecordLimit: true,
-            usageLedgers: { where: { periodStart }, take: 1 },
-            usageStatements: { where: { periodStart }, take: 1 },
+            
           },
         },
       },
     });
+    const withUsage = await Promise.all(credentials.map(async credential => ({
+      ...credential,
+      entitlements: await Promise.all(credential.entitlements.map(async entitlement => ({
+        ...entitlement,
+        usageLedger: await prisma.apiUsageLedger.findUnique({ where: { buyerId_datasetId_periodStart: { buyerId: user.id, datasetId: entitlement.datasetId, periodStart } } }),
+        usageStatement: await prisma.apiUsageStatement.findUnique({ where: { buyerId_datasetId_periodStart: { buyerId: user.id, datasetId: entitlement.datasetId, periodStart } } }),
+      }))),
+    })));
     return res.json({
       periodStart,
       periodEnd: currentUsagePeriod(now).periodEnd,
-      credentials,
+      credentials: withUsage,
       billingNote: 'Usage statements are non-chargeable records. Amounts remain unpriced until an approved rate and payment workflow are configured; no overage is charged.',
     });
   });
@@ -152,7 +158,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       }
       const now = new Date();
       const recentRequests = await prisma.apiUsageEvent.count({
-        where: { credentialId: credential.id, createdAt: { gte: new Date(now.getTime() - 60_000) }, status: 'SERVED' },
+        where: { credential: { buyerId: credential.buyerId }, createdAt: { gte: new Date(now.getTime() - 60_000) }, status: 'SERVED' },
       });
       if (recentRequests >= entitlement.requestsPerMinute) {
         return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
@@ -183,13 +189,13 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       const requestId = randomUUID();
       const result = await prisma.$transaction(async tx => {
         await tx.apiUsageLedger.upsert({
-          where: { entitlementId_periodStart: { entitlementId: entitlement.id, periodStart } },
-          create: { entitlementId: entitlement.id, periodStart, periodEnd },
+          where: { buyerId_datasetId_periodStart: { buyerId: credential.buyerId, datasetId: product.id, periodStart } },
+          create: { buyerId: credential.buyerId, datasetId: product.id, periodStart, periodEnd },
           update: { periodEnd },
         });
         const increment = await tx.apiUsageLedger.updateMany({
           where: {
-            entitlementId: entitlement.id, periodStart,
+            buyerId: credential.buyerId, datasetId: product.id, periodStart,
             requestCount: { lt: entitlement.monthlyRequestLimit },
             recordsServed: { lte: entitlement.monthlyRecordLimit - records.length },
           },
@@ -205,9 +211,9 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           data: { requestId, credentialId: credential.id, entitlementId: entitlement.id, datasetId: product.id, operation: 'READ_DATASET', status: 'SERVED', units: records.length },
         });
         await tx.apiUsageStatement.upsert({
-          where: { entitlementId_periodStart: { entitlementId: entitlement.id, periodStart } },
+          where: { buyerId_datasetId_periodStart: { buyerId: credential.buyerId, datasetId: product.id, periodStart } },
           create: {
-            entitlementId: entitlement.id, periodStart, periodEnd, requestsUsed: 1, recordsServed: records.length,
+            buyerId: credential.buyerId, datasetId: product.id, periodStart, periodEnd, requestsUsed: 1,
             includedRequests: entitlement.monthlyRequestLimit, overageRequests: 0, status: 'UNPRICED',
           },
           update: { requestsUsed: { increment: 1 }, recordsServed: { increment: records.length }, periodEnd },
