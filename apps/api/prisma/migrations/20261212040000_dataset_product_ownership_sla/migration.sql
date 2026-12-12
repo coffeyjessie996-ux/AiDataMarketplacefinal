@@ -32,3 +32,7 @@ CREATE INDEX "DatasetProductEvent_datasetId_createdAt_idx" ON "DatasetProductEve
 CREATE INDEX "DatasetProductEvent_eventType_createdAt_idx" ON "DatasetProductEvent"("eventType", "createdAt");
 ALTER TABLE "DatasetProductEvent" ADD CONSTRAINT "DatasetProductEvent_datasetId_fkey" FOREIGN KEY ("datasetId") REFERENCES "Dataset"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "DatasetProductEvent" ADD CONSTRAINT "DatasetProductEvent_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- Product ownership and evidence records are internal-only; access is through the authenticated admin API.
+ALTER TABLE "DatasetProductProfile" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "DatasetProductEvent" ENABLE ROW LEVEL SECURITY;
