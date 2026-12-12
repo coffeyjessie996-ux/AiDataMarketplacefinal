@@ -22,6 +22,7 @@ model User {
   ownedDatasetProducts DatasetProductProfile[] @relation("DatasetProductOwner")
   datasetProductEvents DatasetProductEvent[] @relation("DatasetProductEventActor")
   governanceDecisions DatasetGovernanceDecision[] @relation("DatasetGovernanceReviewer")
+  apiCredentials ApiCredential[]
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -78,6 +79,7 @@ model Dataset {
   productProfile DatasetProductProfile?
   productEvents DatasetProductEvent[]
   governanceDecisions DatasetGovernanceDecision[]
+  apiEntitlements ApiEntitlement[]
 }
 
 model Listing {
@@ -957,4 +959,99 @@ model DatasetGovernanceDecision {
 
   @@index([datasetId, createdAt])
   @@index([decision, createdAt])
+}
+
+
+model ApiCredential {
+  id          String   @id @default(cuid())
+  buyerId     String
+  buyer       User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  name        String
+  keyPrefix   String
+  keyHash     String   @unique
+  status      String   @default("ACTIVE")
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  entitlements ApiEntitlement[]
+  usageEvents ApiUsageEvent[]
+
+  @@index([buyerId, status])
+}
+
+model ApiEntitlement {
+  id                    String   @id @default(cuid())
+  credentialId          String
+  credential            ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  datasetId             String
+  dataset               Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  status                String   @default("ACTIVE")
+  planCode              String   @default("PURCHASED_STARTER")
+  monthlyRequestLimit   Int      @default(1000)
+  monthlyRecordLimit    Int      @default(100000)
+  requestsPerMinute     Int      @default(30)
+  expiresAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  usageLedgers          ApiUsageLedger[]
+  usageEvents           ApiUsageEvent[]
+  usageStatements       ApiUsageStatement[]
+
+  @@unique([credentialId, datasetId])
+  @@index([datasetId, status])
+}
+
+model ApiUsageLedger {
+  id           String   @id @default(cuid())
+  entitlementId String
+  entitlement  ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  periodStart  DateTime
+  periodEnd    DateTime
+  requestCount Int      @default(0)
+  recordsServed Int     @default(0)
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@unique([entitlementId, periodStart])
+  @@index([periodStart, periodEnd])
+}
+
+model ApiUsageEvent {
+  id             String   @id @default(cuid())
+  requestId      String   @unique
+  credentialId   String
+  credential     ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  entitlementId  String
+  entitlement    ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  datasetId      String
+  operation      String
+  status         String
+  units          Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([credentialId, createdAt])
+  @@index([entitlementId, createdAt])
+  @@index([datasetId, createdAt])
+}
+
+model ApiUsageStatement {
+  id                    String   @id @default(cuid())
+  entitlementId         String
+  entitlement           ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  periodStart           DateTime
+  periodEnd             DateTime
+  requestsUsed          Int      @default(0)
+  recordsServed         Int      @default(0)
+  includedRequests      Int      @default(1000)
+  overageRequests       Int      @default(0)
+  pricePerThousandCents Int?
+  amountCents           Int?
+  currency              String   @default("USD")
+  status                String   @default("UNPRICED")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+
+  @@unique([entitlementId, periodStart])
+  @@index([periodStart, status])
 }
