@@ -116,7 +116,6 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         entitlements: {
           select: {
             id: true, datasetId: true, status: true, monthlyRequestLimit: true, monthlyRecordLimit: true,
-            
           },
         },
       },
