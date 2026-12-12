@@ -33,7 +33,7 @@ test('metered API enforces per-minute and monthly quotas and records usage state
   assert.ok(route.includes("credential: { buyerId: credential.buyerId }"), 'rate limits must be shared across all buyer credentials');
   assert.ok(route.includes('buyerId_datasetId_periodStart'), 'monthly quotas must be keyed by buyer and dataset');
   assert.ok(route.includes("status: 'RATE_LIMITED'"), 'rate-limit rejections must be auditable');
-  assert.ok(route.includes("user.status !== 'ACTIVE'"), 'inactive buyers must not create or use entitlements');
+  assert.ok(route.includes("user.status !== 'active'"), 'inactive buyers must not create or use entitlements');
   assert.match(route, /UNPRICED_NO_CHARGE/);
 });
 
