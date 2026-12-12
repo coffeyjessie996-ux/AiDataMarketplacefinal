@@ -146,3 +146,13 @@ The authenticated `/api-access` management API supports:
 Monthly counters and statements are keyed by buyer plus dataset, not by credential, so issuing multiple API keys does not multiply the buyer's monthly quota. Request events preserve credential-level attribution. Usage statements currently remain `UNPRICED`; there is no overage charge, automatic invoice, or Stripe usage charge. These are usage/audit records only.
 
 The first delivery adapter intentionally supports only the source-reviewed NWS forecast product currently implemented in the marketplace. Other cross-industry products need their own source-rights and delivery adapters before API exposure. No Supabase migration has been applied and no production API keys or entitlements have been created.
+
+
+## Subscription catalog and usage-pricing groundwork
+
+The admin-only `/billing-catalog` API records draft plan and usage-rate definitions for the cross-industry marketplace:
+- `GET /`: inspect plans and rate cards, including their approval state.
+- `POST /plans`: create a DRAFT monthly or annual plan with optional included API request/record allowances.
+- `POST /usage-rates`: create a DRAFT usage rate card with a metric key, unit, block size, and optional cents-per-block amount.
+
+Every new record is forced to `DRAFT`, requires approval, and starts with no Stripe Product/Price ID or external Metronome rate-card ID. The API does not activate catalog entries, create Stripe objects, create Metronome objects, issue Checkout Sessions, invoice, or charge customers. Null prices are intentional until pricing is approved. Usage-based billing is planned around Metronome with Stripe subscriptions retained for recurring base fees; no Metronome integration or credentials are configured by this PR. Before launch, configure Stripe Tax and confirm active registrations for relevant jurisdictions; enabling automatic tax without registrations does not result in tax collection.
