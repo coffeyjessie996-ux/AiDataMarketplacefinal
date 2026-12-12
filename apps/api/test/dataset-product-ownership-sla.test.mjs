@@ -20,9 +20,20 @@ test('dataset product API is admin-only and validates ownership and SLA inputs',
   assert.match(route, /completenessTargetPct: z\.number\(\)\.min\(0\)\.max\(100\)/);
   assert.match(route, /qualityTargetScore: z\.number\(\)\.int\(\)\.min\(0\)\.max\(100\)/);
   assert.match(route, /QUALITY_SLA_REVIEW/);
+  assert.match(route, /evidenceRefs: z\.array\(z\.string\(\)\.url\(\)\.max\(1000\)/);
+  assert.match(route, /Evidence references must use HTTPS/);
+  assert.match(route, /\.min\(1\)\.max\(20\)/);
 });
 
 test('dataset product route is mounted behind authentication', () => {
   assert.match(index, /createDatasetProductRouter/);
   assert.match(index, /app\.use\('\/dataset-products', createDatasetProductRouter\(prisma, requireAuth\)\)/);
+});
+
+
+test('governance approval must be renewed after a quality review or profile change', () => {
+  const gates = readFileSync(new URL('../src/services/dataset-product-gates.ts', import.meta.url), 'utf8');
+  assert.match(gates, /governanceDecision\.createdAt < latestReview\.createdAt/);
+  assert.match(gates, /governanceDecision\.createdAt < profile\.updatedAt/);
+  assert.match(gates, /missing verifiable HTTPS evidence references/);
 });
