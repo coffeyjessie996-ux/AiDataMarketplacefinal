@@ -23,6 +23,8 @@ model User {
   datasetProductEvents DatasetProductEvent[] @relation("DatasetProductEventActor")
   governanceDecisions DatasetGovernanceDecision[] @relation("DatasetGovernanceReviewer")
   apiCredentials ApiCredential[]
+  apiUsageLedgers ApiUsageLedger[]
+  apiUsageStatements ApiUsageStatement[]
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -80,6 +82,8 @@ model Dataset {
   productEvents DatasetProductEvent[]
   governanceDecisions DatasetGovernanceDecision[]
   apiEntitlements ApiEntitlement[]
+  apiUsageLedgers ApiUsageLedger[]
+  apiUsageStatements ApiUsageStatement[]
 }
 
 model Listing {
@@ -1005,15 +1009,17 @@ model ApiEntitlement {
 
 model ApiUsageLedger {
   id           String   @id @default(cuid())
-  entitlementId String
-  entitlement  ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  buyerId      String
+  buyer        User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  datasetId    String
+  dataset      Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   periodStart  DateTime
   periodEnd    DateTime
   requestCount Int      @default(0)
   recordsServed Int     @default(0)
   updatedAt    DateTime @default(now()) @updatedAt
 
-  @@unique([entitlementId, periodStart])
+  @@unique([buyerId, datasetId, periodStart])
   @@index([periodStart, periodEnd])
 }
 
@@ -1037,8 +1043,10 @@ model ApiUsageEvent {
 
 model ApiUsageStatement {
   id                    String   @id @default(cuid())
-  entitlementId         String
-  entitlement           ApiEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  buyerId               String
+  buyer                 User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  datasetId             String
+  dataset               Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   periodStart           DateTime
   periodEnd             DateTime
   requestsUsed          Int      @default(0)
@@ -1052,6 +1060,6 @@ model ApiUsageStatement {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @default(now()) @updatedAt
 
-  @@unique([entitlementId, periodStart])
+  @@unique([buyerId, datasetId, periodStart])
   @@index([periodStart, status])
 }
