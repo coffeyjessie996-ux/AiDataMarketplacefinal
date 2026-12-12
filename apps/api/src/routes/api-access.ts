@@ -48,6 +48,8 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       data: { buyerId: user.id, name: parsed.data.name, keyPrefix, keyHash: hashKey(secret) },
       select: { id: true, name: true, keyPrefix: true, status: true, createdAt: true },
     });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
     return res.status(201).json({ credential, apiKey: secret, warning: 'Copy this key now. It cannot be retrieved again.' });
   });
 
