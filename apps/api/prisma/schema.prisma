@@ -999,9 +999,7 @@ model ApiEntitlement {
   expiresAt             DateTime?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
-  usageLedgers          ApiUsageLedger[]
   usageEvents           ApiUsageEvent[]
-  usageStatements       ApiUsageStatement[]
 
   @@unique([credentialId, datasetId])
   @@index([datasetId, status])
