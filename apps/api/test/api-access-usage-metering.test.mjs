@@ -36,6 +36,10 @@ test('metered API enforces per-minute and monthly quotas and records usage state
   assert.ok(route.includes("credential: { buyerId: credential.buyerId }"), 'rate limits must be shared across all buyer credentials');
   assert.ok(route.includes('buyerId_datasetId_periodStart'), 'monthly quotas must be keyed by buyer and dataset');
   assert.ok(route.includes("status: 'RATE_LIMITED'"), 'rate-limit rejections must be auditable');
+  assert.ok(route.includes("pg_advisory_xact_lock(hashtext(${credential.buyerId}))"), 'rate-limit decisions must serialize across concurrent requests and server instances');
+  assert.ok(route.indexOf('pg_advisory_xact_lock') < route.indexOf('const recentRequests = await tx.apiUsageEvent.count'), 'the buyer lock must be acquired before counting recent served requests');
+  assert.ok(route.includes("return 'RATE_LIMITED' as const"), 'rate-limited requests must exit the transaction without consuming monthly quota');
+  assert.ok(route.includes("result === 'RATE_LIMITED'"), 'rate-limit rejection must be returned after the transaction');
   assert.ok(route.includes("user.status !== 'active'"), 'inactive buyers must not create or use entitlements');
   assert.match(route, /UNPRICED_NO_CHARGE/);
 });
