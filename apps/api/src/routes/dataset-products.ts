@@ -20,7 +20,7 @@ const reviewInput = z.object({
   qualityScore: z.number().int().min(0).max(100),
   freshnessCheckedAt: z.string().datetime().refine(value => new Date(value).getTime() <= Date.now(), 'Freshness check cannot be in the future.').optional(),
   note: z.string().trim().min(3).max(1000),
-  evidenceRefs: z.array(z.string().url().max(1000)).max(20).default([]),
+  evidenceRefs: z.array(z.string().url().max(1000).refine(value => value.startsWith('https://'), 'Evidence references must use HTTPS.')).min(1).max(20),
 });
 
 export function createDatasetProductRouter(prisma: PrismaClient, auth: express.RequestHandler) {
@@ -181,7 +181,7 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
       decision: z.enum(['APPROVED', 'BLOCKED']),
       scope: z.string().trim().min(10).max(2000),
       note: z.string().trim().min(10).max(2000),
-      evidenceRefs: z.array(z.string().url().max(1000)).min(1).max(20),
+      evidenceRefs: z.array(z.string().url().max(1000).refine(value => value.startsWith('https://'), 'Evidence references must use HTTPS.')).min(1).max(20),
     }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'A decision, review scope, rationale, and evidence references are required.', details: parsed.error.flatten() });
     const user = (req as AuthReq).user!;
