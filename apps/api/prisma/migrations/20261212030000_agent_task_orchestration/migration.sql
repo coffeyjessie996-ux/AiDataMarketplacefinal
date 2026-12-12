@@ -11,7 +11,8 @@ ALTER TABLE "AgentTaskRun"
   ADD COLUMN "resultSummary" TEXT,
   ADD COLUMN "input" JSONB,
   ADD COLUMN "output" JSONB,
-  ADD COLUMN "evidenceRefs" JSONB;
+  ADD COLUMN "evidenceRefs" JSONB,
+  ADD COLUMN "dependsOnTaskIds" JSONB;
 
 CREATE UNIQUE INDEX "AgentTaskRun_idempotencyKey_key"
   ON "AgentTaskRun"("idempotencyKey");
