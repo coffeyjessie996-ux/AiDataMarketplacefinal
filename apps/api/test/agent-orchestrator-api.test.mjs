@@ -13,6 +13,13 @@ test('orchestrator routes require authenticated administrator access', () => {
   assert.match(api, /app\.use\('\/agent-orchestrator', createAgentOrchestratorRouter\(prisma, requireAuth\)\)/);
 });
 
+test('parent task types are fixed to orchestrated_parent and specialist child types are fixed internally', () => {
+  assert.match(route, /agentType: 'orchestrated_parent'/);
+  assert.match(route, /agentType: 'specialist_child'/);
+  assert.doesNotMatch(route, /agentType: data\.agentType/);
+  assert.doesNotMatch(route, /agentType: z\.string\(\)\.trim\(\)/);
+});
+
 test('parent tasks and specialist child assignments are persisted with event history', () => {
   assert.match(route, /router\.post\('\/tasks'/);
   assert.match(route, /router\.post\('\/tasks\/:id\/children'/);
