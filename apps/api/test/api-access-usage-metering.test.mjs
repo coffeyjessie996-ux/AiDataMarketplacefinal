@@ -32,6 +32,7 @@ test('metered API enforces per-minute and monthly quotas and records usage state
   assert.match(route, /apiUsageLedger\.updateMany/);
   assert.match(route, /apiUsageEvent\.create/);
   assert.match(route, /apiUsageStatement\.upsert/);
+  assert.match(route, /recordsServed: records\.length, includedRequests: entitlement\.monthlyRequestLimit/);
   assert.ok(route.includes("credential: { buyerId: credential.buyerId }"), 'rate limits must be shared across all buyer credentials');
   assert.ok(route.includes('buyerId_datasetId_periodStart'), 'monthly quotas must be keyed by buyer and dataset');
   assert.ok(route.includes("status: 'RATE_LIMITED'"), 'rate-limit rejections must be auditable');
