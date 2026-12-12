@@ -19,7 +19,7 @@ test('parent tasks and specialist child assignments are persisted with event his
   assert.match(route, /parentTaskId: parent\.id/);
   assert.match(route, /SPECIALIST_ASSIGNED/);
   assert.match(route, /CHILD_TASKS_ASSIGNED/);
-  assert.match(route, /AgentTaskEvent/);
+  assert.match(route, /tx\.agentTaskEvent\.create/);
 });
 
 test('approval is explicit and required before a protected task can start', () => {
