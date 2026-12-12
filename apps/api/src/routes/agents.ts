@@ -1642,6 +1642,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       { key: 'intelligence', agentName: 'Business Intelligence Agent', taskName: 'Cross-source business intelligence inventory' },
       { key: 'communications', agentName: 'Communications Agent', taskName: 'Outbound communications and suppression audit' },
       { key: 'innovation', agentName: 'Innovation & Growth Agent', taskName: 'Opportunity pipeline and growth signal audit' },
+      { key: 'product_management', agentName: 'Data Product Management Agent', taskName: 'Dataset ownership, quality and lifecycle audit' },
+      { key: 'revops', agentName: 'Unified Revenue Operations Agent', taskName: 'Revenue funnel, subscriptions and retention readiness audit' },
+      { key: 'governance_council', agentName: 'Cross-Functional Governance Council', taskName: 'Rights, privacy and governance evidence audit' },
     ] as const;
     let executiveTaskId: string | null = null;
     try {
@@ -1651,7 +1654,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           agentType: 'executive_dispatch',
           taskName: `CEO workforce dispatch ${dispatchId}`,
           status: 'RUNNING',
-          message: 'CEO assigned eight bounded cross-functional specialist audits. Read-only execution.',
+          message: 'CEO assigned eleven bounded cross-functional specialist audits. Read-only execution.',
         },
         select: { id: true },
       });
@@ -1747,6 +1750,41 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
             recordsFetched = opportunities + publishedListings + paidOrders;
             const categorySummary = categories.map((item) => `${item.category}: ${item._count._all}`).join('; ') || 'No categorized opportunity records';
             message = `Innovation and growth audit: ${opportunities} saved opportunity signals (${categorySummary}); ${publishedListings} published listings; ${paidOrders} paid orders. Signals are research inputs, not validated business ideas or customer demand.`;
+           } else if (worker.key === 'product_management') {
+            const [datasets, rightsReviews, quality, byStatus] = await Promise.all([
+              prisma.dataset.count(),
+              prisma.datasetRightsReview.count(),
+              prisma.dataset.aggregate({ _avg: { qualityScore: true } }),
+              prisma.dataset.groupBy({ by: ['status'], _count: { _all: true } }),
+            ]);
+            const sellersAssigned = await prisma.dataset.count({ where: { sellerId: { not: '' } } });
+            recordsFetched = datasets + rightsReviews;
+            const statuses = byStatus.map((item) => `${item.status}: ${item._count._all}`).join('; ') || 'No dataset status records';
+            message = `Data product management audit: ${datasets} datasets; ${sellersAssigned} have a seller account relation; ${rightsReviews} rights-review records; average recorded quality score ${quality._avg.qualityScore ?? 'unavailable'}; status counts: ${statuses}. A seller is not a designated product owner; dedicated owner assignment, freshness/completeness evidence and SLA tracking are not yet represented by this audit.`;
+          } else if (worker.key === 'revops') {
+            const [leadStages, orderStatuses, subscriptionStatuses, totalLeads, totalOrders, totalSubscriptions] = await Promise.all([
+              prisma.lead.groupBy({ by: ['stage'], _count: { _all: true } }),
+              prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+              prisma.marketplaceSubscription.groupBy({ by: ['status', 'billingInterval'], _count: { _all: true } }),
+              prisma.lead.count(),
+              prisma.order.count(),
+              prisma.marketplaceSubscription.count(),
+            ]);
+            recordsFetched = totalLeads + totalOrders + totalSubscriptions;
+            const leadSummary = leadStages.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No leads';
+            const orderSummary = orderStatuses.map((item) => `${item.status}: ${item._count._all}`).join('; ') || 'No orders';
+            const subscriptionSummary = subscriptionStatuses.map((item) => `${item.status}/${item.billingInterval}: ${item._count._all}`).join('; ') || 'No subscriptions';
+            message = `RevOps audit: ${totalLeads} leads (${leadSummary}); ${totalOrders} orders (${orderSummary}); ${totalSubscriptions} subscriptions (${subscriptionSummary}). Cohort-based net dollar retention, metered API consumption, and support-ticket accuracy/churn metrics are unavailable unless their source records are implemented. Order status is not proof of settlement or net revenue.`;
+          } else if (worker.key === 'governance_council') {
+            const [datasets, rightsReviews, suppressedRecipients, rightsBySource] = await Promise.all([
+              prisma.dataset.count(),
+              prisma.datasetRightsReview.count(),
+              prisma.emailSuppression.count(),
+              prisma.datasetRightsReview.groupBy({ by: ['source'], _count: { _all: true } }),
+            ]);
+            recordsFetched = datasets + rightsReviews + suppressedRecipients;
+            const sourceSummary = rightsBySource.map((item) => `${item.source}: ${item._count._all}`).join('; ') || 'No rights review records';
+            message = `Governance evidence audit: ${datasets} datasets; ${rightsReviews} dataset-rights review records by source (${sourceSummary}); ${suppressedRecipients} email suppression records. This does not establish legal approval, consent completeness, privacy compliance, or a formal council decision. Missing or unresolved rights must continue to block publication and delivery; no records were changed.`;
           } else {
             const [externalBuyerLeads, supplierOtherLeads, consentedInquiries, stageGroups] = await Promise.all([
               prisma.lead.count({
