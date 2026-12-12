@@ -25,7 +25,8 @@ test('billing catalog is administrator-only and cannot create external billing o
   assert.match(route, /router\.post\('\/plans'/);
   assert.match(route, /router\.post\('\/usage-rates'/);
   assert.doesNotMatch(route, /stripe\.products\.create|stripe\.prices\.create|checkout\.sessions\.create|invoices\.create/);
-  assert.doesNotMatch(route, /metronome/i);
+  assert.match(route, /METRONOME_PENDING/);
+  assert.doesNotMatch(route, /fetch\(|axios\.|stripe\./i);
   assert.match(index, /app\.use\('\/billing-catalog', createBillingCatalogRouter/);
   for (const table of ['BillingPlanCatalog', 'UsageRateCard', 'BillingCatalogEvent']) {
     assert.match(migration, new RegExp('ALTER TABLE "' + table + '" ENABLE ROW LEVEL SECURITY'));
