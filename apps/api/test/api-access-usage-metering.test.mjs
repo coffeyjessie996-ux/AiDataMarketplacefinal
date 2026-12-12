@@ -35,6 +35,10 @@ test('metered API enforces per-minute and monthly quotas and records usage state
 
 test('API route is mounted and all metering tables enable RLS', () => {
   assert.match(index, /app\.use\('\/api-access', createApiAccessRouter/);
+  assert.ok(index.includes("req.path === '/api-access' ||"), 'global guard must defer to the API router’s dedicated authentication');
+  assert.ok(route.includes("router.get('/v1/datasets/:datasetId'"), 'server API endpoint must exist');
+  assert.ok(route.includes("router.get('/credentials', auth"), 'credential management must require user authentication');
+  assert.ok(route.includes("router.get('/usage', auth"), 'usage summary must require user authentication');
   for (const table of ['ApiCredential', 'ApiEntitlement', 'ApiUsageLedger', 'ApiUsageEvent', 'ApiUsageStatement']) {
     assert.match(migration, new RegExp('ALTER TABLE "' + table + '" ENABLE ROW LEVEL SECURITY'));
   }
