@@ -10,7 +10,9 @@ test('governance decisions have reviewer, scope, evidence and history', () => {
   assert.match(schema, /model DatasetGovernanceDecision/);
   assert.match(schema, /reviewerUserId\s+String/);
   assert.match(route, /router\.post\('\/:datasetId\/governance-decision'/);
-  assert.match(route, /evidenceRefs: z\.array\(z\.string\(\)\.url\(\)\.max\(1000\)\)\.min\(1\)/);
+  assert.match(route, /evidenceRefs: z\.array\(z\.string\(\)\.url\(\)\.max\(1000\)/);
+  assert.ok(route.includes('Evidence references must use HTTPS.'));
+  assert.match(route, /\.min\(1\)\.max\(20\)/);
 });
 
 test('governance approval is mandatory for product eligibility', () => {
