@@ -12,9 +12,9 @@ const securityPage = readFileSync(new URL('../../web/app/agents/security/page.ts
 test('workforce exposes broad cross-industry specialist teams and task profiles', () => {
   const teams = [...skillSource.matchAll(/\{ id: '[a-z_]+', name:/g)];
   const profiles = [...skillSource.matchAll(/^  [A-Z_]+: \{ serviceType:/gm)];
-  assert.ok(teams.length >= 13, `expected at least 13 specialist teams, got ${teams.length}`);
-  assert.ok(profiles.length >= 28, `expected at least 28 service profiles, got ${profiles.length}`);
-  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships', 'Security Services & Bug Bounty']) {
+  assert.ok(teams.length >= 14, `expected at least 14 specialist teams, got ${teams.length}`);
+  assert.ok(profiles.length >= 32, `expected at least 32 service profiles, got ${profiles.length}`);
+  for (const domain of ['Research & Intelligence', 'Data & Spreadsheet Operations', 'Software & Product Delivery', 'Content, Marketing & Growth', 'Customer Support & Success', 'Business & Operations', 'Geospatial & Weather Intelligence', 'Risk, Rights & Quality Assurance', 'Finance & Administrative Operations', 'E-commerce & Marketplace Operations', 'Sales & Partnerships', 'Security Services & Bug Bounty', 'Revenue & Monetization']) {
     assert.ok(skillSource.includes(domain), `missing specialist domain: ${domain}`);
   }
 });
@@ -69,4 +69,15 @@ test('security workforce is scope-gated and does not launch autonomous testing',
   assert.match(securityPage, /Explicit exclusions/);
   assert.match(securityPage, /does not initiate testing/);
   assert.match(securityPage, /agent-work-orders\/agentexchange\/opportunities/);
+});
+
+test('monetization workforce provides evidence-gated offer, pricing, DaaS/AaaS, and recurring-revenue skills', () => {
+  for (const profile of ['MONETIZATION_STRATEGY', 'PRICING_PACKAGING', 'DAAS_AAAS_PRODUCT_DESIGN', 'RECURRING_REVENUE']) {
+    assert.match(skillSource, new RegExp(profile + ": \\{ serviceType: '" + profile + "'"));
+  }
+  assert.match(skillSource, /No product launch based on unverified source rights or stale data/);
+  assert.match(skillSource, /Separate actual cleared receipts from pipeline, proposals, and forecasts/);
+  assert.match(skillSource, /No live price changes, checkout activation, discounts, or contractual quote without approval/);
+  assert.match(skillSource, /No automatic renewals, customer messaging, subscription changes, refunds, or charges without authorization/);
+  assert.match(skillSource, /No guaranteed income, fabricated ROI, or financial\/legal advice/);
 });
