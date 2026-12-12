@@ -25,6 +25,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    try {
     const credentials = await prisma.apiCredential.findMany({
       where: { buyerId: user.id },
       orderBy: { createdAt: 'desc' },
@@ -34,6 +35,10 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       },
     });
     return res.json({ credentials, note: 'Secret API keys are shown only once when created. Only key hashes are stored.' });
+    } catch (error) {
+      console.error('API credentials list failed', error);
+      return res.status(500).json({ error: 'Unable to list API credentials.' });
+    }
   });
 
   router.post('/credentials', auth, async (req: AuthReq, res) => {
@@ -42,6 +47,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
     const parsed = z.object({ name: z.string().trim().min(2).max(80) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'A credential name between 2 and 80 characters is required.' });
+    try {
     const secret = `gsg_${randomBytes(32).toString('base64url')}`;
     const keyPrefix = secret.slice(0, 12);
     const credential = await prisma.apiCredential.create({
@@ -51,17 +57,26 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
     return res.status(201).json({ credential, apiKey: secret, warning: 'Copy this key now. It cannot be retrieved again.' });
+    } catch (error) {
+      console.error('API credential creation failed', error);
+      return res.status(500).json({ error: 'Unable to create API credential.' });
+    }
   });
 
   router.delete('/credentials/:credentialId', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    try {
     const result = await prisma.apiCredential.updateMany({
       where: { id: String(req.params.credentialId), buyerId: user.id, status: 'ACTIVE' },
       data: { status: 'REVOKED', revokedAt: new Date() },
     });
     if (result.count === 0) return res.status(404).json({ error: 'Active API credential not found.' });
     return res.status(200).json({ ok: true, status: 'REVOKED' });
+    } catch (error) {
+      console.error('API credential revocation failed', error);
+      return res.status(500).json({ error: 'Unable to revoke API credential.' });
+    }
   });
 
   router.post('/credentials/:credentialId/entitlements/:datasetId', auth, async (req: AuthReq, res) => {
@@ -113,6 +128,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
+    try {
     const now = new Date();
     const { periodStart } = currentUsagePeriod(now);
     const credentials = await prisma.apiCredential.findMany({
@@ -140,6 +156,10 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       credentials: withUsage,
       billingNote: 'Usage statements are non-chargeable records. Amounts remain unpriced until an approved rate and payment workflow are configured; no overage is charged.',
     });
+    } catch (error) {
+      console.error('API usage summary failed', error);
+      return res.status(500).json({ error: 'Unable to load API usage summary.' });
+    }
   });
 
   router.get('/v1/datasets/:datasetId', async (req, res) => {
