@@ -249,7 +249,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           where: { buyerId_datasetId_periodStart: { buyerId: credential.buyerId, datasetId: product.id, periodStart } },
           create: {
             buyerId: credential.buyerId, datasetId: product.id, periodStart, periodEnd, requestsUsed: 1,
-            includedRequests: entitlement.monthlyRequestLimit, overageRequests: 0, status: 'UNPRICED',
+            recordsServed: records.length, includedRequests: entitlement.monthlyRequestLimit, overageRequests: 0, status: 'UNPRICED',
           },
           update: { requestsUsed: { increment: 1 }, recordsServed: { increment: records.length }, periodEnd },
         });
