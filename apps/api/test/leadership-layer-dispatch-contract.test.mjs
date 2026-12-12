@@ -13,7 +13,7 @@ test('CEO dispatch includes product management, unified RevOps and governance co
 
 test('leadership audits use existing records and disclose missing capabilities', () => {
   assert.match(route, /datasetRightsReview\.count\(\)/);
-  assert.match(route, /Dedicated owner assignment, freshness\/completeness evidence and SLA tracking are not yet represented/);
+  assert.match(route, /dedicated owner assignment, freshness\/completeness evidence and SLA tracking are not yet represented/);
   assert.match(route, /Cohort-based net dollar retention, metered API consumption, and support-ticket accuracy\/churn metrics are unavailable/);
   assert.match(route, /does not establish legal approval, consent completeness, privacy compliance, or a formal council decision/);
 });
