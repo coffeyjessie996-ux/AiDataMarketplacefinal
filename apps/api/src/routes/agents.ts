@@ -1651,7 +1651,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           agentType: 'executive_dispatch',
           taskName: `CEO workforce dispatch ${dispatchId}`,
           status: 'RUNNING',
-          message: 'CEO assigned three bounded specialist work orders. Read-only execution.',
+          message: 'CEO assigned eight bounded cross-functional specialist audits. Read-only execution.',
         },
         select: { id: true },
       });
@@ -1781,7 +1781,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
 
       const completed = outcomes.filter((item) => item.status === 'COMPLETED').length;
       const failed = outcomes.length - completed;
-      const summary = `Dispatch ${dispatchId}: ${completed}/${outcomes.length} specialist audits completed; ${failed} failed. This dispatch performs internal read-only analysis only.`;
+      const summary = `Dispatch ${dispatchId}: ${completed}/${outcomes.length} cross-functional specialist audits completed; ${failed} failed. This dispatch performs internal read-only analysis only.`;
       await prisma.agentTaskRun.update({
         where: { id: executiveTaskId },
         data: {
