@@ -10,7 +10,9 @@ const migration = readFileSync(new URL('../prisma/migrations/20261212050000_api_
 test('API credentials store a hash and expose a one-time secret only at creation', () => {
   assert.match(schema, /model ApiCredential/);
   assert.match(schema, /keyHash\s+String\s+@unique/);
-  assert.match(route, /createHash\('sha256'\)/);
+  assert.match(route, /bcrypt\.hash\(key, 12\)/);
+  assert.match(route, /bcrypt\.compare\(rawKey, candidate\.keyHash\)/);
+  assert.match(route, /keyPrefix: rawKey\.slice\(0, 12\)/);
   assert.match(route, /Cache-Control', 'no-store'/);
   assert.match(route, /apiKey: secret/);
   assert.match(route, /Only key hashes are stored/);
