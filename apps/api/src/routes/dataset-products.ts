@@ -41,6 +41,7 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
           id: true, title: true, category: true, status: true, qualityScore: true, updatedAt: true,
           productProfile: { include: { owner: { select: { id: true, name: true, email: true, status: true } } } },
           productEvents: { where: { eventType: 'QUALITY_SLA_REVIEW' }, orderBy: { createdAt: 'desc' }, take: 1 },
+          governanceDecisions: { orderBy: { createdAt: 'desc' }, take: 1 },
           rightsReviews: { select: { id: true, source: true, reviewedAt: true } },
         },
         take: 250,
@@ -61,11 +62,13 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
             ? Date.now() - freshnessDate.getTime() <= profile.freshnessSlaHours * 3600000 : null,
           reviewRecorded: Boolean(latest),
           rightsReviewCount: dataset.rightsReviews.length,
+          governanceDecision: dataset.governanceDecisions[0]?.decision ?? 'MISSING',
         };
         const blockers = [];
         if (!profile) blockers.push('Missing product profile');
         if (!checks.ownerAssigned) blockers.push('No active product owner');
         if (!checks.reviewRecorded) blockers.push('Missing quality review');
+        if (checks.governanceDecision !== 'APPROVED') blockers.push('Governance council approval missing or blocked');
         if (checks.completenessMet === false) blockers.push('Completeness below target');
         if (checks.qualityMet === false) blockers.push('Quality below target');
         if (checks.freshnessMet === false) blockers.push('Freshness SLA missed');
@@ -138,6 +141,29 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
       if (error?.message === 'OWNER_NOT_ACTIVE') return res.status(400).json({ error: 'Product owner must be an active user.' });
       console.error('Dataset product profile update failed', error);
       return res.status(500).json({ error: 'Unable to update dataset product profile.' });
+    }
+  });
+
+  router.post('/:datasetId/governance-decision', async (req, res) => {
+    const parsed = z.object({
+      decision: z.enum(['APPROVED', 'BLOCKED']),
+      scope: z.string().trim().min(10).max(2000),
+      note: z.string().trim().min(10).max(2000),
+      evidenceRefs: z.array(z.string().url().max(1000)).min(1).max(20),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'A decision, review scope, rationale, and evidence references are required.', details: parsed.error.flatten() });
+    const user = (req as AuthReq).user!;
+    try {
+      const dataset = await prisma.dataset.findUnique({ where: { id: req.params.datasetId }, select: { id: true } });
+      if (!dataset) return res.status(404).json({ error: 'Dataset not found.' });
+      const decision = await prisma.datasetGovernanceDecision.create({
+        data: { datasetId: dataset.id, reviewerUserId: user.id, decision: parsed.data.decision,
+          scope: parsed.data.scope, note: parsed.data.note, evidenceRefs: parsed.data.evidenceRefs },
+      });
+      return res.status(201).json({ ok: true, decision, note: 'Recorded administrator governance decision; this is an internal workflow record, not legal advice or a substitute for counsel.' });
+    } catch (error) {
+      console.error('Dataset governance decision failed', error);
+      return res.status(500).json({ error: 'Unable to record governance decision.' });
     }
   });
 
