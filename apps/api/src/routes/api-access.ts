@@ -24,6 +24,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
   router.get('/credentials', auth, async (req: AuthReq, res) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
+    if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'An active buyer account is required.' });
     const credentials = await prisma.apiCredential.findMany({
       where: { buyerId: user.id },
       orderBy: { createdAt: 'desc' },
@@ -160,6 +161,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         where: { credential: { buyerId: credential.buyerId }, createdAt: { gte: new Date(now.getTime() - 60_000) }, status: 'SERVED' },
       });
       if (recentRequests >= entitlement.requestsPerMinute) {
+        await prisma.apiUsageEvent.create({ data: { requestId: randomUUID(), credentialId: credential.id, entitlementId: entitlement.id, datasetId: String(req.params.datasetId), operation: 'READ_DATASET', status: 'RATE_LIMITED', units: 0 } });
         return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
       }
 
