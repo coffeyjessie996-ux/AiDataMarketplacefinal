@@ -33,6 +33,38 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
     next();
   });
 
+  router.get('/revops', async (_req, res) => {
+    try {
+      const [leadStages, orderStatuses, subscriptionStatuses, totalLeads, totalOrders, totalSubscriptions, paidOrderTotals, products] = await Promise.all([
+        prisma.lead.groupBy({ by: ['stage'], _count: { _all: true } }),
+        prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+        prisma.marketplaceSubscription.groupBy({ by: ['status', 'billingInterval'], _count: { _all: true } }),
+        prisma.lead.count(), prisma.order.count(), prisma.marketplaceSubscription.count(),
+        prisma.order.aggregate({ where: { status: 'PAID' }, _sum: { totalCents: true } }),
+        prisma.dataset.findMany({ select: { id: true, title: true, status: true }, take: 250, orderBy: { updatedAt: 'desc' } }),
+      ]);
+      const gates = await Promise.all(products.map(async product => ({ ...product, gate: await getDatasetProductGate(prisma, product.id) })));
+      const leadSummary = leadStages.map(item => ({ stage: item.stage, count: item._count._all }));
+      const orderSummary = orderStatuses.map(item => ({ status: item.status, count: item._count._all }));
+      const subscriptionSummary = subscriptionStatuses.map(item => ({ status: item.status, interval: item.billingInterval, count: item._count._all }));
+      return res.json({
+        source: 'live_database',
+        leads: { total: totalLeads, byStage: leadSummary },
+        orders: { total: totalOrders, byStatus: orderSummary,
+          paidOrderGrossCents: Number(paidOrderTotals._sum.totalCents ?? 0),
+          note: 'PAID order status and gross order value are not proof of processor settlement, cleared funds, refunds, fees, or net revenue.' },
+        subscriptions: { total: totalSubscriptions, byStatusAndInterval: subscriptionSummary },
+        productReadiness: { total: gates.length, eligible: gates.filter(item => item.gate.allowed).length,
+          blocked: gates.filter(item => !item.gate.allowed).length,
+          blockedProducts: gates.filter(item => !item.gate.allowed).map(item => ({ id: item.id, title: item.title, blockers: item.gate.reasons })) },
+        unavailableMetrics: ['cohort-based net dollar retention', 'metered API consumption and overages', 'support-ticket accuracy/churn metrics', 'processor settlement reconciliation'],
+      });
+    } catch (error) {
+      console.error('Unified RevOps dashboard failed', error);
+      return res.status(500).json({ error: 'Unable to load unified RevOps dashboard.' });
+    }
+  });
+
   router.get('/dashboard', async (_req, res) => {
     try {
       const datasets = await prisma.dataset.findMany({
