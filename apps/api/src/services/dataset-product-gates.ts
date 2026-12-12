@@ -24,7 +24,7 @@ export async function getDatasetProductGate(prisma: PrismaClient, datasetId: str
   if (!profile) reasons.push('Product ownership and SLA profile is missing.');
   if (profile && (!profile.owner || profile.owner.status !== 'ACTIVE')) reasons.push('An active product owner is not assigned.');
   if (!latestReview) reasons.push('No evidence-backed quality review is recorded.');
-  if (!governanceDecision || governanceDecision.decision !== 'APPROVED') reasons.push('No current governance-council approval is recorded; publication and delivery remain blocked.');
+  if (!governanceDecision || governanceDecision.decision !== 'APPROVED' || governanceDecision.scope !== 'PUBLISH_AND_DELIVERY') reasons.push('No current governance approval explicitly covering publication and buyer delivery is recorded.');
   if (governanceDecision?.decision === 'APPROVED' && latestReview && governanceDecision.createdAt < latestReview.createdAt) {
     reasons.push('Governance approval predates the latest quality review and must be renewed.');
   }
