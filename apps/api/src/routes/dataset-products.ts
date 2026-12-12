@@ -78,40 +78,23 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
         },
         take: 250,
       });
-      const rows = datasets.map(dataset => {
-        const latest = dataset.productEvents[0];
-        const evidence = latest?.evidence && typeof latest.evidence === 'object' && !Array.isArray(latest.evidence)
-          ? latest.evidence as Record<string, unknown> : {};
+      const rows = await Promise.all(datasets.map(async dataset => {
         const profile = dataset.productProfile;
-        const completeness = typeof evidence.completenessPct === 'number' ? evidence.completenessPct : null;
-        const qualityScore = typeof evidence.qualityScore === 'number' ? evidence.qualityScore : null;
-        const freshnessDate = typeof evidence.freshnessCheckedAt === 'string' ? new Date(evidence.freshnessCheckedAt) : null;
+        const gate = await getDatasetProductGate(prisma, dataset.id);
         const checks = {
-          ownerAssigned: Boolean(profile?.owner && profile.owner.status === 'ACTIVE'),
-          completenessMet: profile && completeness !== null ? completeness >= profile.completenessTargetPct : null,
-          qualityMet: profile && qualityScore !== null ? qualityScore >= profile.qualityTargetScore : null,
-          freshnessMet: profile && freshnessDate && !Number.isNaN(freshnessDate.getTime())
-            ? Date.now() - freshnessDate.getTime() <= profile.freshnessSlaHours * 3600000 : null,
-          reviewRecorded: Boolean(latest),
+          ownerAssigned: gate.ownerAssigned,
+          completenessMet: gate.completenessMet,
+          qualityMet: gate.qualityMet,
+          freshnessMet: gate.freshnessMet,
+          reviewRecorded: gate.reviewRecorded,
           rightsReviewCount: dataset.rightsReviews.length,
           governanceDecision: dataset.governanceDecisions[0]?.decision ?? 'MISSING',
         };
-        const blockers = [];
-        if (!profile) blockers.push('Missing product profile');
-        if (!checks.ownerAssigned) blockers.push('No active product owner');
-        if (!checks.reviewRecorded) blockers.push('Missing quality review');
-        if (checks.governanceDecision !== 'APPROVED') blockers.push('Governance council approval missing or blocked');
-        if (checks.completenessMet === false) blockers.push('Completeness below target');
-        if (checks.qualityMet === false) blockers.push('Quality below target');
-        if (checks.freshnessMet === false) blockers.push('Freshness SLA missed');
-        if (checks.completenessMet === null && profile) blockers.push('Missing completeness evidence');
-        if (checks.qualityMet === null && profile) blockers.push('Missing quality evidence');
-        if (checks.freshnessMet === null && profile) blockers.push('Missing freshness evidence');
         return { id: dataset.id, title: dataset.title, category: dataset.category, status: dataset.status,
           owner: profile?.owner ? { id: profile.owner.id, name: profile.owner.name } : null,
           targets: profile ? { freshnessSlaHours: profile.freshnessSlaHours, completenessTargetPct: profile.completenessTargetPct, qualityTargetScore: profile.qualityTargetScore } : null,
-          checks, publishOrDeliveryEligible: blockers.length === 0, blockers };
-      });
+          checks, publishOrDeliveryEligible: gate.allowed, blockers: gate.reasons };
+      }));
       return res.json({ source: 'live_database', totals: {
         datasets: rows.length, eligible: rows.filter(row => row.publishOrDeliveryEligible).length,
         blocked: rows.filter(row => !row.publishOrDeliveryEligible).length,
