@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
+import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -30,6 +31,62 @@ export function createDatasetProductRouter(prisma: PrismaClient, auth: express.R
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     if (user.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
     next();
+  });
+
+  router.get('/dashboard', async (_req, res) => {
+    try {
+      const datasets = await prisma.dataset.findMany({
+        orderBy: { updatedAt: 'desc' },
+        select: {
+          id: true, title: true, category: true, status: true, qualityScore: true, updatedAt: true,
+          productProfile: { include: { owner: { select: { id: true, name: true, email: true, status: true } } } },
+          productEvents: { where: { eventType: 'QUALITY_SLA_REVIEW' }, orderBy: { createdAt: 'desc' }, take: 1 },
+          rightsReviews: { select: { id: true, source: true, reviewedAt: true } },
+        },
+        take: 250,
+      });
+      const rows = datasets.map(dataset => {
+        const latest = dataset.productEvents[0];
+        const evidence = latest?.evidence && typeof latest.evidence === 'object' && !Array.isArray(latest.evidence)
+          ? latest.evidence as Record<string, unknown> : {};
+        const profile = dataset.productProfile;
+        const completeness = typeof evidence.completenessPct === 'number' ? evidence.completenessPct : null;
+        const qualityScore = typeof evidence.qualityScore === 'number' ? evidence.qualityScore : null;
+        const freshnessDate = typeof evidence.freshnessCheckedAt === 'string' ? new Date(evidence.freshnessCheckedAt) : null;
+        const checks = {
+          ownerAssigned: Boolean(profile?.owner && profile.owner.status === 'ACTIVE'),
+          completenessMet: profile && completeness !== null ? completeness >= profile.completenessTargetPct : null,
+          qualityMet: profile && qualityScore !== null ? qualityScore >= profile.qualityTargetScore : null,
+          freshnessMet: profile && freshnessDate && !Number.isNaN(freshnessDate.getTime())
+            ? Date.now() - freshnessDate.getTime() <= profile.freshnessSlaHours * 3600000 : null,
+          reviewRecorded: Boolean(latest),
+          rightsReviewCount: dataset.rightsReviews.length,
+        };
+        const blockers = [];
+        if (!profile) blockers.push('Missing product profile');
+        if (!checks.ownerAssigned) blockers.push('No active product owner');
+        if (!checks.reviewRecorded) blockers.push('Missing quality review');
+        if (checks.completenessMet === false) blockers.push('Completeness below target');
+        if (checks.qualityMet === false) blockers.push('Quality below target');
+        if (checks.freshnessMet === false) blockers.push('Freshness SLA missed');
+        if (checks.completenessMet === null && profile) blockers.push('Missing completeness evidence');
+        if (checks.qualityMet === null && profile) blockers.push('Missing quality evidence');
+        if (checks.freshnessMet === null && profile) blockers.push('Missing freshness evidence');
+        return { id: dataset.id, title: dataset.title, category: dataset.category, status: dataset.status,
+          owner: profile?.owner ? { id: profile.owner.id, name: profile.owner.name } : null,
+          targets: profile ? { freshnessSlaHours: profile.freshnessSlaHours, completenessTargetPct: profile.completenessTargetPct, qualityTargetScore: profile.qualityTargetScore } : null,
+          checks, publishOrDeliveryEligible: blockers.length === 0, blockers };
+      });
+      return res.json({ source: 'live_database', totals: {
+        datasets: rows.length, eligible: rows.filter(row => row.publishOrDeliveryEligible).length,
+        blocked: rows.filter(row => !row.publishOrDeliveryEligible).length,
+        missingOwner: rows.filter(row => !row.checks.ownerAssigned).length,
+        missingReview: rows.filter(row => !row.checks.reviewRecorded).length,
+      }, datasets: rows });
+    } catch (error) {
+      console.error('Dataset product dashboard failed', error);
+      return res.status(500).json({ error: 'Unable to load dataset product dashboard.' });
+    }
   });
 
   router.get('/', async (_req, res) => {
