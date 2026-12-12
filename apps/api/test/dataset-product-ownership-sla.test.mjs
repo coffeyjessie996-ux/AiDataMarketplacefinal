@@ -37,3 +37,10 @@ test('governance approval must be renewed after a quality review or profile chan
   assert.match(gates, /governanceDecision\.createdAt < profile\.updatedAt/);
   assert.match(gates, /missing verifiable HTTPS evidence references/);
 });
+
+
+test('governance approval scope must explicitly cover publication and buyer delivery', () => {
+  const gates = readFileSync(new URL('../src/services/dataset-product-gates.ts', import.meta.url), 'utf8');
+  assert.match(gates, /governanceDecision\.scope !== 'PUBLISH_AND_DELIVERY'/);
+  assert.match(route, /scope: z\.literal\('PUBLISH_AND_DELIVERY'\)/);
+});
