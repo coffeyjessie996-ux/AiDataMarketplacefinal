@@ -25,6 +25,7 @@ import { createAgentExchangeLifecycleRouter } from './routes/agentexchange-lifec
 import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
 import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
 import { createDatasetProductRouter } from './routes/dataset-products';
+import { createApiAccessRouter } from './routes/api-access';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
 import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/subscriptions';
@@ -263,6 +264,7 @@ app.use('/agentexchange-lifecycle', createAgentExchangeLifecycleRouter(prisma, r
 app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
 app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth));
 app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
+app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
 app.use('/subscriptions', createSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
