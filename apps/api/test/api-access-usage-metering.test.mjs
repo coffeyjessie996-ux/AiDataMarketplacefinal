@@ -11,6 +11,7 @@ test('API credentials store a hash and expose a one-time secret only at creation
   assert.match(schema, /model ApiCredential/);
   assert.match(schema, /keyHash\s+String\s+@unique/);
   assert.match(route, /createHash\('sha256'\)/);
+  assert.match(route, /Cache-Control', 'no-store'/);
   assert.match(route, /apiKey: secret/);
   assert.match(route, /Only key hashes are stored/);
   assert.doesNotMatch(route, /data:\s*\{[^}]*apiKey:/);
