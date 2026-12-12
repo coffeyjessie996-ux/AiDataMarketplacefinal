@@ -16,7 +16,7 @@ test('governance decisions have reviewer, scope, evidence and history', () => {
 });
 
 test('governance approval is mandatory for product eligibility', () => {
-  assert.match(gate, /No current governance-council approval is recorded/);
+  assert.match(gate, /No current governance approval explicitly covering publication and buyer delivery is recorded/);
   assert.match(route, /getDatasetProductGate\(prisma, dataset\.id\)/);
   assert.match(gate, /Governance approval predates the latest quality review/);
 });
