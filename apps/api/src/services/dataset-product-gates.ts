@@ -18,15 +18,24 @@ export async function getDatasetProductGate(prisma: PrismaClient, datasetId: str
       orderBy: { createdAt: 'desc' },
       select: { evidence: true, createdAt: true },
     }),
-    prisma.datasetGovernanceDecision.findFirst({ where: { datasetId }, orderBy: { createdAt: 'desc' }, select: { decision: true, scope: true } }),
+    prisma.datasetGovernanceDecision.findFirst({ where: { datasetId }, orderBy: { createdAt: 'desc' }, select: { decision: true, scope: true, createdAt: true } }),
   ]);
   const reasons: string[] = [];
   if (!profile) reasons.push('Product ownership and SLA profile is missing.');
   if (profile && (!profile.owner || profile.owner.status !== 'ACTIVE')) reasons.push('An active product owner is not assigned.');
   if (!latestReview) reasons.push('No evidence-backed quality review is recorded.');
   if (!governanceDecision || governanceDecision.decision !== 'APPROVED') reasons.push('No current governance-council approval is recorded; publication and delivery remain blocked.');
+  if (governanceDecision?.decision === 'APPROVED' && latestReview && governanceDecision.createdAt < latestReview.createdAt) {
+    reasons.push('Governance approval predates the latest quality review and must be renewed.');
+  }
+  if (governanceDecision?.decision === 'APPROVED' && profile && governanceDecision.createdAt < profile.updatedAt) {
+    reasons.push('Governance approval predates the latest product-profile change and must be renewed.');
+  }
   const evidence = latestReview?.evidence && typeof latestReview.evidence === 'object' && !Array.isArray(latestReview.evidence)
     ? latestReview.evidence as Record<string, unknown> : {};
+  const evidenceRefs = Array.isArray(evidence.evidenceRefs) ? evidence.evidenceRefs : [];
+  const hasEvidenceRefs = evidenceRefs.length > 0 && evidenceRefs.every(ref => typeof ref === 'string' && ref.startsWith('https://'));
+  if (latestReview && !hasEvidenceRefs) reasons.push('Latest quality review is missing verifiable HTTPS evidence references.');
   const completeness = typeof evidence.completenessPct === 'number' ? evidence.completenessPct : null;
   const quality = typeof evidence.qualityScore === 'number' ? evidence.qualityScore : null;
   const freshnessDate = typeof evidence.freshnessCheckedAt === 'string' ? new Date(evidence.freshnessCheckedAt) : null;
