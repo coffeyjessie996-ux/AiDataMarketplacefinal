@@ -7,6 +7,7 @@ const groups = [
     links: [
       ['Production factory', '/agent-factory'],
       ['Workforce dashboard', '/agents'],
+      ['Shared team memory', '/agents/memory'],
       ['Find paid work', '/agents/opportunities'],
       ['AgentExchange & work orders', '/agents/work-orders'],
       ['Security & bug bounty', '/agents/security'],
