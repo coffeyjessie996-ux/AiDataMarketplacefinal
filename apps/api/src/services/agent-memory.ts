@@ -59,7 +59,7 @@ export async function getAgentMemoryContext(
 ): Promise<AgentMemoryContext[]> {
   const rows = await prisma.agentTaskRun.findMany({
     where: {
-      status: 'COMPLETED',
+      status: { in: ['COMPLETED', 'FAILED'] },
       resultSummary: { not: null },
       NOT: { taskName: { contains: 'memory maintenance', mode: 'insensitive' } },
     },
