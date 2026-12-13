@@ -17,6 +17,8 @@ test('shared memory retrieval is bounded, cross-team, and does not require paid 
   assert.match(memory, /Math\.min\(10, limit\)/);
   assert.match(memory, /confidence/);
   assert.match(memory, /evidenceRefs/);
+  assert.match(memory, /row\.resultSummary \?\? row\.message/);
+  assert.match(memory, /status: \{ in: \['COMPLETED', 'FAILED'\] \}/);
   assert.doesNotMatch(memory, /from ['\"](?:openai|@.*vector|.*embedding)/i);
   assert.match(memory, /asHttpsUrlList/);
 });
