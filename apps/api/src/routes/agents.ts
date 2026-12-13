@@ -8,6 +8,7 @@ import { classifyCommercialQualification } from '../services/opportunity-qualifi
 import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
 import { technicalCapabilityFramework, technicalCapabilityDisclosure } from '../services/technical-capability-framework';
 import { getAgentMemoryContext } from '../services/agent-memory';
+import { finishAgentTask, startAgentTask } from '../services/agent-activity';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -201,11 +202,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     let failed = 0;
     let blockedByQuota = false;
     try {
-      const task = await prisma.agentTaskRun.create({
-        data: { agentName: 'Public-record research triage', agentType: 'ai_agent', taskName: 'Manually enrich Data Bank research', status: 'RUNNING', message: 'Authenticated manual research run started; maximum ten records.' },
-        select: { id: true },
-      });
-      taskId = task.id;
+      taskId = await startAgentTask(prisma, 'Public-record research triage', 'Manually enrich Data Bank research', 'ai_agent');
       const pending = await prisma.$queryRaw<Array<{
         id: string; source: string; sourceRecordId: string; supplierName: string | null;
         awardAmount: string | null; sourceUrl: string; payload: unknown;
@@ -218,10 +215,10 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         ORDER BY "retrievedAt" DESC
         LIMIT ${limit}
       `;
+      const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Enrich Data Bank public research records');
       for (const record of pending) {
         processed += 1;
         try {
-          const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Enrich Data Bank public research records');
           const result = await analyzePublicResearchRecord({
             source: record.source, sourceRecordId: record.sourceRecordId,
             supplierName: record.supplierName, awardAmount: record.awardAmount,
@@ -266,18 +263,21 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       const message = pending.length
         ? `Manual research run complete: ${saved} records analyzed, ${failed} failed. Provider quota fallback: ${blockedByQuota ? 'used' : 'not triggered'}. Maximum ten records per run. No outreach, publication, or payments.`
         : 'Manual research run found no unanalyzed Data Bank records.';
-      await prisma.agentTaskRun.update({ where: { id: taskId }, data: {
-        status: processed > 0 && failed === processed ? 'FAILED' : 'COMPLETED',
-        message, recordsFetched: processed, recordsSaved: saved, recordsFailed: failed, completedAt: new Date(),
-      } });
+      await finishAgentTask(prisma, taskId, processed > 0 && failed === processed ? 'FAILED' : 'COMPLETED', {
+        message, recordsFetched: processed, recordsSaved: saved, recordsFailed: failed,
+        lessons: ['Prior completed research analyses are context only; verify every current record against its source.'],
+        openItems: failed ? ['Review failed records and provider diagnostics before retrying.'] : [],
+        confidence: saved > 0 && failed === 0 ? 'evidence_based' : 'unverified',
+      });
       return res.json({ ok: failed === 0, taskId, processed, analyzed: saved, failed, perRunLimit: limit, blockedByQuota, message,
         note: 'Research triage only. It does not verify suppliers, create sales, send outreach, publish listings, or count as revenue.' });
     } catch (error) {
       console.error('Manual research enrichment could not complete', error);
-      if (taskId) await prisma.agentTaskRun.update({ where: { id: taskId }, data: {
-        status: 'FAILED', message: 'Manual research run failed before completion.', recordsFetched: processed,
-        recordsSaved: saved, recordsFailed: failed + 1, completedAt: new Date(),
-      } }).catch(() => undefined);
+      if (taskId) await finishAgentTask(prisma, taskId, 'FAILED', {
+        message: 'Manual research run failed before completion.', recordsFetched: processed,
+        recordsSaved: saved, recordsFailed: failed + 1, openItems: ['Inspect the failed run and retry only after the underlying issue is addressed.'],
+        confidence: 'unverified',
+      });
       return res.status(500).json({ error: 'Manual research run failed. Check the activity feed.' });
     }
   });
