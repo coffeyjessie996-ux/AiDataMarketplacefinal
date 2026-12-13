@@ -8,6 +8,7 @@ import { upsertResearchRecordPreservingAnalysis } from '../services/research-rec
 import { persistOpportunityScoutScan, type ScoutInput } from '../services/opportunity-scout';
 import { processQueuedAgentWorkOrder, verifyWorkerCredential } from '../services/agent-work-order-worker';
 import { scoreBuyerIntent } from '../services/buyer-intent';
+import { normalizeWorldBankNotices } from '../services/global-opportunity-intelligence';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -465,6 +466,64 @@ export function createCronRouter(prisma: PrismaClient) {
   });
 
 
+  // Global procurement intake from the World Bank's public Search API.
+  // The feed covers World Bank-financed projects across borrower countries; records
+  // remain research leads until the official notice, eligibility, and terms are checked.
+  router.get('/research/world-bank-opportunities', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled research is not configured: CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized scheduled research request.' });
+    const taskId = await startAgentTask(prisma, 'Global Procurement Scout', 'Collect World Bank-financed procurement notices worldwide');
+    const retrievedAt = new Date();
+    try {
+      const params = new URLSearchParams({
+        format: 'json', rows: '100', os: '0', srt: 'publication_date', order: 'desc', srce: 'both',
+        fl: 'id,url,notice_type,publication_date,project_ctry_name,project_id,project_name,bid_description,procurement_category,procurement_method,submission_deadline_date',
+      });
+      const response = await fetch('https://search.worldbank.org/api/v2/procnotices?' + params.toString(), {
+        headers: { accept: 'application/json', 'user-agent': 'Project-EVERYTHING/1.0 (public procurement research)' },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error('World Bank Search API returned HTTP ' + response.status);
+      const payload = await response.json() as unknown;
+      const notices = normalizeWorldBankNotices(payload);
+      if (!notices.length) throw new Error('World Bank Search API response contained no recognizable notice records; manual schema review required.');
+      let saved = 0;
+      for (const notice of notices) {
+        const sourcePayload = {
+          recordType: 'global_public_procurement_notice',
+          ...notice,
+          attribution: 'The World Bank: Procurement Notices (World Bank Group public dataset; CC BY 4.0). Verify source terms and notice details before reuse or bidding.',
+          sourceUrl: notice.url,
+          retrievedAt: retrievedAt.toISOString(),
+        };
+        await upsertResearchRecordPreservingAnalysis(prisma, {
+          source: 'worldbank_procurement',
+          sourceRecordId: notice.id,
+          supplierName: notice.buyer,
+          awardAmount: null,
+          sourceUrl: notice.url,
+          payload: sourcePayload,
+          retrievedAt,
+        });
+        saved += 1;
+      }
+      await finishAgentTask(prisma, taskId, 'COMPLETED', {
+        message: 'Global procurement intake saved ' + saved + ' World Bank-financed notices. Country, buyer, notice type and deadline remain subject to official verification.',
+        recordsFetched: notices.length, recordsSaved: saved, recordsFailed: 0,
+      });
+      return res.json({
+        ok: true, source: 'World Bank Procurement Notices Search API', coverage: 'World Bank-financed projects across borrower countries and regions',
+        retrievedAt: retrievedAt.toISOString(), fetched: notices.length, saved,
+        note: 'Public procurement research only. The World Bank dataset is listed as CC BY 4.0; attribution is retained. Verify each notice, current deadline, procurement rules, local eligibility and source terms on the official record. No bids, applications, emails or payments are sent.',
+      });
+    } catch (error) {
+      console.error('Global World Bank procurement intake failed', error);
+      await finishAgentTask(prisma, taskId, 'FAILED', { message: 'World Bank procurement intake failed or returned an unrecognized response; no success is recorded.', recordsFailed: 1 });
+      return res.status(502).json({ error: 'Global procurement intake failed. Existing opportunity history remains available.' });
+    }
+  });
+
   // Daily opportunity history snapshot. Public source metadata is retained only for internal
   // lead triage; this job never contacts employers, bids, applies, publishes or processes money.
   router.get('/opportunities/scout', opportunityScoutRateLimit, async (req, res) => {
@@ -475,7 +534,7 @@ export function createCronRouter(prisma: PrismaClient) {
     const startedAt = new Date();
     try {
       const researchRecords = await prisma.supplierResearchRecord.findMany({
-        where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities'] } },
+        where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities', 'worldbank_procurement'] } },
         orderBy: { retrievedAt: 'desc' }, take: 400,
         select: { source: true, sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true },
       });
@@ -487,22 +546,29 @@ export function createCronRouter(prisma: PrismaClient) {
         let parsed: URL;
         try { parsed = new URL(record.sourceUrl); } catch { continue; }
         const isSam = record.source === 'sam.gov_opportunities';
-        const allowedHosts = isSam ? ['sam.gov', 'www.sam.gov'] : ['grants.gov', 'www.grants.gov'];
+        const isWorldBank = record.source === 'worldbank_procurement';
+        const allowedHosts = isSam ? ['sam.gov', 'www.sam.gov']
+          : isWorldBank ? ['projects.worldbank.org', 'www.projects.worldbank.org']
+            : ['grants.gov', 'www.grants.gov'];
         if (parsed.protocol !== 'https:' || !allowedHosts.includes(parsed.hostname)) continue;
         const title = String(payload.title ?? payload.noticeTitle ?? 'Public opportunity').slice(0, 220);
-        const company = String(payload.department ?? payload.agencyName ?? 'U.S. public agency').slice(0, 160);
+        const company = String(payload.department ?? payload.agencyName ?? payload.buyer ?? (isWorldBank ? 'World Bank-financed implementing agency' : 'U.S. public agency')).slice(0, 160);
         const description = isSam
           ? `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. NAICS: ${String(payload.naicsCode ?? 'not stated')}. Set-aside: ${String(payload.setAside ?? 'not stated')}. Response deadline: ${String(payload.responseDeadline ?? 'check official notice')}.`
-          : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
+          : isWorldBank
+            ? String(payload.description ?? 'World Bank-financed procurement notice. Country, buyer, sector and deadline must be verified on the official notice.')
+            : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
+        const observedPostedAt = isWorldBank && typeof payload.publishedAt === 'string' && !Number.isNaN(Date.parse(payload.publishedAt))
+          ? new Date(payload.publishedAt).toISOString() : record.retrievedAt.toISOString();
         inputs.push({
-          id: record.sourceRecordId, source: isSam ? 'SAM.gov' : 'Grants.gov', title, company,
-          description, url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
-          compensation: isSam ? 'Contract value varies; see solicitation' : 'Grant amount varies; see notice',
-          type: isSam ? 'government-solicitation' : 'grant-opportunity',
+          id: record.sourceRecordId, source: isSam ? 'SAM.gov' : isWorldBank ? 'World Bank Procurement' : 'Grants.gov', title, company,
+          description, url: record.sourceUrl, postedAt: observedPostedAt,
+          compensation: isSam ? 'Contract value varies; see solicitation' : isWorldBank ? 'Contract value varies; see official notice' : 'Grant amount varies; see notice',
+          type: isSam || isWorldBank ? 'government-solicitation' : 'grant-opportunity',
         });
       }
 
-      const result = await persistOpportunityScoutScan(prisma, inputs, 2);
+      const result = await persistOpportunityScoutScan(prisma, inputs, 3);
       if (result.alreadyCompleted) {
         await finishAgentTask(prisma, taskId, 'COMPLETED', {
           message: 'Opportunity Scout already completed its snapshot for this UTC day; duplicate run skipped.',
@@ -511,7 +577,7 @@ export function createCronRouter(prisma: PrismaClient) {
         return res.json({ ok: true, skipped: true, ...result, note: 'A completed snapshot already exists for this UTC day. No duplicate observations were added.' });
       }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
-        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov and Grants.gov research records. ${sourceWarnings.join(' ')}`,
+        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov, Grants.gov and World Bank Procurement research records. ${sourceWarnings.join(' ')}`,
         recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
       });
       return res.json({

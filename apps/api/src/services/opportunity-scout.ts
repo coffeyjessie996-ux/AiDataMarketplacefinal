@@ -10,6 +10,14 @@ const themes: Array<{ category: string; terms: string[]; route: string; effort: 
   { category: 'Administrative support', terms: ['virtual assistant', 'transcription', 'administrative'], route: 'Apply for remote service work', effort: 'low' },
   { category: 'Government contracting', terms: ['solicitation', 'request for proposal', 'rfp', 'naics'], route: 'Check eligibility, registrations, set-aside and bid requirements', effort: 'high' },
   { category: 'Grant funding opportunities', terms: ['grant opportunity', 'grants.gov', 'grant funding', 'assistance listing'], route: 'Check applicant eligibility, matching requirements, deadlines and allowable costs', effort: 'high' },
+  { category: 'Construction & infrastructure', terms: ['construction', 'infrastructure', 'civil works', 'road', 'bridge', 'building', 'facility upgrade'], route: 'Check tender scope, local licensing, bonding, delivery partners and bid eligibility', effort: 'high' },
+  { category: 'Energy & utilities', terms: ['solar', 'renewable energy', 'electricity', 'power grid', 'battery storage', 'water utility', 'wastewater'], route: 'Check technical specifications, supplier eligibility and local delivery requirements', effort: 'high' },
+  { category: 'Agriculture & food systems', terms: ['agriculture', 'farming', 'irrigation', 'food security', 'livestock', 'crop', 'agri'], route: 'Check geographic delivery, supplier capacity, product standards and buyer requirements', effort: 'high' },
+  { category: 'Healthcare & life sciences', terms: ['healthcare', 'hospital', 'medical', 'health system', 'pharmaceutical', 'laboratory', 'public health'], route: 'Check regulated-service boundaries, privacy, certifications and procurement eligibility', effort: 'high' },
+  { category: 'Transport & logistics', terms: ['transport', 'logistics', 'port', 'airport', 'warehouse', 'freight', 'railway', 'supply chain'], route: 'Check operating geography, capacity, insurance and subcontracting requirements', effort: 'high' },
+  { category: 'Digital, data & technology', terms: ['software', 'information technology', 'data platform', 'cybersecurity', 'digital transformation', 'database', 'analytics', 'mapping'], route: 'Check technical deliverables, data rights, security requirements and capability fit', effort: 'medium' },
+  { category: 'Education & workforce', terms: ['education', 'school', 'university', 'training', 'workforce development', 'skills development'], route: 'Check required qualifications, delivery format, local partners and eligibility', effort: 'medium' },
+  { category: 'Manufacturing & industrial supply', terms: ['manufacturing', 'industrial equipment', 'machinery', 'factory', 'production line', 'industrial supply'], route: 'Check specifications, supplier authorizations, lead times and delivery geography', effort: 'high' },
 ];
 export function classifyScoutItem(item: ScoutInput) {
   const text = `${item.title} ${item.description} ${item.company}`.toLowerCase();

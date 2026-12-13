@@ -48,6 +48,10 @@
       "schedule": "30 0 * * *"
     },
     {
+      "path": "/api/cron/research/world-bank-opportunities",
+      "schedule": "30 1 * * *"
+    },
+    {
       "path": "/api/cron/opportunities/scout",
       "schedule": "15 2 * * *"
     },

@@ -1254,8 +1254,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           groups: [], sources: [
             { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Check current solicitation, registration and eligibility requirements on SAM.gov.' },
             { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Check applicant eligibility, deadlines and allowable costs on Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
+            { name: 'World Bank Procurement Notices', rights: 'official public procurement dataset; CC BY 4.0 attribution retained; internal research', termsUrl: 'https://datacatalog.worldbank.org/search/dataset/0037795/world-bank-procurement-notices', note: 'Worldwide borrower-country coverage for World Bank-financed projects. Verify the implementing agency, current deadline, procurement rules, local eligibility and source terms on the official notice. The dataset is public and listed under CC BY 4.0; attribution is required.' },
           ],
-          note: 'No completed scan is stored yet. The first scheduled scan will populate this dashboard.',
+          note: 'No completed scan is stored yet. The daily global scan will populate this dashboard after the next successful source collection.',
           updatedAt: null, scanId: null,
         });
       }
@@ -1309,8 +1310,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         sources: [
           { name: 'SAM.gov', rights: 'official API notices; internal research', termsUrl: 'https://open.gsa.gov/api/get-opportunities-public-api/', note: 'Previously collected official notices are sampled; verify solicitation terms, eligibility and current status at SAM.gov.' },
           { name: 'Grants.gov', rights: 'official public notices; internal research', termsUrl: 'https://www.grants.gov/api/terms-conditions', note: 'Previously collected official notices are sampled; verify applicant eligibility, deadlines and allowable costs at Grants.gov. This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.' },
+          { name: 'World Bank Procurement Notices', rights: 'official public procurement dataset; CC BY 4.0 attribution retained; internal research', termsUrl: 'https://datacatalog.worldbank.org/search/dataset/0037795/world-bank-procurement-notices', note: 'Worldwide borrower-country coverage for World Bank-financed projects. Verify the implementing agency, current deadline, procurement rules, local eligibility and source terms on the official notice. The dataset is public and listed under CC BY 4.0; attribution is required.' },
         ],
-        note: 'A listing is labeled persistent only after appearing in at least 3 dated scans spanning 7 or more days. This measures listing persistence, not repeat buyer demand, awards, contract wins, revenue or profit. No applications, bids, messages, or payments are sent.',
+        note: 'Coverage currently combines U.S. federal notices, grants and World Bank-financed procurement across borrower countries; it is a growing source network, not every national procurement feed. A listing is labeled persistent only after appearing in at least 3 dated scans spanning 7 or more days. This measures listing persistence, not repeat buyer demand, awards, contract wins, revenue or profit. No applications, bids, messages, or payments are sent.',
         updatedAt: scan.completedAt?.toISOString() ?? scan.startedAt.toISOString(),
         scanStartedAt: scan.startedAt.toISOString(),
       });
