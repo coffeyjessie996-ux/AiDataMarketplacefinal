@@ -24,7 +24,7 @@ test('product management records owner, measurable quality review, and scoped go
 test('revenue view distinguishes database paid order gross from cleared revenue', () => {
   assert.match(page, /Database PAID order gross/);
   assert.match(page, /Not settlement-confirmed or cleared revenue/);
-  assert.match(page, /processor settlement reconciliation/);
+  assert.match(page, /unavailableMetrics/);
   assert.match(page, /does not create prices, activate billing/);
 });
 
