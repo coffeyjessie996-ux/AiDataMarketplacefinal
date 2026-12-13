@@ -142,6 +142,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       taskId = await startAgentTask(prisma, definitions[job].name, definitions[job].task, 'ai_agent');
       let message = '';
       let recordsFetched = 0;
+      let lessons: string[] = ['Recompute current database counts for every run; historical counts are context, not current facts.'];
+      let decisions: string[] = [];
+      let openItems: string[] = [];
       if (job === 'research_opportunity_scan') {
         const [total, bySource, namedSuppliers] = await Promise.all([
           prisma.supplierResearchRecord.count(),
@@ -151,6 +154,13 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         recordsFetched = total;
         const sources = bySource.map((item) => `${item.source}: ${item._count._all}`).join('; ') || 'No saved source records';
         message = `Research scan complete. ${total} saved records; ${namedSuppliers} include a supplier name. Source breakdown: ${sources}. These are research records, not verified prospects or revenue.`;
+        lessons = [
+          'Saved public-record research is an intelligence input, not a verified supplier, buyer, or revenue opportunity.',
+          'A populated supplier name is only a lead field; verify identity, current activity, fit, and a lawful contact route before prospecting.',
+        ];
+        openItems = total > 0
+          ? ['Prioritize recent records with a source URL and a clear commercial fit; verify a small sample before scaling outreach.']
+          : ['Connect an authorized public source and confirm ingestion before treating the research pipeline as active.'];
       } else if (job === 'data_rights_audit') {
         const [datasets, listings, published, openAuctions] = await Promise.all([
           prisma.dataset.findMany({
@@ -167,6 +177,14 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         const unresolved = [...sourceNames].filter((source) => SOURCE_RIGHTS_POLICY[source]?.status !== 'commercial_reuse_approved');
         recordsFetched = datasets.length;
         message = `Rights audit complete. ${datasets.length} datasets, ${listings} listings, ${published} published datasets, ${openAuctions} open auctions. Tagged sources: ${[...sourceNames].join(', ') || 'none'}. Approved sources: ${approved.join(', ') || 'none'}. Unresolved or unregistered sources: ${unresolved.join(', ') || 'none'}. No data was published or changed.`;
+        lessons = [
+          'A source tag or successful ingestion does not establish commercial reuse rights.',
+          'Unresolved or unregistered source rights must remain a publication and delivery hold until documented review clears them.',
+        ];
+        if (unresolved.length) {
+          openItems = unresolved.map(source => `Obtain and record authoritative terms/licensing review for ${source} before commercial publication or delivery.`);
+          decisions = ['Do not publish or sell datasets that depend on unresolved or unregistered source rights.'];
+        }
       } else {
         const leadScope = isAdmin ? {} : { ownerId: user.id };
         const [supplierAndOtherLeads, externalBuyerLeads, byBuyerStage, demandSearchEvents] = await Promise.all([
@@ -178,10 +196,20 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         recordsFetched = supplierAndOtherLeads + externalBuyerLeads + demandSearchEvents;
         const stages = byBuyerStage.map((item) => `${item.stage}: ${item._count._all}`).join('; ') || 'No external buyer leads';
         message = `Buyer pipeline scan complete. ${externalBuyerLeads} external buyer leads; ${supplierAndOtherLeads} supplier/other leads; ${demandSearchEvents} buyer-demand search events. External buyer pipeline: ${stages}. Internal marketplace inquiries are excluded. Search events are not orders. No outreach was sent.`;
+        lessons = [
+          'Buyer-demand search activity is not a buyer inquiry, purchase order, paid order, or revenue.',
+          'Buyer intent and permission to contact are separate checks; only use a documented lawful contact route.',
+        ];
+        if (externalBuyerLeads === 0) {
+          openItems = ['Build a verified external buyer list from specific demand signals, then qualify need, budget, timing, decision-maker, and contact permission before outreach.'];
+        }
+        if (demandSearchEvents > 0) {
+          decisions = ['Treat demand-search events as discovery signals only; do not forecast them as orders or pipeline value.'];
+        }
       }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
         message, recordsFetched, recordsSaved: 0, recordsFailed: 0,
-        lessons: ['Recompute current database counts for every run; historical counts are context, not current facts.'],
+        lessons, decisions, openItems,
         confidence: 'evidence_based',
       });
       return res.json({ ok: true, taskId, agentId: job, message, note: 'Read-only analysis only. No external websites were accessed, no emails were sent, no listings were published, and no revenue was generated by this run.' });
