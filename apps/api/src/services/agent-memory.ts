@@ -108,8 +108,7 @@ export async function getAgentMemoryContext(
     };
   })
     .filter(item => item.memory.summary.length > 0 && (!hasQuery || item.relevance > 0))
-    .sort((a, b) => b.relevance - a.relevance || b.completedAt.localeCompare(a.completedAt))
-    .slice(0, Math.max(1, Math.min(10, limit)));
+    .sort((a, b) => b.relevance - a.relevance || b.completedAt.localeCompare(a.completedAt));
 
   // Repeated scheduled runs often produce identical summaries. Keep the newest
   // copy of each same-agent/same-task/same-summary memory so the context window
