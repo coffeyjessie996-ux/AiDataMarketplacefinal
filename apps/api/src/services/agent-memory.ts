@@ -77,6 +77,7 @@ export async function getAgentMemoryContext(
   });
 
   const query = `${agentName} ${taskName}`;
+  const hasQuery = tokens(query).size > 0;
   return rows.map(row => {
     const output = asObject(row.output);
     const rawMemory = asObject(output.memory);
@@ -106,7 +107,7 @@ export async function getAgentMemoryContext(
       memory,
     };
   })
-    .filter(item => item.memory.summary.length > 0)
+    .filter(item => item.memory.summary.length > 0 && (!hasQuery || item.relevance > 0))
     .sort((a, b) => b.relevance - a.relevance || b.completedAt.localeCompare(a.completedAt))
     .slice(0, Math.max(1, Math.min(10, limit)));
 }
