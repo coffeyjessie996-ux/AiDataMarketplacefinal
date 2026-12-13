@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import AgentWorkspaceNav from '../AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
@@ -57,7 +57,7 @@ export default function SharedAgentMemoryPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void load(query.trim());
   };
@@ -70,7 +70,7 @@ export default function SharedAgentMemoryPage() {
           <p style={{ color: '#60a5fa', letterSpacing: 2, fontSize: 12, fontWeight: 700 }}>WORKFORCE KNOWLEDGE</p>
           <h1 style={{ fontSize: 'clamp(30px, 5vw, 42px)', margin: '8px 0' }}>Shared Team Memory</h1>
           <p style={{ color: '#a8b6ca', lineHeight: 1.6, maxWidth: 820 }}>
-            Completed work is saved as reusable summaries, lessons, decisions, open items, and evidence references.
+            Past work is saved as reusable summaries, lessons, decisions, open items, and evidence references.
             Teams can retrieve relevant history before starting related work.
           </p>
         </header>
