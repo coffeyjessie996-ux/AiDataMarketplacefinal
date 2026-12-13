@@ -549,7 +549,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           const [workOrders, orders, subscriptions] = await Promise.all([
             prisma.agentWorkOrder.groupBy({ by: ['status'], _count: { _all: true } }),
             prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
-            prisma.subscription.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.marketplaceSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
           ]);
           output = {
             auditType,
