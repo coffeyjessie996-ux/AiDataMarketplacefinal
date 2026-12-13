@@ -83,7 +83,7 @@ export async function finishAgentTask(
           completedAt,
           resultSummary: memory.summary,
           output: { memory, outcome: {
-            recordsFetched: memory ? Math.max(0, Math.trunc(outcome.recordsFetched ?? 0)) : 0,
+            recordsFetched: Math.max(0, Math.trunc(outcome.recordsFetched ?? 0)),
             recordsSaved: Math.max(0, Math.trunc(outcome.recordsSaved ?? 0)),
             recordsFailed: Math.max(0, Math.trunc(outcome.recordsFailed ?? 0)),
           } } as any,
