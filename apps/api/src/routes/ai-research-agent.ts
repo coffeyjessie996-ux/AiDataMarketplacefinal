@@ -3,6 +3,7 @@ import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
 import { finishAgentTask, startAgentTask } from '../services/agent-activity';
+import { getAgentMemoryContext } from '../services/agent-memory';
 
 const MAX_RECORDS_PER_RUN = 10;
 
@@ -56,6 +57,7 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
       'ai_agent',
     );
 
+    const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Analyze new Data Bank records using AI');
     let processed = 0;
     let saved = 0;
     let failed = 0;
@@ -99,7 +101,7 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
             awardAmount: record.awardAmount?.toString() ?? null,
             sourceUrl: record.sourceUrl,
             payload: record.payload,
-          }, { skipOpenAi: blockedByQuota });
+          }, { skipOpenAi: blockedByQuota, memoryContext });
           if (researchResult.fallbackReason === 'provider_quota') blockedByQuota = true;
           const analysisMetadata = {
             ...researchResult.analysis,
@@ -166,6 +168,9 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
         recordsFetched: processed,
         recordsSaved: saved,
         recordsFailed: failed,
+        lessons: failed ? ['Review the recorded provider or persistence failure before repeating the same processing path.'] : ['Use prior completed research patterns only as context; validate every current claim against its source.'],
+        openItems: failureDetails.slice(0, 3),
+        confidence: saved > 0 && failed === 0 ? 'evidence_based' : 'unverified',
       });
       return res.json({
         ok: failed === 0,
