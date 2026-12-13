@@ -57,7 +57,7 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
       'ai_agent',
     );
 
-    const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Analyze new Data Bank records using AI');
+    const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Analyze new Data Bank records using AI').catch(() => []);
     let processed = 0;
     let saved = 0;
     let failed = 0;
