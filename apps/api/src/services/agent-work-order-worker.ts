@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { buildAgentMemory, getAgentMemoryContext } from './agent-memory';
 import { z } from 'zod';
 import { getWorkSkillProfile } from './agent-workforce-skills';
 
@@ -118,6 +119,8 @@ export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrde
   const order = await prisma.agentWorkOrder.findUnique({ where: { id: workOrderId } });
   if (!order || order.status !== 'IN_PROGRESS') throw new Error('The claimed work order is no longer in progress.');
   const skillProfile = getWorkSkillProfile(order.serviceType, order.title, order.scope);
+  const memoryContext = await getAgentMemoryContext(prisma, skillProfile.team, order.title, 5);
+  const memoryBrief = memoryContext.map(item => ({ team: item.agentName, task: item.taskName, summary: item.memory.summary, lessons: item.memory.lessons, decisions: item.memory.decisions, confidence: item.memory.confidence }));
   const evidence = JSON.stringify({ title: order.title, buyerScope: order.scope, suppliedEvidence: order.sourceEvidence, serviceType: order.serviceType });
   if (evidence.length > 12000) throw new Error('Approved work order evidence exceeds the safe worker input limit; reduce scope before retrying.');
   const isSecurity = order.serviceType === 'CYBERSECURITY_REVIEW';
@@ -129,6 +132,7 @@ export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrde
     `Quality requirements: ${skillProfile.qualityChecks.join(' ')}.`,
     `Capability status: ${skillProfile.capabilityStatus}. Do not claim certification, independent validation, or tool access.`,
     `Restrictions: ${skillProfile.restrictions.join(' ')}.`,
+    `Shared prior-work memory (context only; may be stale or unverified; current approved scope and supplied evidence always take precedence): ${JSON.stringify(memoryBrief).slice(0, 3500)}.`,
     isSecurity ? 'SECURITY REPORT STANDARD: Structure the deliverable as executive summary; authorization and scope; evidence reviewed; methodology actually performed; findings (each with unique ID, affected asset/version, severity, confidence, exact supplied evidence, impact, safe reproduction steps only when already evidenced, and remediation); limitations; and a responsible-disclosure draft. Do not invent a vulnerability, CVSS vector, affected version, exploitability, reproduction, or impact. If no vulnerability is confirmed by supplied evidence, say no confirmed finding was established; do not say the target is secure. Redact secrets, tokens, credentials, and personal data. Do not include exploit payloads or instructions for destructive access.' : '',
     'Execution mode is draft from supplied evidence only. If the requested work requires unavailable tools, state that limitation and provide a safe implementation plan instead of pretending to execute it.',
   ].filter(Boolean).join(' ');
@@ -168,9 +172,30 @@ export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrde
         note: qa.issues.join('; ').slice(0, 1800) || 'Independent AI quality review completed. Human review remains required before delivery.',
       },
     });
-    await tx.agentTaskRun.updateMany({
+    const completedAt = new Date();
+    const taskSummary = `Work order ${order.id} completed as ${status}. QA checks: ${qa.checks.join('; ').slice(0, 500)}. Human review remains required before delivery.`;
+    const memory = buildAgentMemory({
+      message: taskSummary,
+      lessons: qa.issues.slice(0, 6),
+      openItems: ['Human review and acceptance are still required before any customer delivery.'],
+      confidence: 'unverified',
+    }, completedAt);
+    const taskUpdate = await tx.agentTaskRun.updateMany({
       where: { id: taskRunId, status: 'RUNNING' },
-      data: { status: 'COMPLETED', message: `${status}: ${qa.checks.join('; ').slice(0, 350)}`, recordsFetched: 1, recordsSaved: 1, recordsFailed: 0, completedAt: new Date() },
+      data: {
+        status: 'COMPLETED', message: taskSummary.slice(0, 500),
+        recordsFetched: 1, recordsSaved: 1, recordsFailed: 0, completedAt,
+        resultSummary: memory.summary,
+        output: { memory, qa: { status, checks: qa.checks, issues: qa.issues } } as any,
+      },
+    });
+    if (taskUpdate.count !== 1) throw new Error('The task run was no longer RUNNING when memory was saved.');
+    await tx.agentTaskEvent.create({
+      data: {
+        taskId: taskRunId, actorRole: skillProfile.team, eventType: 'MEMORY_SAVED',
+        note: 'Specialist work summary, QA findings, and human-review handoff saved to shared memory.',
+        payload: { memory } as any,
+      },
     });
   });
   return { workOrderId: order.id, status, issues: qa.issues, checks: qa.checks };
