@@ -6,6 +6,7 @@ import { SOURCE_RIGHTS_POLICY } from '../services/source-rights';
 import { analyzePublicResearchRecord } from '../services/ai-research-agent';
 import { classifyCommercialQualification } from '../services/opportunity-qualification';
 import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
+import { technicalCapabilityFramework, technicalCapabilityDisclosure } from '../services/technical-capability-framework';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -46,6 +47,8 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     executiveCouncil,
     specialistTeams,
     workSkillProfiles: getAllWorkSkillProfiles(),
+    technicalCapabilityFramework,
+    technicalCapabilityDisclosure,
     capabilityDisclosure: { configuredProfiles: getAllWorkSkillProfiles().length, specialistTeams: specialistTeams.length, status: 'configured_not_independently_certified', executionMode: 'draft_from_supplied_evidence', note: 'The catalog describes configured task profiles, not independently tested credentials or proof of external tool access. Work requiring browsing, file mutation, software deployment, customer account access, or third-party actions remains unavailable unless a supported connector is separately enabled and approved.' },
     operatingAuthority: {
       status: 'OWNER_AUTHORIZED_BOUNDED_EXTERNAL_OPERATIONS',
