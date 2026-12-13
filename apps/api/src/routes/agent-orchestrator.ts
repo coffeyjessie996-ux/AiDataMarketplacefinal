@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
+import { buildAgentMemory, getAgentMemoryContext } from '../services/agent-memory';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -409,6 +410,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         }
         const input = candidate.input && typeof candidate.input === 'object' && !Array.isArray(candidate.input)
           ? candidate.input as Record<string, unknown> : {};
+        const memoryContext = await getAgentMemoryContext(prisma, candidate.assignedRoleName || candidate.agentName, candidate.taskName, 5);
         const auditType = auditForRole(candidate.assignedRoleName || candidate.agentName, input);
         let output: Record<string, unknown>;
         if (auditType === 'research_opportunity_scan') {
@@ -568,16 +570,33 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           throw new Error('No safe zero-cost executor is registered for this specialist role. Add a supported auditType or leave the task queued for a capable worker.');
         }
         const evidenceUrl = 'https://aidatamarketplacefinal.vercel.app/agent-orchestrator/tasks/' + encodeURIComponent(candidate.id);
+        const completedAt = new Date();
         const summary = 'Completed ' + auditType + ' using read-only production database evidence and bounded analysis templates. No external actions or model API calls were made.';
+        const memory = buildAgentMemory({
+          message: summary,
+          lessons: ['Use prior audit history to maintain continuity, but recompute all live counts and recheck current evidence on every run.'],
+          openItems: [],
+          evidenceRefs: [evidenceUrl],
+          confidence: 'evidence_based',
+        }, completedAt);
         await prisma.$transaction(async tx => {
           await tx.agentTaskRun.update({ where: { id: candidate.id }, data: {
-            status: 'COMPLETED', completedAt: new Date(), resultSummary: summary,
-            output: { ...output, executedAt: new Date().toISOString(), executionMode: 'zero_cost_read_only_database_audit' } as any,
+            status: 'COMPLETED', completedAt, resultSummary: summary,
+            output: {
+              ...output, memory,
+              priorMemoryTaskIds: memoryContext.map(item => item.sourceTaskId),
+              executedAt: completedAt.toISOString(), executionMode: 'zero_cost_read_only_database_audit',
+            } as any,
             evidenceRefs: [evidenceUrl] as any, recordsFetched: 1, recordsSaved: 0, recordsFailed: 0,
           } });
           await tx.agentTaskEvent.create({ data: {
             taskId: candidate.id, actorRole: 'worker', eventType: 'WORKER_COMPLETED',
             note: summary, payload: { auditType, executionMode: 'zero_cost_read_only_database_audit' } as any,
+          } });
+          await tx.agentTaskEvent.create({ data: {
+            taskId: candidate.id, actorRole: 'agent_memory', eventType: 'MEMORY_SAVED',
+            note: 'Specialist audit result and evidence reference saved to shared workforce memory.',
+            payload: { memory, priorMemoryTaskIds: memoryContext.map(item => item.sourceTaskId) } as any,
           } });
         });
         results.push({ taskId: candidate.id, status: 'COMPLETED', auditType, output });
