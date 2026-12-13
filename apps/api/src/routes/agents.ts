@@ -216,7 +216,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         ORDER BY "retrievedAt" DESC
         LIMIT ${limit}
       `;
-      const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Enrich Data Bank public research records');
+      const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Enrich Data Bank public research records').catch(() => []);
       for (const record of pending) {
         processed += 1;
         try {
@@ -269,6 +269,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         lessons: ['Prior completed research analyses are context only; verify every current record against its source.'],
         openItems: failed ? ['Review failed records and provider diagnostics before retrying.'] : [],
         confidence: saved > 0 && failed === 0 ? 'evidence_based' : 'unverified',
+        evidenceRefs: pending.slice(0, 12).map(record => record.sourceUrl),
       });
       return res.json({ ok: failed === 0, taskId, processed, analyzed: saved, failed, perRunLimit: limit, blockedByQuota, message,
         note: 'Research triage only. It does not verify suppliers, create sales, send outreach, publish listings, or count as revenue.' });
