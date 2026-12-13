@@ -558,9 +558,11 @@ export function createCronRouter(prisma: PrismaClient) {
           : isWorldBank
             ? String(payload.description ?? 'World Bank-financed procurement notice. Country, buyer, sector and deadline must be verified on the official notice.')
             : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
+        const observedPostedAt = isWorldBank && typeof payload.publishedAt === 'string' && !Number.isNaN(Date.parse(payload.publishedAt))
+          ? new Date(payload.publishedAt).toISOString() : record.retrievedAt.toISOString();
         inputs.push({
           id: record.sourceRecordId, source: isSam ? 'SAM.gov' : isWorldBank ? 'World Bank Procurement' : 'Grants.gov', title, company,
-          description, url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
+          description, url: record.sourceUrl, postedAt: observedPostedAt,
           compensation: isSam ? 'Contract value varies; see solicitation' : isWorldBank ? 'Contract value varies; see official notice' : 'Grant amount varies; see notice',
           type: isSam || isWorldBank ? 'government-solicitation' : 'grant-opportunity',
         });
