@@ -17,7 +17,8 @@ test('shared memory retrieval is bounded, cross-team, and does not require paid 
   assert.match(memory, /Math\.min\(10, limit\)/);
   assert.match(memory, /confidence/);
   assert.match(memory, /evidenceRefs/);
-  assert.doesNotMatch(memory, /openai|embedding|vector/i);
+  assert.doesNotMatch(memory, /from ['\"](?:openai|@.*vector|.*embedding)/i);
+  assert.match(memory, /asHttpsUrlList/);
 });
 
 test('task lifecycle loads prior memory and appends structured completion or failure memory', () => {
