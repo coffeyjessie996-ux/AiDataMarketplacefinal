@@ -534,7 +534,7 @@ export function createCronRouter(prisma: PrismaClient) {
     const startedAt = new Date();
     try {
       const researchRecords = await prisma.supplierResearchRecord.findMany({
-        where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities'] } },
+        where: { source: { in: ['sam.gov_opportunities', 'grants.gov_opportunities', 'worldbank_procurement'] } },
         orderBy: { retrievedAt: 'desc' }, take: 400,
         select: { source: true, sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true },
       });
@@ -546,22 +546,27 @@ export function createCronRouter(prisma: PrismaClient) {
         let parsed: URL;
         try { parsed = new URL(record.sourceUrl); } catch { continue; }
         const isSam = record.source === 'sam.gov_opportunities';
-        const allowedHosts = isSam ? ['sam.gov', 'www.sam.gov'] : ['grants.gov', 'www.grants.gov'];
+        const isWorldBank = record.source === 'worldbank_procurement';
+        const allowedHosts = isSam ? ['sam.gov', 'www.sam.gov']
+          : isWorldBank ? ['projects.worldbank.org', 'www.projects.worldbank.org']
+            : ['grants.gov', 'www.grants.gov'];
         if (parsed.protocol !== 'https:' || !allowedHosts.includes(parsed.hostname)) continue;
         const title = String(payload.title ?? payload.noticeTitle ?? 'Public opportunity').slice(0, 220);
-        const company = String(payload.department ?? payload.agencyName ?? 'U.S. public agency').slice(0, 160);
+        const company = String(payload.department ?? payload.agencyName ?? payload.buyer ?? (isWorldBank ? 'World Bank-financed implementing agency' : 'U.S. public agency')).slice(0, 160);
         const description = isSam
           ? `Solicitation ${String(payload.solicitationNumber ?? record.sourceRecordId)}. NAICS: ${String(payload.naicsCode ?? 'not stated')}. Set-aside: ${String(payload.setAside ?? 'not stated')}. Response deadline: ${String(payload.responseDeadline ?? 'check official notice')}.`
-          : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
+          : isWorldBank
+            ? String(payload.description ?? 'World Bank-financed procurement notice. Country, buyer, sector and deadline must be verified on the official notice.')
+            : `Grant opportunity ${String(payload.opportunityNumber ?? record.sourceRecordId)}. Status: ${String(payload.status ?? 'check official notice')}. Closing date: ${String(payload.closeDate ?? 'check official notice')}.`;
         inputs.push({
-          id: record.sourceRecordId, source: isSam ? 'SAM.gov' : 'Grants.gov', title, company,
+          id: record.sourceRecordId, source: isSam ? 'SAM.gov' : isWorldBank ? 'World Bank Procurement' : 'Grants.gov', title, company,
           description, url: record.sourceUrl, postedAt: record.retrievedAt.toISOString(),
-          compensation: isSam ? 'Contract value varies; see solicitation' : 'Grant amount varies; see notice',
-          type: isSam ? 'government-solicitation' : 'grant-opportunity',
+          compensation: isSam ? 'Contract value varies; see solicitation' : isWorldBank ? 'Contract value varies; see official notice' : 'Grant amount varies; see notice',
+          type: isSam || isWorldBank ? 'government-solicitation' : 'grant-opportunity',
         });
       }
 
-      const result = await persistOpportunityScoutScan(prisma, inputs, 2);
+      const result = await persistOpportunityScoutScan(prisma, inputs, 3);
       if (result.alreadyCompleted) {
         await finishAgentTask(prisma, taskId, 'COMPLETED', {
           message: 'Opportunity Scout already completed its snapshot for this UTC day; duplicate run skipped.',
@@ -570,7 +575,7 @@ export function createCronRouter(prisma: PrismaClient) {
         return res.json({ ok: true, skipped: true, ...result, note: 'A completed snapshot already exists for this UTC day. No duplicate observations were added.' });
       }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
-        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov and Grants.gov research records. ${sourceWarnings.join(' ')}`,
+        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov, Grants.gov and World Bank Procurement research records. ${sourceWarnings.join(' ')}`,
         recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
       });
       return res.json({
