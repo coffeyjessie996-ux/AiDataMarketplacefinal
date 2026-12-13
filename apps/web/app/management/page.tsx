@@ -117,7 +117,7 @@ export default function ManagementPage() {
     try {
       const response = await fetch(`${API}/dataset-products/${encodeURIComponent(selected.id)}/reviews`, {
         method: 'POST', headers: headers(),
-        body: JSON.stringify({ completenessPct: Number(reviewCompleteness), qualityScore: Number(reviewQuality), ...(freshnessDate ? { freshnessCheckedAt: new Date(freshnessDate).toISOString() } : {}), note: reviewNote, evidenceRefs: [reviewEvidence] }),
+        body: JSON.stringify({ completenessPct: Number(reviewCompleteness), qualityScore: Number(reviewQuality), freshnessCheckedAt: new Date(freshnessDate).toISOString(), note: reviewNote, evidenceRefs: [reviewEvidence] }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not record quality review.');
@@ -221,7 +221,7 @@ export default function ManagementPage() {
                   <p style={muted}>Enter measurements from an actual inspection. Do not estimate or use placeholder evidence.</p>
                   <label style={muted}>Measured completeness (%)</label><input style={{ ...field, margin: '6px 0 12px' }} type="number" min="0" max="100" step="0.1" value={reviewCompleteness} onChange={e => setReviewCompleteness(e.target.value)} required />
                   <label style={muted}>Measured quality score (0–100)</label><input style={{ ...field, margin: '6px 0 12px' }} type="number" min="0" max="100" value={reviewQuality} onChange={e => setReviewQuality(e.target.value)} required />
-                  <label style={muted}>Freshness checked at (optional)</label><input style={{ ...field, margin: '6px 0 12px' }} type="datetime-local" value={freshnessDate} onChange={e => setFreshnessDate(e.target.value)} />
+                  <label style={muted}>Freshness checked at</label><input style={{ ...field, margin: '6px 0 12px' }} type="datetime-local" value={freshnessDate} onChange={e => setFreshnessDate(e.target.value)} required />
                   <label style={muted}>Review note</label><textarea style={{ ...field, margin: '6px 0 12px', minHeight: 76 }} value={reviewNote} onChange={e => setReviewNote(e.target.value)} minLength={3} maxLength={1000} required />
                   <label style={muted}>HTTPS evidence URL</label><input style={{ ...field, margin: '6px 0 12px' }} type="url" placeholder="https://…" value={reviewEvidence} onChange={e => setReviewEvidence(e.target.value)} required />
                   <button style={button} disabled={busy !== ''}>{busy === 'review' ? 'Recording…' : 'Record measured review'}</button>
