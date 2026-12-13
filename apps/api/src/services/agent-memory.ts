@@ -30,7 +30,7 @@ function asObject(value: unknown): Record<string, unknown> {
 
 function asStringList(value: unknown, max = 8): string[] {
   return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string').slice(0, max)
+    ? value.filter((item): item is string => typeof item === 'string').slice(0, max).map(item => item.slice(0, 1000))
     : [];
 }
 
@@ -66,13 +66,12 @@ export async function getAgentMemoryContext(
   const rows = await prisma.agentTaskRun.findMany({
     where: {
       status: { in: ['COMPLETED', 'FAILED'] },
-      resultSummary: { not: null },
-      NOT: { taskName: { contains: 'memory maintenance', mode: 'insensitive' } },
+            NOT: { taskName: { contains: 'memory maintenance', mode: 'insensitive' } },
     },
     orderBy: { completedAt: 'desc' },
     take: 150,
     select: {
-      id: true, agentName: true, taskName: true, resultSummary: true,
+      id: true, agentName: true, taskName: true, message: true, resultSummary: true,
       output: true, evidenceRefs: true, completedAt: true,
     },
   });
@@ -83,7 +82,7 @@ export async function getAgentMemoryContext(
     const rawMemory = asObject(output.memory);
     const summary = typeof rawMemory.summary === 'string'
       ? rawMemory.summary
-      : row.resultSummary ?? '';
+      : row.resultSummary ?? row.message ?? '';
     const memory: MemoryPayload = {
       version: 1,
       visibility: 'shared',
