@@ -410,7 +410,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         }
         const input = candidate.input && typeof candidate.input === 'object' && !Array.isArray(candidate.input)
           ? candidate.input as Record<string, unknown> : {};
-        const memoryContext = await getAgentMemoryContext(prisma, candidate.assignedRoleName || candidate.agentName, candidate.taskName, 5);
+        const memoryContext = await getAgentMemoryContext(prisma, candidate.assignedRoleName || candidate.agentName, candidate.taskName, 5).catch(error => { console.warn('Shared memory unavailable; continuing without it.', error); return []; });
         const auditType = auditForRole(candidate.assignedRoleName || candidate.agentName, input);
         let output: Record<string, unknown>;
         if (auditType === 'research_opportunity_scan') {
