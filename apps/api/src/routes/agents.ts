@@ -7,6 +7,7 @@ import { analyzePublicResearchRecord } from '../services/ai-research-agent';
 import { classifyCommercialQualification } from '../services/opportunity-qualification';
 import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
 import { technicalCapabilityFramework, technicalCapabilityDisclosure } from '../services/technical-capability-framework';
+import { getAgentMemoryContext } from '../services/agent-memory';
 
 type AuthReq = express.Request & { user?: User };
 const agentJobs = ['research_opportunity_scan', 'data_rights_audit', 'buyer_pipeline_audit'] as const;
@@ -37,6 +38,23 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
     }
     next();
   };
+
+  router.get('/memory', requireAgentRole, async (req, res) => {
+    try {
+      const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 180) : '';
+      const memories = await getAgentMemoryContext(prisma, 'Project EVERYTHING shared workforce', search || 'recent completed work and team learnings', 10);
+      return res.json({
+        source: 'completed_agent_task_history',
+        retrieval: 'keyword relevance plus recency; no paid embeddings',
+        count: memories.length,
+        memories,
+        note: 'Shared memory contains task summaries and evidence references. Confidence labels and completion dates are retained; old or unverified notes must be checked before reuse.',
+      });
+    } catch (error) {
+      console.error('Shared agent memory retrieval failed', error);
+      return res.status(500).json({ error: 'Unable to load shared workforce memory.' });
+    }
+  });
 
   router.get('/catalog', requireAgentRole, (_req, res) => res.json({
     agents: [
@@ -203,11 +221,12 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       for (const record of pending) {
         processed += 1;
         try {
+          const memoryContext = await getAgentMemoryContext(prisma, 'Public-record research triage', 'Enrich Data Bank public research records');
           const result = await analyzePublicResearchRecord({
             source: record.source, sourceRecordId: record.sourceRecordId,
             supplierName: record.supplierName, awardAmount: record.awardAmount,
             sourceUrl: record.sourceUrl, payload: record.payload,
-          }, { skipOpenAi: blockedByQuota });
+          }, { skipOpenAi: blockedByQuota, memoryContext });
           if (result.fallbackReason === 'provider_quota') blockedByQuota = true;
           const metadata = {
             ...result.analysis, analysisMethod: result.analysisMethod,
