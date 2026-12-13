@@ -369,6 +369,11 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         'data & spreadsheet operations': 'data_quality_audit',
         'innovation & growth agent': 'innovation_signal_audit',
         'innovation & growth': 'innovation_signal_audit',
+        'revenue & monetization': 'monetization_strategy',
+        'monetization strategy specialist': 'monetization_strategy',
+        'pricing & packaging specialist': 'pricing_packaging',
+        'daas/aaas product design specialist': 'daas_aaas_product_design',
+        'recurring revenue specialist': 'recurring_revenue',
       };
       return requested || roleMap[roleKey] || '';
     };
@@ -470,11 +475,100 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
             prisma.supplierResearchRecord.count(), prisma.lead.count(), prisma.dataset.count(), prisma.order.count(), prisma.agentTaskRun.count(),
           ]);
           output = { auditType, researchRecords, leads, datasets, orders, taskRuns, revenueStatus: 'NOT_INFERRED_FROM_RECORD_COUNTS' };
+        } else if (auditType === 'monetization_strategy') {
+          const [orders, workOrders, leads, datasets] = await Promise.all([
+            prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.agentWorkOrder.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.lead.count(),
+            prisma.dataset.count(),
+          ]);
+          output = {
+            auditType,
+            evidenceSnapshot: {
+              ordersByStatus: orders.map(row => ({ status: row.status, count: row._count._all })),
+              workOrdersByStatus: workOrders.map(row => ({ status: row.status, count: row._count._all })),
+              leadRecords: leads,
+              datasetRecords: datasets,
+            },
+            recommendedFirstOffer: {
+              name: 'Spreadsheet and materials-tracking cleanup pilot',
+              buyerProblem: 'Disorganized inventory, materials, scheduling, or production spreadsheets.',
+              deliverable: 'A cleaned and documented spreadsheet, exception list, and handoff notes using buyer-authorized files.',
+              qualificationRequired: ['Buyer confirms the problem and supplies authorized, non-sensitive sample files.', 'Scope, deadline, acceptance criteria, and payment terms are agreed in writing.', 'Delivery effort and direct costs are estimated before quoting.'],
+              reason: 'A scoped service pilot does not depend on unverified third-party data redistribution rights.',
+            },
+            channelOptions: ['One-time paid pilot', 'Repeat spreadsheet maintenance', 'Monthly operations-data support retainer'],
+            deferredOptions: ['Do not sell or redistribute datasets until source rights and buyer permissions are documented.', 'Do not promise API or predictive-score performance without measured readiness evidence.'],
+            pricingStatus: 'NOT_VALIDATED',
+            buyerDemandStatus: 'NOT_VERIFIED_BY_DATABASE_COUNTS',
+            revenueStatus: 'NOT_INFERRED_FROM_PIPELINE_OR_ORDER_STATUS',
+          };
+        } else if (auditType === 'pricing_packaging') {
+          const [workOrders, orders] = await Promise.all([
+            prisma.agentWorkOrder.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+          ]);
+          output = {
+            auditType,
+            evidenceSnapshot: {
+              workOrdersByStatus: workOrders.map(row => ({ status: row.status, count: row._count._all })),
+              ordersByStatus: orders.map(row => ({ status: row.status, count: row._count._all })),
+            },
+            draftPackages: [
+              { name: 'Fixed-scope pilot', unit: 'one agreed deliverable', price: null, requiredInputs: ['verified task scope', 'estimated labor hours', 'direct costs', 'acceptance criteria'], status: 'DRAFT_NOT_A_QUOTE' },
+              { name: 'Repeat support', unit: 'defined monthly hours or deliverables', price: null, requiredInputs: ['pilot delivery history', 'monthly workload', 'support limits', 'response expectations'], status: 'DRAFT_NOT_A_QUOTE' },
+              { name: 'Data/API subscription', unit: 'measured usage and support tier', price: null, requiredInputs: ['verified source rights', 'freshness and quality measures', 'usage forecast', 'hosting and support costs'], status: 'BLOCKED_PENDING_READINESS' },
+            ],
+            priceFloorFormula: 'verified labor hours × approved labor rate + direct delivery costs + payment fees + support/dispute allowance',
+            missingPricingInputs: ['actual delivery hours', 'approved labor rate', 'direct costs', 'payment fees', 'support burden', 'buyer willingness-to-pay evidence'],
+            pricingStatus: 'NOT_VALIDATED_NO_LIVE_PRICE_CHANGED',
+            rule: 'Do not turn this worksheet into a binding quote or change a live listing price without explicit approval.',
+          };
+        } else if (auditType === 'daas_aaas_product_design') {
+          const datasets = await prisma.dataset.findMany({ select: { status: true, tags: true } });
+          const listings = await prisma.listing.count();
+          const byStatus: Record<string, number> = {};
+          const sourceTags = new Set<string>();
+          for (const dataset of datasets) {
+            byStatus[dataset.status] = (byStatus[dataset.status] || 0) + 1;
+            for (const tag of dataset.tags) if (tag.startsWith('source:')) sourceTags.add(tag.slice(7));
+          }
+          output = {
+            auditType,
+            evidenceSnapshot: { datasetCount: datasets.length, listings, datasetsByStatus: byStatus, taggedSources: [...sourceTags] },
+            productCandidates: [
+              { name: 'Operations and materials tracking dataset', delivery: 'CSV/XLSX or buyer-authorized API', readiness: 'REQUIRES_ROW_LEVEL_QUALITY_AND_SOURCE_RIGHTS_REVIEW' },
+              { name: 'Weather and operational impact intelligence', delivery: 'Timestamped source-backed brief or feed', readiness: 'REQUIRES_CURRENT_SOURCE_FRESHNESS_AND_REUSE_RIGHTS_REVIEW' },
+              { name: 'Predictive scores and benchmarks', delivery: 'Versioned score with methodology and confidence documentation', readiness: 'REQUIRES_VALIDATION_DATA_AND_MEASURED_MODEL_PERFORMANCE' },
+            ],
+            releaseGates: ['documented commercial source and redistribution rights', 'buyer permissions and lawful purpose', 'row-level quality, provenance, completeness, and freshness checks', 'privacy and security review', 'delivery SLA and support cost measurement', 'API authentication, metering, quotas, and entitlements before API sale'],
+            rightsStatus: 'NOT_CERTIFIED_BY_THIS_AUDIT',
+            launchRecommendation: 'Do not publish, sell, or deliver a data/API product until every applicable release gate is evidenced and approved.',
+          };
+        } else if (auditType === 'recurring_revenue') {
+          const [workOrders, orders, subscriptions] = await Promise.all([
+            prisma.agentWorkOrder.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+            prisma.marketplaceSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+          ]);
+          output = {
+            auditType,
+            evidenceSnapshot: {
+              workOrdersByStatus: workOrders.map(row => ({ status: row.status, count: row._count._all })),
+              ordersByStatus: orders.map(row => ({ status: row.status, count: row._count._all })),
+              subscriptionsByStatus: subscriptions.map(row => ({ status: row.status, count: row._count._all })),
+            },
+            pilotToRetainerPath: ['Agree a fixed-scope pilot and acceptance test.', 'Record actual delivery time, direct costs, rework, and buyer feedback.', 'Offer a repeat cadence only when the buyer confirms an ongoing need.', 'Define monthly deliverables, service limits, response times, cancellation, and renewal terms.', 'Review usage, customer outcomes, support burden, and settled payments before renewal.'],
+            metricsToTrack: ['contracted recurring value', 'processor-settled recurring cash', 'renewal rate with cohort and period defined', 'customer retention and churn with complete-period denominator', 'delivery hours and contribution margin', 'usage and support burden'],
+            revenueStatus: 'NOT_INFERRED_FROM_ORDER_OR_SUBSCRIPTION_STATUS',
+            customerRetentionStatus: 'NOT_MEASURED_BY_THIS_AUDIT',
+            restrictions: ['No automatic renewal, customer messaging, subscription changes, refunds, or charges.'],
+          };
         } else {
           throw new Error('No safe zero-cost executor is registered for this specialist role. Add a supported auditType or leave the task queued for a capable worker.');
         }
         const evidenceUrl = 'https://aidatamarketplacefinal.vercel.app/agent-orchestrator/tasks/' + encodeURIComponent(candidate.id);
-        const summary = 'Completed ' + auditType + ' using read-only production database queries. No external actions or model API calls were made.';
+        const summary = 'Completed ' + auditType + ' using read-only production database evidence and bounded analysis templates. No external actions or model API calls were made.';
         await prisma.$transaction(async tx => {
           await tx.agentTaskRun.update({ where: { id: candidate.id }, data: {
             status: 'COMPLETED', completedAt: new Date(), resultSummary: summary,
