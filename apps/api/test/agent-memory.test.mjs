@@ -55,3 +55,15 @@ test('shared memory API is authenticated and the workspace provides search and p
   assert.match(memoryPage, /confidence/);
   assert.match(memoryPage, /Evidence/);
 });
+
+test('read-only audit agents persist actionable lessons, decisions, and open items', () => {
+  assert.match(agentsRoute, /Buyer-demand search activity is not a buyer inquiry/);
+  assert.match(agentsRoute, /Unresolved or unregistered source rights must remain/);
+  assert.match(agentsRoute, /Build a verified external buyer list/);
+  assert.match(agentsRoute, /lessons, decisions, openItems/);
+});
+
+test('memory retrieval deduplicates repeated scheduled summaries to preserve distinct context', () => {
+  assert.match(memory, /const seen = new Set<string>\(\)/);
+  assert.match(memory, /same-agent\/same-task\/same-summary/);
+});
