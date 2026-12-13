@@ -41,6 +41,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   };
 
   router.get('/memory', requireAgentRole, async (req, res) => {
+    if ((req as AuthReq).user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator access required for shared workforce memory.' });
+    }
     try {
       const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 180) : '';
       const memories = search
