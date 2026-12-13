@@ -204,6 +204,7 @@ export default function DashboardPage() {
             >
               ⚙️ Platform
             </a>
+            <a className="nav-item" href="/management">📊 Product &amp; Revenue Management</a>
           </div>
         )}
       </aside>
