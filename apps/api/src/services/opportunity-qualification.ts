@@ -23,6 +23,7 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
   ];
   const grant = source.includes('grant') || /grants\.gov|grant opportunity|assistance listing|funding opportunity/.test(text);
   const sam = source.includes('sam.gov') || source.includes('sam gov');
+  const worldBank = source.includes('world bank procurement') || source.includes('worldbank');
   const taskVendor = /subcontract(or|ing)|vendor contract|statement of work|fixed[- ]price deliverable|paid task(s)? platform|annotation vendor|data processing contract|service provider/.test(text);
   const individualContract = /independent contractor|1099|freelance|contract role|contractor position/.test(text);
   const employment = /full[- ]time|part[- ]time|employee|salary|benefits|director of|analyst position|job opening|we are hiring|apply now/.test(text);
@@ -35,9 +36,9 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
     paymentModel = 'Grant/assistance funding; reimbursement and award rules may apply'; buyerType = 'Funding agency';
     blockers.push('A grant notice is an application opportunity, not a purchase order or guaranteed payment for services.');
     blockers.push('Applicant eligibility, match requirements, allowable costs, and award timing are unverified.');
-  } else if (sam) {
+  } else if (sam || worldBank) {
     kind = 'GOVERNMENT_PROCUREMENT'; status = 'HUMAN_VERIFICATION_REQUIRED';
-    paymentModel = 'Potential procurement payment; contract value and payment schedule must be verified'; buyerType = 'Government contracting office';
+    paymentModel = 'Potential procurement payment; contract value and payment schedule must be verified'; buyerType = worldBank ? 'World Bank-financed implementing agency / borrower-country procuring entity' : 'Government contracting office';
     blockers.push('An official notice alone does not prove the solicitation is open, an award is available, or this organization is eligible.');
     if (/sources sought|request for information|\brfi\b|market research/.test(text)) blockers.push('This appears to be market research, not necessarily an active request for paid delivery.');
     if (/award notice|contract award|awarded to/.test(text)) blockers.push('This appears to describe an award already made; it is not an open bid opportunity.');
