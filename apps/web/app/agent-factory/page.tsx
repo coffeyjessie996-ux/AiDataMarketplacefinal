@@ -210,6 +210,7 @@ export default function AgentFactoryPage() {
 
         <section style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <a href="/agents" style={{ color: '#07111f', background: '#67e8f9', borderRadius: 9, padding: '11px 15px', fontWeight: 800, textDecoration: 'none' }}>Open AI workforce</a>
+          <a href="/technical-capabilities" style={{ color: '#dbeafe', background: '#172b42', border: '1px solid #45617d', borderRadius: 9, padding: '11px 15px', textDecoration: 'none' }}>Technical capability framework</a>
           <a href="/agents/work-orders" style={{ color: '#dbeafe', background: '#172b42', border: '1px solid #45617d', borderRadius: 9, padding: '11px 15px', textDecoration: 'none' }}>Work orders &amp; agent exchange</a>
           <a href="/product-factory" style={{ color: '#dbeafe', background: '#172b42', border: '1px solid #45617d', borderRadius: 9, padding: '11px 15px', textDecoration: 'none' }}>Data product factory</a>
           <a href="/pipeline" style={{ color: '#dbeafe', background: '#172b42', border: '1px solid #45617d', borderRadius: 9, padding: '11px 15px', textDecoration: 'none' }}>Sales pipeline</a>
