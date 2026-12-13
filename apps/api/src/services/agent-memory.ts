@@ -34,6 +34,12 @@ function asStringList(value: unknown, max = 8): string[] {
     : [];
 }
 
+function asHttpsUrlList(value: unknown, max = 12): string[] {
+  return asStringList(value, max).filter(item => {
+    try { return new URL(item).protocol === 'https:'; } catch { return false; }
+  });
+}
+
 function tokens(value: string): Set<string> {
   return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length > 2));
 }
@@ -88,7 +94,7 @@ export async function getAgentMemoryContext(
       confidence: rawMemory.confidence === 'verified' || rawMemory.confidence === 'evidence_based'
         ? rawMemory.confidence : 'unverified',
       freshness: 'current_at_completion',
-      evidenceRefs: asStringList(rawMemory.evidenceRefs ?? row.evidenceRefs, 12),
+      evidenceRefs: asHttpsUrlList(rawMemory.evidenceRefs ?? row.evidenceRefs, 12),
       completedAt: row.completedAt?.toISOString() ?? '',
     };
     const searchable = [row.agentName, row.taskName, memory.summary, ...memory.lessons, ...memory.decisions, ...memory.openItems].join(' ');
@@ -126,7 +132,7 @@ export function buildAgentMemory(
     openItems: asStringList(outcome.openItems),
     confidence: outcome.confidence ?? 'unverified',
     freshness: 'current_at_completion',
-    evidenceRefs: asStringList(outcome.evidenceRefs, 12),
+    evidenceRefs: asHttpsUrlList(outcome.evidenceRefs, 12),
     completedAt: completedAt.toISOString(),
   };
 }
