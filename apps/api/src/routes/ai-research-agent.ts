@@ -171,6 +171,7 @@ export function createAiResearchAgentRouter(prisma: PrismaClient) {
         lessons: failed ? ['Review the recorded provider or persistence failure before repeating the same processing path.'] : ['Use prior completed research patterns only as context; validate every current claim against its source.'],
         openItems: failureDetails.slice(0, 3),
         confidence: saved > 0 && failed === 0 ? 'evidence_based' : 'unverified',
+        evidenceRefs: pending.slice(0, 12).map(record => record.sourceUrl),
       });
       return res.json({
         ok: failed === 0,
