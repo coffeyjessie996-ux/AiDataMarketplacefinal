@@ -78,7 +78,7 @@ export async function getAgentMemoryContext(
 
   const query = `${agentName} ${taskName}`;
   const hasQuery = tokens(query).size > 0;
-  return rows.map(row => {
+  const ranked = rows.map(row => {
     const output = asObject(row.output);
     const rawMemory = asObject(output.memory);
     const summary = typeof rawMemory.summary === 'string'
@@ -110,6 +110,17 @@ export async function getAgentMemoryContext(
     .filter(item => item.memory.summary.length > 0 && (!hasQuery || item.relevance > 0))
     .sort((a, b) => b.relevance - a.relevance || b.completedAt.localeCompare(a.completedAt))
     .slice(0, Math.max(1, Math.min(10, limit)));
+
+  // Repeated scheduled runs often produce identical summaries. Keep the newest
+  // copy of each same-agent/same-task/same-summary memory so the context window
+  // preserves more distinct lessons and decisions instead of five duplicates.
+  const seen = new Set<string>();
+  return ranked.filter(item => {
+    const key = [item.agentName, item.taskName, item.memory.summary.trim().toLowerCase()].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, Math.max(1, Math.min(10, limit)));
 }
 
 export function buildAgentMemory(
