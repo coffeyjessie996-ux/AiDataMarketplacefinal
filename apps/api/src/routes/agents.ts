@@ -43,7 +43,9 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
   router.get('/memory', requireAgentRole, async (req, res) => {
     try {
       const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 180) : '';
-      const memories = await getAgentMemoryContext(prisma, 'Project EVERYTHING shared workforce', search || 'recent completed work and team learnings', 10);
+      const memories = search
+        ? await getAgentMemoryContext(prisma, search, '', 10)
+        : await getAgentMemoryContext(prisma, '', '', 10);
       return res.json({
         source: 'agent_task_history',
         retrieval: 'keyword relevance plus recency; no paid embeddings',
