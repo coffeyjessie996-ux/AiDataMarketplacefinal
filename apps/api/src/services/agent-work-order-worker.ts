@@ -119,7 +119,7 @@ export async function processQueuedAgentWorkOrder(prisma: PrismaClient, workOrde
   const order = await prisma.agentWorkOrder.findUnique({ where: { id: workOrderId } });
   if (!order || order.status !== 'IN_PROGRESS') throw new Error('The claimed work order is no longer in progress.');
   const skillProfile = getWorkSkillProfile(order.serviceType, order.title, order.scope);
-  const memoryContext = await getAgentMemoryContext(prisma, skillProfile.team, order.title, 5);
+  const memoryContext = await getAgentMemoryContext(prisma, skillProfile.team, order.title, 5).catch(error => { console.warn('Shared memory unavailable; continuing without it.', error); return []; });
   const memoryBrief = memoryContext.map(item => ({ team: item.agentName, task: item.taskName, summary: item.memory.summary, lessons: item.memory.lessons, decisions: item.memory.decisions, confidence: item.memory.confidence }));
   const evidence = JSON.stringify({ title: order.title, buyerScope: order.scope, suppliedEvidence: order.sourceEvidence, serviceType: order.serviceType });
   if (evidence.length > 12000) throw new Error('Approved work order evidence exceeds the safe worker input limit; reduce scope before retrying.');
