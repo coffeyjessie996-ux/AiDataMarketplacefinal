@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { PrismaClient } from '@prisma/client';
@@ -28,6 +28,59 @@ function safeSamResponseMessage(body: string, apiKey: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 220);
+}
+
+async function fetchTavilyOpportunityDiscoveries(apiKey: string): Promise<{ inputs: ScoutInput[]; creditsUsed: number | null }> {
+  const response = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      query: 'Current open procurement opportunities and businesses seeking external vendors for data cleansing, spreadsheet cleanup, document extraction, data labeling, catalog enrichment, public-record research, supplier intelligence, and business intelligence services worldwide. Find original buyer or official procurement sources, deadlines, budgets, and vendor eligibility where published.',
+      search_depth: 'basic',
+      topic: 'general',
+      max_results: 8,
+      include_answer: false,
+      include_raw_content: false,
+      include_usage: true,
+    }),
+  });
+  if (!response.ok) throw new Error(`Tavily Search API returned HTTP ${response.status}`);
+  const payload = await response.json() as {
+    results?: Array<{ title?: unknown; url?: unknown; content?: unknown; published_date?: unknown }>;
+    usage?: { credits?: unknown };
+  };
+  const inputs: ScoutInput[] = [];
+  for (const result of Array.isArray(payload.results) ? payload.results.slice(0, 8) : []) {
+    if (typeof result.url !== 'string' || typeof result.title !== 'string') continue;
+    let parsed: URL;
+    try { parsed = new URL(result.url); } catch { continue; }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname.includes('.')) continue;
+    const title = result.title.trim().slice(0, 220);
+    if (!title) continue;
+    const content = typeof result.content === 'string' ? result.content.trim() : '';
+    const id = createHash('sha256').update(parsed.toString()).digest('hex').slice(0, 40);
+    const publishedAt = typeof result.published_date === 'string' && !Number.isNaN(Date.parse(result.published_date))
+      ? new Date(result.published_date).toISOString() : null;
+    inputs.push({
+      id,
+      source: 'Tavily web discovery (unverified)',
+      title,
+      company: parsed.hostname,
+      description: (content || 'Search result discovered by Tavily. Original buyer, current demand, eligibility, deadline, budget, AI-agent permissions, data rights and payment terms remain unverified.').slice(0, 1200),
+      url: parsed.toString(),
+      postedAt: publishedAt,
+      compensation: 'Not disclosed',
+      type: 'web-discovery-unverified',
+    });
+  }
+  const rawCredits = payload.usage?.credits;
+  const creditsUsed = typeof rawCredits === 'number' && Number.isFinite(rawCredits) ? rawCredits : null;
+  return { inputs, creditsUsed };
 }
 
 function createCronRateLimiter(prisma: PrismaClient, scope: string, message: string) {
@@ -540,6 +593,20 @@ export function createCronRouter(prisma: PrismaClient) {
       });
       const sourceWarnings: string[] = [];
       const inputs: ScoutInput[] = [];
+      let tavilyCreditsUsed: number | null = null;
+      const tavilyApiKey = process.env.TAVILY_API_KEY;
+      if (tavilyApiKey) {
+        try {
+          const tavily = await fetchTavilyOpportunityDiscoveries(tavilyApiKey);
+          inputs.push(...tavily.inputs);
+          tavilyCreditsUsed = tavily.creditsUsed;
+        } catch (error) {
+          console.warn('Tavily opportunity discovery unavailable; continuing with official procurement sources only.', error);
+          sourceWarnings.push('Tavily discovery failed; existing official-source research continued without it.');
+        }
+      } else {
+        sourceWarnings.push('Tavily API key is not configured for this runtime; existing official-source research continued.');
+      }
       for (const record of researchRecords) {
         const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
           ? record.payload as Record<string, unknown> : {};
@@ -568,7 +635,7 @@ export function createCronRouter(prisma: PrismaClient) {
         });
       }
 
-      const result = await persistOpportunityScoutScan(prisma, inputs, 3);
+      const result = await persistOpportunityScoutScan(prisma, inputs, tavilyApiKey ? 4 : 3);
       if (result.alreadyCompleted) {
         await finishAgentTask(prisma, taskId, 'COMPLETED', {
           message: 'Opportunity Scout already completed its snapshot for this UTC day; duplicate run skipped.',
@@ -577,13 +644,14 @@ export function createCronRouter(prisma: PrismaClient) {
         return res.json({ ok: true, skipped: true, ...result, note: 'A completed snapshot already exists for this UTC day. No duplicate observations were added.' });
       }
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
-        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov, Grants.gov and World Bank Procurement research records. ${sourceWarnings.join(' ')}`,
+        message: `Opportunity Scout saved ${result.saved} dated observations from SAM.gov, Grants.gov, World Bank Procurement and optional Tavily web discovery. Tavily credits used: ${tavilyCreditsUsed ?? 'not reported'}. ${sourceWarnings.join(' ')}`,
         recordsFetched: result.fetched, recordsSaved: result.saved, recordsFailed: Math.max(0, result.fetched - result.saved),
       });
       return res.json({
         ok: true, ...result, startedAt: startedAt.toISOString(), completedAt: new Date().toISOString(),
         sourceWarnings,
-        note: 'This is a dated observation snapshot. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only; verify current source terms and each official notice before acting. No applications, bids, messages, or payments are sent.',
+        tavilyCreditsUsed,
+        note: 'This is a dated observation snapshot. Tavily results are unverified web discoveries, not confirmed buyer requests; verify the original buyer, current demand, deliverable, eligibility, budget/payment terms, deadline, credentials, data rights, privacy/platform terms and AI-agent permissions at the original source. Repeated appearances indicate source-listing persistence, not confirmed recurring buyer demand, contract wins, or revenue. Source content is for internal research only. No applications, bids, messages, or payments are sent.',
       });
     } catch (error) {
       console.error('Scheduled Opportunity Scout scan failed', error);
