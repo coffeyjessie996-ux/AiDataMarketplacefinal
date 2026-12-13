@@ -44,7 +44,7 @@ test('monetization executors produce evidence-gated drafts without changing comm
   }
   assert.match(route, /NOT_VALIDATED/);
   assert.match(route, /NOT_CERTIFIED_BY_THIS_AUDIT/);
-  assert.match(route, /No live price changes/);
+  assert.match(route, /DRAFT_NOT_A_QUOTE/);
   assert.match(route, /No automatic renewal/);
   assert.doesNotMatch(route, /stripeClient|checkout\\.sessions|send_message|fetch\\(/);
 });
