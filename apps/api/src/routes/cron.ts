@@ -127,13 +127,11 @@ export function createCronRouter(prisma: PrismaClient) {
     const taskId = await startAgentTask(prisma, 'USAspending collector', 'Collect recent federal award records');
 
     try {
-      const rows: Array<Record<string, unknown>> = [];
-      let pagesFetched = 0;
-      for (const page of [1, 2, 3]) {
+      const fetchAwardPage = async (page: number): Promise<Array<Record<string, unknown>>> => {
         const response = await fetch(SOURCE_URL, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
-          signal: AbortSignal.timeout(20000),
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             filters: {
               time_period: [{ start_date: startDate, end_date: endDate }],
@@ -149,39 +147,28 @@ export function createCronRouter(prisma: PrismaClient) {
             order: 'desc',
           }),
         });
-
-        if (!response.ok) {
-          await finishAgentTask(prisma, taskId, 'FAILED', {
-            message: `USAspending.gov returned HTTP ${response.status} while fetching page ${page}.`,
-            recordsFetched: rows.length,
-            recordsFailed: 1,
-          });
-          return res.status(502).json({
-            error: 'USAspending.gov returned an error.',
-            sourceStatus: response.status,
-            pagesFetched,
-            fetchedBeforeError: rows.length,
-          });
-        }
-
+        if (!response.ok) throw new Error(`USAspending.gov returned HTTP ${response.status} while fetching page ${page}.`);
         const payload = await response.json() as { results?: Array<Record<string, unknown>> };
-        const pageRows = Array.isArray(payload.results) ? payload.results : [];
-        pagesFetched += 1;
-        rows.push(...pageRows);
-        if (pageRows.length < 100) break;
+        return Array.isArray(payload.results) ? payload.results : [];
+      };
+
+      const firstPage = await fetchAwardPage(1);
+      const rows: Array<Record<string, unknown>> = [...firstPage];
+      let pagesFetched = 1;
+      // Preserve the existing maximum of 300 records, but avoid serial network waits.
+      if (firstPage.length === 100) {
+        const remainingPages = await Promise.all([2, 3].map(fetchAwardPage));
+        pagesFetched += remainingPages.length;
+        rows.push(...remainingPages.flat());
       }
+
       let saved = 0;
       let skipped = 0;
+      let failed = 0;
 
-      // Preserve analysis written by the AI research task when refreshing source fields.
-      // A plain payload replacement here would silently erase that analysis on every
-      // subsequent USAspending collection run.
-      for (const row of rows) {
+      const saveAward = async (row: Record<string, unknown>): Promise<'saved' | 'skipped'> => {
         const awardId = String(row['Award ID'] ?? row.award_id ?? '').trim();
-        if (!awardId) {
-          skipped += 1;
-          continue;
-        }
+        if (!awardId) return 'skipped';
 
         const supplierName = row['Recipient Name'] ?? row.recipient_name;
         const rawAmount = row['Award Amount'] ?? row.award_amount;
@@ -216,7 +203,26 @@ export function createCronRouter(prisma: PrismaClient) {
           payload: record,
           retrievedAt,
         });
-        saved += 1;
+        return 'saved';
+      };
+
+      // Bound database concurrency to limit connection pressure on the production pool.
+      for (let index = 0; index < rows.length; index += 10) {
+        const batch = rows.slice(index, index + 10);
+        const outcomes = await Promise.all(batch.map(async (row) => {
+          try {
+            return await saveAward(row);
+          } catch (error) {
+            failed++;
+            console.warn('USAspending award record could not be saved', {
+              awardId: String(row['Award ID'] ?? row.award_id ?? '').slice(0, 100),
+              error: error instanceof Error ? error.name : 'unknown',
+            });
+            return 'failed' as const;
+          }
+        }));
+        saved += outcomes.filter(outcome => outcome === 'saved').length;
+        skipped += outcomes.filter(outcome => outcome === 'skipped').length;
       }
 
       await finishAgentTask(prisma, taskId, 'COMPLETED', {
