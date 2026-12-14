@@ -248,6 +248,14 @@ app.use((req, res, next) => {
     req.path.startsWith('/companion-store/') ||
     req.path === '/cron' ||
     req.path.startsWith('/cron/') ||
+    (req.method === 'GET' && (
+      req.path === '/datasets' ||
+      /^\\/datasets\\/[^/]+$/.test(req.path) ||
+      req.path === '/marketplace/overview'
+    )) ||
+    (req.path === '/orders' && req.method === 'POST') ||
+    (req.path.startsWith('/orders/') && req.method === 'GET') ||
+    (req.path === '/subscriptions' || req.path.startsWith('/subscriptions/')) ||
     (req.method === 'POST' && req.path === '/buyer-inquiries');
 
   if (publicRequest) return next();
@@ -1475,8 +1483,8 @@ app.get('/orders/checkout-session/:sessionId', requireAuth, async (req, res) => 
   }
 });
 
-// Dataset delivery is generated from the original saved public USAspending records.
-// Access is restricted to the authenticated buyer on an order confirmed PAID by webhook.
+// Dataset delivery is generated only from original records covered by the active source-rights adapter.
+// Access requires this buyer's webhook-confirmed PAID order. TSV is spreadsheet-friendly, not native XLSX.
 app.get('/orders/:id/download', requireAuth, async (req, res) => {
   const user = (req as express.Request & { user?: User }).user;
   if (!user) return res.status(401).json({ error: 'Authentication required.' });
@@ -1486,6 +1494,10 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       include: { dataset: true },
     });
     if (!order) return res.status(404).json({ error: 'A paid order for this account was not found.' });
+    const requestedFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'csv';
+    if (!['csv', 'json', 'ndjson', 'tsv'].includes(requestedFormat)) {
+      return res.status(400).json({ error: 'Choose one of the supported download formats: csv, json, ndjson, or tsv.' });
+    }
     if (order.dataset.status !== 'PUBLISHED' ||
         order.dataset.licenseType === 'RESTRICTED' ||
         !order.dataset.tags.includes('factory:v1') ||
@@ -1516,11 +1528,6 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'The complete NWS forecast record set is not available for delivery. Contact the seller for assistance.' });
     }
 
-    const csvCell = (value: unknown) => {
-      let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
-      if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
-      return `"${text.replace(/"/g, '""')}"`;
-    };
     const headers = [
       'location', 'latitude', 'longitude', 'forecastPeriod', 'startTime', 'endTime',
       'isDaytime', 'temperature', 'temperatureUnit', 'probabilityOfPrecipitation',
@@ -1532,7 +1539,7 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
         ? record.payload as Record<string, unknown>
         : {};
-      const values = [
+      return [
         payload.location, payload.latitude, payload.longitude, payload.title, payload.startTime, payload.endTime,
         payload.isDaytime, payload.temperature, payload.temperatureUnit, payload.probabilityOfPrecipitation,
         payload.windSpeed, payload.windDirection, payload.description, payload.detailedForecast,
@@ -1542,14 +1549,63 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
         record.retrievedAt.toISOString(),
         'Not an official NWS product. NOAA/NWS does not endorse this dataset.',
       ];
-      return values.map(csvCell).join(',');
     });
-    const csv = [headers.map(csvCell).join(','), ...rows].join('\r\n');
     const safeName = order.dataset.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'dataset';
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}-${order.id}.csv"`);
+    const exportRecords = records.map((record) => ({
+      ...(record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+        ? record.payload as Record<string, unknown>
+        : {}),
+      _provenance: {
+        source: record.source,
+        sourceRecordId: record.sourceRecordId,
+        sourceUrl: record.sourceUrl,
+        retrievedAt: record.retrievedAt.toISOString(),
+      },
+    }));
+    const delimitedCell = (value: unknown, delimiter: ',' | '\\t') => {
+      let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+      if (/^[\\s]*[=+\\-@]/.test(text)) text = "'" + text;
+      return /["\\r\\n]/.test(text) || text.includes(delimiter)
+        ? `"${text.replace(/"/g, '""')}"`
+        : text;
+    };
+
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}-${order.id}.${requestedFormat}"`);
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.status(200).send('\uFEFF' + csv);
+    if (requestedFormat === 'json') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.status(200).send(JSON.stringify({
+        format: 'ai-data-marketplace.dataset.v1',
+        exportedAt: new Date().toISOString(),
+        product: {
+          id: order.dataset.id,
+          title: order.dataset.title,
+          category: order.dataset.category,
+          description: order.dataset.description,
+          licenseType: order.dataset.licenseType,
+        },
+        attribution: 'Source: U.S. National Weather Service (NWS). Not an official NWS product. NOAA/NWS does not endorse this dataset.',
+        records: exportRecords,
+      }, null, 2));
+    }
+    if (requestedFormat === 'ndjson') {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      return res.status(200).send(exportRecords.map((record) => JSON.stringify(record)).join('\\n') + '\\n');
+    }
+    if (requestedFormat === 'tsv') {
+      res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
+      const lines = [
+        headers.map((header) => delimitedCell(header, '\\t')).join('\\t'),
+        ...rows.map((row) => row.map((value) => delimitedCell(value, '\\t')).join('\\t')),
+      ];
+      return res.status(200).send('\\uFEFF' + lines.join('\\r\\n'));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    const csv = [
+      headers.map((header) => delimitedCell(header, ',')).join(','),
+      ...rows.map((row) => row.map((value) => delimitedCell(value, ',')).join(',')),
+    ].join('\\r\\n');
+    return res.status(200).send('\\uFEFF' + csv);
   } catch (error) {
     console.error('Paid dataset download failed', error);
     return res.status(500).json({ error: 'Unable to prepare the purchased dataset download.' });
