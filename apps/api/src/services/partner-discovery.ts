@@ -37,8 +37,11 @@ export function scorePartnerOpportunityFit(capabilities: string[], opportunityTe
   return { score, matched, reason: matched.length ? `Capability overlap: ${matched.join(', ')}.` : 'No direct capability overlap detected; human review required.' };
 }
 
-export function isProcurementOpportunity(item: { source?: string; title?: string; description?: string; category?: string }): boolean {
-  const text = [item.source, item.title, item.description, item.category].filter(Boolean).join(' ');
+export function isProcurementOpportunity(item: { source?: string; title?: string; description?: string; category?: string; sourceUrl?: string }): boolean {
+  const text = [item.source, item.title, item.description, item.category, item.sourceUrl].filter(Boolean).join(' ');
+  // Grants.gov listings are grant assistance, not procurement contracts; never match them as buyer-issued contract demand.
+  const detailText = [item.title, item.description, item.category].filter(Boolean).join(' ');
+  if (/grants\.gov/i.test(text) || /\b(grant|grant funding|funding opportunity|notice of funding opportunity|nofo)\b/i.test(detailText)) return false;
   return /world bank|sam\.gov|procurement|request for proposal|\brfp\b|\brfq\b|tender|expression of interest|\beoi\b|consultancy|contract opportunity/i.test(text);
 }
 
