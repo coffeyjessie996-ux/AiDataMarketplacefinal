@@ -16,7 +16,7 @@ test('specialist runner checks dependencies and records durable outcomes', () =>
   assert.match(route, /Dependencies are not all completed/);
   assert.match(route, /WORKER_COMPLETED/);
   assert.match(route, /WORKER_FAILED/);
-  assert.match(route, /output: \{ \.\.\.output/);
+  assert.match(route, /output:\s*\{\s*\.\.\.output/);
   assert.match(route, /evidenceRefs: \[evidenceUrl\]/);
 });
 
