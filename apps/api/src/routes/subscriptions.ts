@@ -196,6 +196,10 @@ export function createSubscriptionsRouter(
 
   router.get('/:id/download', auth, async (req: AuthReq, res) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    const requestedFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'csv';
+    if (!['csv', 'json', 'ndjson', 'tsv'].includes(requestedFormat)) {
+      return res.status(400).json({ error: 'Choose one of the supported formats: csv, json, ndjson, or tsv.' });
+    }
     try {
       const item = await prisma.marketplaceSubscription.findFirst({
         where: {
@@ -273,16 +277,11 @@ export function createSubscriptionsRouter(
       if (!periods.length) return res.status(502).json({ error: 'The NWS service returned no usable forecast periods.' });
 
       const columns = ['location', 'title', 'startTime', 'endTime', 'forecastUpdatedAt', 'retrievedAt', 'temperature', 'temperatureUnit', 'shortForecast', 'detailedForecast', 'windSpeed', 'windDirection', 'precipitationChance', 'sourceUrl', 'attribution'];
-      const cell = (value: unknown) => {
-        let text = value === null || value === undefined ? '' : String(value);
-        if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
-        return `"${text.replace(/"/g, '""')}"`;
-      };
-      const lines = [columns.join(','), ...periods.map((period) => {
+      const exportRows = periods.map((period) => {
         const precipitation = period.probabilityOfPrecipitation && typeof period.probabilityOfPrecipitation === 'object'
           ? (period.probabilityOfPrecipitation as Record<string, unknown>).value ?? null
           : null;
-        const row: Record<string, unknown> = {
+        return {
           location,
           title: period.name ?? 'Forecast period',
           startTime: period.startTime,
@@ -299,12 +298,45 @@ export function createSubscriptionsRouter(
           sourceUrl: validatedUrl.toString(),
           attribution: 'National Weather Service (NWS), api.weather.gov. Public-domain government data; no NOAA/NWS endorsement.',
         };
-        return columns.map((key) => cell(row[key])).join(',');
-      })];
-      res.setHeader('Cache-Control', 'private, max-age=300');
+      });
+      const cell = (value: unknown, delimiter: ',' | '\t') => {
+        let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+        if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
+        return /["\r\n]/.test(text) || text.includes(delimiter)
+          ? `"${text.replace(/"/g, '""')}"`
+          : text;
+      };
+      const filename = `current-weather-subscription-${item.id}.${requestedFormat}`;
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      if (requestedFormat === 'json') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.json({
+          format: 'ai-data-marketplace.subscription-dataset.v1',
+          exportedAt: retrievedAt,
+          product: { id: item.dataset.id, title: item.dataset.title, category: item.dataset.category, licenseType: item.dataset.licenseType },
+          source: { name: 'National Weather Service (NWS)', url: validatedUrl.toString(), forecastUpdatedAt: forecastPayload.properties?.updateTime ?? null },
+          records: exportRows,
+        });
+      }
+      if (requestedFormat === 'ndjson') {
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        return res.send(exportRows.map((row) => JSON.stringify(row)).join('\n') + '\n');
+      }
+      if (requestedFormat === 'tsv') {
+        res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
+        const lines = [
+          columns.map((key) => cell(key, '\t')).join('\t'),
+          ...exportRows.map((row) => columns.map((key) => cell(row[key], '\t')).join('\t')),
+        ];
+        return res.send('\uFEFF' + lines.join('\r\n'));
+      }
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="current-weather-subscription-${item.id}.csv"`);
-      return res.send(lines.join('\r\n'));
+      const lines = [
+        columns.map((key) => cell(key, ',')).join(','),
+        ...exportRows.map((row) => columns.map((key) => cell(row[key], ',')).join(',')),
+      ];
+      return res.send('\uFEFF' + lines.join('\r\n'));
     } catch (error) {
       console.error('Subscription download failed', error);
       return res.status(500).json({ error: 'Unable to prepare the subscribed dataset.' });
