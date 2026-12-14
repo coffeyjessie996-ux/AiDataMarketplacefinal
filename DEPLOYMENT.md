@@ -16,6 +16,7 @@ Set these environment variables for the API service:
 - `JWT_SECRET` — long random secret
 - `NODE_ENV=production`
 - `FRONTEND_URL` — the deployed web origin if CORS is needed outside the same-domain route
+- `CRON_SECRET` — a long random secret used to authenticate scheduled research jobs, including the daily partner discovery scan
 - `STRIPE_SECRET_KEY` — only when real Stripe payouts are enabled
 
 The web service can use the default `NEXT_PUBLIC_API_URL=/api`.

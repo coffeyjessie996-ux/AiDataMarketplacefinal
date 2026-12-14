@@ -696,6 +696,69 @@ model PartnerRevenueEvent {
 }
 
 
+model PartnerCompany {
+  id                 String   @id @default(cuid())
+  name               String
+  normalizedName     String   @unique
+  website            String?
+  country            String?
+  capabilities       String[] @default([])
+  sectors            String[] @default([])
+  description        String   @default("")
+  evidence            Json?
+  source             String   @default("MANUAL")
+  sourceUrl          String?
+  verificationStatus String   @default("UNVERIFIED")
+  relationshipStatus String   @default("DISCOVERED")
+  fitScore           Int      @default(0)
+  contactName        String?
+  contactEmail       String?
+  contactSourceUrl   String?
+  outreachSubject    String?
+  outreachBody       String?
+  outreachStatus     String   @default("NOT_DRAFTED")
+  lastReviewedAt     DateTime?
+  lastContactedAt    DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  matches            PartnerCompanyMatch[]
+  events             PartnerCompanyEvent[]
+
+  @@index([relationshipStatus, fitScore])
+  @@index([verificationStatus, updatedAt])
+}
+
+model PartnerCompanyMatch {
+  id                    String   @id @default(cuid())
+  companyId             String
+  company               PartnerCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  opportunitySourceKey  String
+  opportunityTitle      String
+  opportunityUrl        String
+  buyer                 String
+  matchScore            Int      @default(0)
+  matchReason           String   @default("")
+  status                String   @default("SUGGESTED")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([companyId, opportunitySourceKey])
+  @@index([matchScore, status])
+  @@index([opportunitySourceKey])
+}
+
+model PartnerCompanyEvent {
+  id        String   @id @default(cuid())
+  companyId String
+  company   PartnerCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  eventType String
+  note      String   @default("")
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}
+
 model AgentWorkOrder {
   id                         String   @id @default(cuid())
   createdByUserId            String

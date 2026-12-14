@@ -1317,7 +1317,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           updatedAt: null, scanId: null,
         });
       }
-      const rows = scan.items.filter(({ item }) => item.source !== 'Remote OK').map(({ item }) => {
+      const rows = scan.items.map(({ item }) => {
         const daysObserved = Math.max(0, (item.lastSeenAt.getTime() - item.firstSeenAt.getTime()) / 86400000);
         const recurring = item.observationCount >= 3 && daysObserved >= 7;
         return {
@@ -1336,8 +1336,26 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
           economics: { status: 'not_established', note: 'No verified buyer price, delivery cost, fees, taxes, or supplier quote are available; profit and margin cannot be estimated yet.' },
         };
       });
+      const commercialRows = rows.filter((row) =>
+        row.qualification.kind === 'GOVERNMENT_PROCUREMENT' ||
+        row.qualification.kind === 'TASK_VENDOR_OR_SUBCONTRACT'
+      );
+      const inventory = {
+        total: rows.length,
+        procurement: rows.filter((row) => row.qualification.kind === 'GOVERNMENT_PROCUREMENT').length,
+        possibleVendorWork: rows.filter((row) => row.qualification.kind === 'TASK_VENDOR_OR_SUBCONTRACT').length,
+        grants: rows.filter((row) => row.qualification.kind === 'GRANT_FUNDING').length,
+        employeeJobs: rows.filter((row) => row.qualification.kind === 'INDIVIDUAL_EMPLOYMENT').length,
+        individualContractRoles: rows.filter((row) => row.qualification.kind === 'INDIVIDUAL_CONTRACT_ROLE').length,
+        awardsExcluded: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_AWARD_CLOSED').length,
+        advanceNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_PRE_SOLICITATION').length,
+        closedNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_CLOSED').length,
+        unconfirmedProcurementNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_NOTICE_UNCONFIRMED').length,
+        unverifiedWebDiscoveries: rows.filter((row) => row.qualification.kind === 'UNVERIFIED_WEB_DISCOVERY').length,
+        otherUnclassified: rows.filter((row) => row.qualification.kind === 'UNKNOWN_PUBLIC_LISTING').length,
+      };
       const grouped = new Map<string, typeof rows>();
-      for (const row of rows) grouped.set(row.category, [...(grouped.get(row.category) ?? []), row]);
+      for (const row of commercialRows) grouped.set(row.category, [...(grouped.get(row.category) ?? []), row]);
       const groups = [...grouped.entries()].map(([category, listings]) => ({
         category, listingCount: listings.length,
         repeatSignal: listings.some((item) => item.recurringObservation)
@@ -1350,15 +1368,15 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
       return res.json({
         ok: true, scanId: scan.id,
         summary: {
-          listings: rows.length, categories: groups.length,
+          listings: rows.length, categories: groups.length, inventory,
           multipleListingCategories: groups.filter((group) => group.listingCount > 1).length,
           recurringObservedListings: rows.filter((item) => item.recurringObservation).length,
           qualification: {
-            procurement: rows.filter((item) => item.qualification.kind === 'GOVERNMENT_PROCUREMENT').length,
-            grants: rows.filter((item) => item.qualification.kind === 'GRANT_FUNDING').length,
-            employeeJobs: rows.filter((item) => item.qualification.kind === 'INDIVIDUAL_EMPLOYMENT').length,
-            individualContractRoles: rows.filter((item) => item.qualification.kind === 'INDIVIDUAL_CONTRACT_ROLE').length,
-            possibleVendorWork: rows.filter((item) => item.qualification.kind === 'TASK_VENDOR_OR_SUBCONTRACT').length,
+            procurement: inventory.procurement,
+            grants: inventory.grants,
+            employeeJobs: inventory.employeeJobs,
+            individualContractRoles: inventory.individualContractRoles,
+            possibleVendorWork: inventory.possibleVendorWork,
             humanVerificationRequired: rows.filter((item) => item.qualification.status === 'HUMAN_VERIFICATION_REQUIRED').length,
             readyForWorkOrder: 0,
           },
