@@ -1350,6 +1350,7 @@ export function createAgentsRouter(prisma: PrismaClient, auth: express.RequestHa
         awardsExcluded: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_AWARD_CLOSED').length,
         advanceNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_PRE_SOLICITATION').length,
         closedNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_CLOSED').length,
+        unconfirmedProcurementNotices: rows.filter((row) => row.qualification.kind === 'PROCUREMENT_NOTICE_UNCONFIRMED').length,
         unverifiedWebDiscoveries: rows.filter((row) => row.qualification.kind === 'UNVERIFIED_WEB_DISCOVERY').length,
         otherUnclassified: rows.filter((row) => row.qualification.kind === 'UNKNOWN_PUBLIC_LISTING').length,
       };
