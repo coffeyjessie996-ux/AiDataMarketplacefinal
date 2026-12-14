@@ -29,8 +29,9 @@ export function inferPartnerCapabilities(text: string): CapabilityTag[] {
 
 export function scorePartnerOpportunityFit(capabilities: string[], opportunityText: string): { score: number; matched: string[]; reason: string } {
   const matched = capabilities.filter((capability) => {
-    const words = capability.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
-    return words.some((word) => opportunityText.toLowerCase().includes(word));
+    const words = capability.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 || word === 'ai');
+    const haystack = opportunityText.toLowerCase();
+    return words.some((word) => haystack.includes(word) || (word === 'surveys' && haystack.includes('survey')));
   });
   const score = Math.min(95, matched.length * 22);
   return { score, matched, reason: matched.length ? `Capability overlap: ${matched.join(', ')}.` : 'No direct capability overlap detected; human review required.' };
