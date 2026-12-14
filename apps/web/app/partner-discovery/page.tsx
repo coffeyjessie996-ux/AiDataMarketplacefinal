@@ -53,7 +53,7 @@ export default function PartnerDiscoveryPage() {
     setBusy(true); setNotice('Scanning supplier evidence and procurement opportunities…'); setDraft(null);
     try {
       const data = await request('/scan', { method: 'POST', body: '{}' });
-      setNotice(`Scan complete: ${data.result.uniqueCompaniesFound} company prospects reviewed; ${data.result.matchesCreated + data.result.matchesUpdated} opportunity matches refreshed. No outreach sent.`);
+      setNotice(`Scan complete: ${data.result.uniqueCompaniesFound} company prospects reviewed; ${data.result.matchesCreated} opportunity matches refreshed. No outreach sent.`);
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Scan failed.'); setNotice(''); }
     finally { setBusy(false); }
