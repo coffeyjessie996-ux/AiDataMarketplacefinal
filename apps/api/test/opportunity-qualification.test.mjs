@@ -45,6 +45,7 @@ test('non-buyer research is classified separately and excluded from the active c
   assert.match(service, /PROCUREMENT_PRE_SOLICITATION/);
   assert.match(service, /PROCUREMENT_CLOSED/);
   assert.match(service, /PROCUREMENT_NOTICE_UNCONFIRMED/);
+  assert.match(service, /deadlinePassed/);
   assert.match(service, /EXCLUDED_ALREADY_AWARDED/);
   assert.match(route, /const commercialRows = rows\.filter/);
   assert.match(route, /awardsExcluded:/);
