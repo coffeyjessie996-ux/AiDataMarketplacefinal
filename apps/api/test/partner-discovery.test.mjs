@@ -25,6 +25,7 @@ test('partner matching is limited to procurement-like opportunity records and pr
   assert.match(service, /general procurement notice/);
   assert.match(service, /sources sought|market research|pre\[- \]\?solicitation/);
   assert.match(service, /World Bank source label alone is not enough/);
+  assert.match(service, /remote ok\|job board\|tavily\|web discovery\|unverified/);
   assert.match(route, /sourceUrl: item\.sourceUrl/);
   assert.match(route, /verificationStatus: 'VERIFIED'/);
   assert.match(route, /opportunity\.sourceUrl/);
