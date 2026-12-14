@@ -101,7 +101,7 @@ export default function PartnerDiscoveryPage() {
 
       <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          ['Prospects', summary.total], ['Suggested matches', summary.matchCount], ['Interested', summary.interested], ['Qualified', summary.qualified], ['Confirmed active', summary.active],
+          ['Prospects', summary.total], ['Suggested matches', summary.matchCount], ['Interested', summary.interested], ['Qualified', summary.qualified], ['Verified active', summary.active],
         ].map(([label, value]) => <div key={label} className={card}><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{value}</p></div>)}
       </section>
 
