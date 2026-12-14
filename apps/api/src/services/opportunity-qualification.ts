@@ -58,13 +58,14 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
     kind = 'PROCUREMENT_CLOSED'; status = 'EXCLUDED_CLOSED_OR_CANCELLED';
     paymentModel = 'Closed or cancelled notice; no current payment opportunity'; buyerType = 'Issuing entity';
     blockers.push('The notice appears closed, cancelled, withdrawn, or expired and is excluded from active opportunities.');
+  } else if ((sam || worldBank) && !/\b(solicitation|request for proposal|\brfp\b|combined synopsis|request for quotation|\brfq\b|invitation for bids|\bifb\b|request for bids|expression of interest|\beoi\b|tender)\b/.test(text)) {
+    kind = 'PROCUREMENT_NOTICE_UNCONFIRMED'; status = 'NEEDS_NOTICE_TYPE_VERIFICATION';
+    paymentModel = 'Potential procurement, but active solicitation status is not established'; buyerType = worldBank ? 'World Bank-financed implementing agency / borrower-country procuring entity' : 'Government contracting office';
+    blockers.push('The official source is procurement-related, but the available title and description do not establish a live solicitation or request for paid delivery.');
   } else if (sam || worldBank) {
     kind = 'GOVERNMENT_PROCUREMENT'; status = 'HUMAN_VERIFICATION_REQUIRED';
     paymentModel = 'Potential procurement payment; contract value and payment schedule must be verified'; buyerType = worldBank ? 'World Bank-financed implementing agency / borrower-country procuring entity' : 'Government contracting office';
     blockers.push('An official notice alone does not prove the solicitation is open, an award is available, or this organization is eligible.');
-    if (/sources sought|request for information|\brfi\b|market research/.test(text)) blockers.push('This appears to be market research, not necessarily an active request for paid delivery.');
-    if (/award notice|contract award|awarded to/.test(text)) blockers.push('This appears to describe an award already made; it is not an open bid opportunity.');
-    if (!/solicitation|request for proposal|\brfp\b|combined synopsis|quote|\brfq\b/.test(text)) blockers.push('The notice text does not clearly establish an active solicitation or request for quote.');
   } else if (taskVendor) {
     kind = 'TASK_VENDOR_OR_SUBCONTRACT'; status = 'HUMAN_VERIFICATION_REQUIRED';
     paymentModel = 'Potential task/vendor/subcontract payment; terms not verified'; buyerType = 'Potential business buyer or prime contractor';
