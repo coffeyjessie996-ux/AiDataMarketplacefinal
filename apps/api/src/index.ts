@@ -229,10 +229,10 @@ function requireRole(roles: string[]) {
 }
 
 /**
- * Companion Factory is the only customer-facing product surface.
- * Most application APIs are administrator-only. Public auth, health, explicit
- * buyer inquiry submission, Stripe webhooks, scheduled jobs, the separately
- * permissioned Companion Store, and the API Access router use dedicated controls.
+ * Project EVERYTHING's data marketplace and Companion Factory are customer-facing product surfaces.
+ * Internal research and operations APIs remain administrator-only. Public catalog reads are
+ * read-only; checkout, order downloads, subscriptions, and API access retain route-level
+ * authentication and their existing payment, source-rights, and entitlement checks.
  */
 app.use((req, res, next) => {
   const publicRequest =
