@@ -591,6 +591,7 @@ const buyerInquirySchema = z.object({
   company: z.string().trim().min(2).max(160),
   interest: z.enum(['supplier-intelligence', 'engineering-awards', 'agency-trends', 'custom-research', 'weather-planning', 'agent-services']),
   budgetRange: z.enum(['under-25', '25-49', '50-99', '100-249', '250-plus', 'not-sure']).optional().default('not-sure'),
+  budgetAmount: z.union([z.literal(''), z.coerce.number().finite().positive().max(1000000000)]).optional().default(''),
   message: z.string().trim().max(1500).optional().default(''),
   consent: z.literal(true),
   website: z.string().max(0).optional().default(''),
@@ -608,7 +609,7 @@ app.post('/buyer-inquiries', async (req, res) => {
     });
     if (recent >= 3) return res.status(429).json({ error: 'We have received your recent requests. Please wait before submitting again.' });
 
-    const budgetNote = parsed.data.budgetRange !== 'not-sure' ? `Budget range: ${parsed.data.budgetRange}` : '';
+    const budgetNote = [parsed.data.budgetRange !== 'not-sure' ? `Budget range: ${parsed.data.budgetRange}` : '', parsed.data.budgetAmount !== '' ? `Buyer-stated exact budget: ${Number(parsed.data.budgetAmount).toFixed(2)} USD (unverified)` : ''].filter(Boolean).join('\\n');
     const inquiryMessage = [parsed.data.message, budgetNote].filter(Boolean).join('\\n\\n') || null;
     const intent = scoreBuyerIntent({
       interest: parsed.data.interest,
