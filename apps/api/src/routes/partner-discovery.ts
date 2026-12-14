@@ -32,7 +32,7 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
     prisma.supplierResearchRecord.findMany({ where: { supplierName: { not: null } }, orderBy: { retrievedAt: 'desc' }, take: 1200 }),
     prisma.opportunityScoutItem.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500 }),
   ]);
-  const opportunities = opportunityRows.filter(item => isProcurementOpportunity(item)).slice(0, 100);
+  const opportunities = opportunityRows.filter(item => isProcurementOpportunity({ ...item, sourceUrl: item.sourceUrl })).slice(0, 100);
   const grouped = new Map<string, { name: string; evidence: Array<Record<string, unknown>>; text: string; sourceUrl: string; website: string | null; country: string | null }>();
   for (const record of records) {
     const name = textValue(record.supplierName);
