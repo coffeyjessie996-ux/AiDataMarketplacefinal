@@ -1,6 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { capabilityEvidenceText, inferPartnerCapabilities, isProcurementOpportunity, normalizeCompanyName, scorePartnerOpportunityFit } from '../services/partner-discovery';
 
@@ -76,7 +76,7 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
         name: candidate.name, normalizedName, capabilities, source: 'SUPPLIER_AWARD_RESEARCH',
         website: candidate.website, country: candidate.country, sourceUrl: candidate.sourceUrl || null,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
-        evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
+        evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length } as Prisma.InputJsonValue,
         fitScore: topScore, verificationStatus: 'UNVERIFIED', relationshipStatus: 'DISCOVERED',
       },
       update: {
