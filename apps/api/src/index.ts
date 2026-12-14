@@ -250,7 +250,7 @@ app.use((req, res, next) => {
     req.path.startsWith('/cron/') ||
     (req.method === 'GET' && (
       req.path === '/datasets' ||
-      /^\\/datasets\\/[^/]+$/.test(req.path) ||
+      /^\/datasets\/[^/]+$/.test(req.path) ||
       req.path === '/marketplace/overview'
     )) ||
     (req.path === '/orders' && req.method === 'POST') ||
@@ -1562,10 +1562,10 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
         retrievedAt: record.retrievedAt.toISOString(),
       },
     }));
-    const delimitedCell = (value: unknown, delimiter: ',' | '\\t') => {
+    const delimitedCell = (value: unknown, delimiter: ',' | '\t') => {
       let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
-      if (/^[\\s]*[=+\\-@]/.test(text)) text = "'" + text;
-      return /["\\r\\n]/.test(text) || text.includes(delimiter)
+      if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
+      return /["\r\n]/.test(text) || text.includes(delimiter)
         ? `"${text.replace(/"/g, '""')}"`
         : text;
     };
@@ -1590,22 +1590,22 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
     }
     if (requestedFormat === 'ndjson') {
       res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-      return res.status(200).send(exportRecords.map((record) => JSON.stringify(record)).join('\\n') + '\\n');
+      return res.status(200).send(exportRecords.map((record) => JSON.stringify(record)).join('\n') + '\n');
     }
     if (requestedFormat === 'tsv') {
       res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
       const lines = [
-        headers.map((header) => delimitedCell(header, '\\t')).join('\\t'),
-        ...rows.map((row) => row.map((value) => delimitedCell(value, '\\t')).join('\\t')),
+        headers.map((header) => delimitedCell(header, '\t')).join('\t'),
+        ...rows.map((row) => row.map((value) => delimitedCell(value, '\t')).join('\t')),
       ];
-      return res.status(200).send('\\uFEFF' + lines.join('\\r\\n'));
+      return res.status(200).send('\uFEFF' + lines.join('\r\n'));
     }
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     const csv = [
       headers.map((header) => delimitedCell(header, ',')).join(','),
       ...rows.map((row) => row.map((value) => delimitedCell(value, ',')).join(',')),
-    ].join('\\r\\n');
-    return res.status(200).send('\\uFEFF' + csv);
+    ].join('\r\n');
+    return res.status(200).send('\uFEFF' + csv);
   } catch (error) {
     console.error('Paid dataset download failed', error);
     return res.status(500).json({ error: 'Unable to prepare the purchased dataset download.' });
