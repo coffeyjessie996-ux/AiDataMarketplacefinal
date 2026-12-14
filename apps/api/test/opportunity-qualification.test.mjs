@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { classifyCommercialQualification } from '../src/services/opportunity-qualification.ts';
 
 const service = readFileSync(new URL('../src/services/opportunity-qualification.ts', import.meta.url), 'utf8');
 const route = readFileSync(new URL('../src/routes/agents.ts', import.meta.url), 'utf8');
@@ -55,4 +56,64 @@ test('non-buyer research is classified separately and excluded from the active c
   assert.match(page, /Procurement type unconfirmed/);
   assert.match(page, /Unverified web discoveries/);
   assert.match(page, /kept out of the active commercial shortlist/);
+});
+
+const listing = (overrides = {}) => ({
+  source: 'World Bank Procurement',
+  title: 'Request for Expression of Interest — Data Platform Services',
+  description: 'Current request for expression of interest for data integration and reporting.',
+  company: 'Implementing Agency',
+  url: 'https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00000001',
+  postedAt: '2026-12-14T00:00:00.000Z',
+  compensation: 'Not disclosed',
+  ...overrides,
+});
+
+test('runtime classifier accepts a specific procurement expression of interest for review', () => {
+  const result = classifyCommercialQualification(listing());
+  assert.equal(result.kind, 'GOVERNMENT_PROCUREMENT');
+  assert.equal(result.status, 'HUMAN_VERIFICATION_REQUIRED');
+  assert.equal(result.workOrderEligible, false);
+});
+
+test('runtime classifier excludes awards, general notices, and unverified web discoveries', () => {
+  assert.equal(classifyCommercialQualification(listing({
+    title: 'Contract Award — Data Platform Services',
+    description: 'Notice of award to the selected supplier.',
+  })).kind, 'PROCUREMENT_AWARD_CLOSED');
+  assert.equal(classifyCommercialQualification(listing({
+    title: 'World Bank-financed procurement notice',
+    description: 'General Procurement Notice for future goods and services.',
+  })).kind, 'PROCUREMENT_PRE_SOLICITATION');
+  assert.equal(classifyCommercialQualification(listing({
+    source: 'Tavily web discovery (unverified)',
+    title: 'Open RFP for data analytics',
+  })).kind, 'UNVERIFIED_WEB_DISCOVERY');
+});
+
+test('runtime classifier keeps job-board posts out of vendor and company-contract categories', () => {
+  const result = classifyCommercialQualification(listing({
+    source: 'Remote OK',
+    title: 'Freelance subcontractor data analyst',
+    description: 'Independent contractor role with hourly pay.',
+  }));
+  assert.equal(result.kind, 'INDIVIDUAL_EMPLOYMENT');
+  assert.equal(result.workOrderEligible, false);
+});
+
+test('runtime classifier excludes notices with an explicitly past deadline', () => {
+  const result = classifyCommercialQualification(listing({
+    description: 'Request for Proposal. Submission deadline: January 1, 2020.',
+  }));
+  assert.equal(result.kind, 'PROCUREMENT_CLOSED');
+  assert.equal(result.status, 'EXCLUDED_CLOSED_OR_CANCELLED');
+});
+
+test('runtime classifier holds official procurement records without solicitation evidence for verification', () => {
+  const result = classifyCommercialQualification(listing({
+    title: 'Procurement opportunity',
+    description: 'World Bank-financed procurement notice.',
+  }));
+  assert.equal(result.kind, 'PROCUREMENT_NOTICE_UNCONFIRMED');
+  assert.equal(result.workOrderEligible, false);
 });
