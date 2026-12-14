@@ -11,8 +11,8 @@ const checkoutSuccess = readFileSync(new URL('../../web/app/companion-factory/ch
 const registerPage = readFileSync(new URL('../../web/app/register/page.tsx', import.meta.url), 'utf8');
 
 test('public homepage links to both Project EVERYTHING customer divisions', () => {
-  assert.match(rootPage, /href="\\/marketplace"/);
-  assert.match(rootPage, /href="\\/companion-factory"/);
+  assert.match(rootPage, /href="\/marketplace"/);
+  assert.match(rootPage, /href="\/companion-factory"/);
   assert.match(rootPage, /Project EVERYTHING/);
 });
 
