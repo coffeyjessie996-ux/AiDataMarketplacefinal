@@ -39,10 +39,13 @@ export function scorePartnerOpportunityFit(capabilities: string[], opportunityTe
 
 export function isProcurementOpportunity(item: { source?: string; title?: string; description?: string; category?: string; sourceUrl?: string }): boolean {
   const text = [item.source, item.title, item.description, item.category, item.sourceUrl].filter(Boolean).join(' ');
-  // Grants.gov listings are grant assistance, not procurement contracts; never match them as buyer-issued contract demand.
   const detailText = [item.title, item.description, item.category].filter(Boolean).join(' ');
+  // Grants are assistance, not procurement; closed awards and broad advance notices are not live buyer demand.
   if (/grants\.gov/i.test(text) || /\b(grant|grant funding|funding opportunity|notice of funding opportunity|nofo)\b/i.test(detailText)) return false;
-  return /world bank|sam\.gov|procurement|request for proposal|\brfp\b|\brfq\b|tender|expression of interest|\beoi\b|consultancy|contract opportunity/i.test(text);
+  if (/\b(contract award|award notice|notice of award|contract signed|contract signing|general procurement notice|gpn)\b/i.test(detailText)) return false;
+  // A World Bank source label alone is not enough: require a specific solicitation signal.
+  if (/world bank/i.test(item.source ?? '') && !/\b(request for expression of interest|expression of interest|invitation for bids|request for bids|request for proposals|request for quotation|eoi|rfp|rfq|ifb)\b/i.test(detailText)) return false;
+  return /procurement|request for proposal|\brfp\b|\brfq\b|tender|expression of interest|\beoi\b|invitation for bids|request for bids|consultancy|contract opportunity/i.test(text);
 }
 
 export function capabilityEvidenceText(payload: unknown): string {
