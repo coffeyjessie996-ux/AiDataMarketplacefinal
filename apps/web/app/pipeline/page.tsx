@@ -7,7 +7,7 @@ const stages = ['NEW', 'QUALIFIED', 'CONTACTED', 'PROPOSAL', 'WON', 'LOST'];
 const isWorkOpportunity = (source: string) => source === 'Remote OK' || source === 'SAM.gov';
 const buyerBudgetLabel = (message: string | null) => {
   if (!message) return 'Not stated';
-  const exact = message.match(/Buyer-stated exact budget:\s*(\\$?[0-9,.]+ USD)/i);
+  const exact = message.match(/Buyer-stated exact budget:\s*([0-9,.]+ USD)/i);
   if (exact) return `${exact[1]} · buyer-stated, unverified`;
   const range = message.match(/Budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i);
   const labels: Record<string, string> = { 'under-25': 'Under $25,000', '25-49': '$25,000–$49,999', '50-99': '$50,000–$99,999', '100-249': '$100,000–$249,999', '250-plus': '$250,000+' };
