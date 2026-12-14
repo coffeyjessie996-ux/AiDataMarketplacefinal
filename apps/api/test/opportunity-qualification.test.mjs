@@ -38,3 +38,17 @@ test('dashboard displays blockers, payment model, and work-order exclusion', () 
   assert.match(page, /Why this is not ready/);
   assert.match(page, /Work-order eligible from raw listing: no/);
 });
+
+test('non-buyer research is classified separately and excluded from the active commercial shortlist', () => {
+  assert.match(service, /UNVERIFIED_WEB_DISCOVERY/);
+  assert.match(service, /PROCUREMENT_AWARD_CLOSED/);
+  assert.match(service, /PROCUREMENT_PRE_SOLICITATION/);
+  assert.match(service, /PROCUREMENT_CLOSED/);
+  assert.match(service, /EXCLUDED_ALREADY_AWARDED/);
+  assert.match(route, /const commercialRows = rows\.filter/);
+  assert.match(route, /awardsExcluded:/);
+  assert.match(route, /unverifiedWebDiscoveries:/);
+  assert.match(page, /Awards excluded/);
+  assert.match(page, /Unverified web discoveries/);
+  assert.match(page, /kept out of the active commercial shortlist/);
+});
