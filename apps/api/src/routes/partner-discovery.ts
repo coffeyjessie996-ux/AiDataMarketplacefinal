@@ -31,10 +31,11 @@ function textValue(value: unknown): string {
 }
 
 export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
-  const [records, opportunities] = await Promise.all([
+  const [records, opportunityRows] = await Promise.all([
     prisma.supplierResearchRecord.findMany({ where: { supplierName: { not: null } }, orderBy: { retrievedAt: 'desc' }, take: 1200 }),
     prisma.opportunityScoutItem.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500 }),
   ]);
+  const opportunities = opportunityRows.filter(item => isProcurementOpportunity(item)).slice(0, 160);
   const grouped = new Map<string, { name: string; evidence: Array<Record<string, unknown>>; text: string; sourceUrl: string }>();
   for (const record of records) {
     const name = textValue(record.supplierName);
@@ -52,9 +53,19 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
     grouped.set(normalizedName, entry);
   }
 
-  let companiesCreated = 0, companiesUpdated = 0, matchesCreated = 0, matchesUpdated = 0;
+  let companiesCreated = 0, companiesUpdated = 0;
+  const matchRows: Array<{
+    companyId: string; opportunitySourceKey: string; opportunityTitle: string; opportunityUrl: string;
+    buyer: string; matchScore: number; matchReason: string; status: string;
+  }> = [];
   for (const [normalizedName, candidate] of grouped) {
     const capabilities = inferPartnerCapabilities(candidate.name + ' ' + candidate.text);
+    const candidateMatches = opportunities.flatMap(opportunity => {
+      const match = scorePartnerOpportunityFit(capabilities, [opportunity.title, opportunity.description, opportunity.category, opportunity.monetizationRoute].join(' '));
+      if (match.score < 22) return [];
+      return [{ opportunity, match }];
+    });
+    const topScore = candidateMatches.reduce((max, item) => Math.max(max, item.match.score), 0);
     const existing = await prisma.partnerCompany.findUnique({ where: { normalizedName }, select: { id: true } });
     const company = await prisma.partnerCompany.upsert({
       where: { normalizedName },
@@ -63,41 +74,32 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
         sourceUrl: candidate.sourceUrl || null,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
         evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
-        fitScore: 0, verificationStatus: 'UNVERIFIED', relationshipStatus: 'DISCOVERED',
+        fitScore: topScore, verificationStatus: 'UNVERIFIED', relationshipStatus: 'DISCOVERED',
       },
       update: {
         capabilities, sourceUrl: candidate.sourceUrl || undefined,
         evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
+        fitScore: topScore,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
       },
     });
     if (existing) companiesUpdated++; else companiesCreated++;
-
-    for (const opportunity of opportunities) {
-      if (!isProcurementOpportunity({ source: opportunity.source, title: opportunity.title, description: opportunity.description, category: opportunity.category })) continue;
-      const match = scorePartnerOpportunityFit(capabilities, [opportunity.title, opportunity.description, opportunity.category, opportunity.monetizationRoute].join(' '));
-      if (match.score < 22) continue;
-      const prior = await prisma.partnerCompanyMatch.findUnique({
-        where: { companyId_opportunitySourceKey: { companyId: company.id, opportunitySourceKey: opportunity.sourceKey } },
-        select: { id: true },
+    for (const { opportunity, match } of candidateMatches) {
+      matchRows.push({
+        companyId: company.id, opportunitySourceKey: opportunity.sourceKey,
+        opportunityTitle: opportunity.title, opportunityUrl: opportunity.sourceUrl,
+        buyer: opportunity.company, matchScore: match.score, matchReason: match.reason, status: 'SUGGESTED',
       });
-      await prisma.partnerCompanyMatch.upsert({
-        where: { companyId_opportunitySourceKey: { companyId: company.id, opportunitySourceKey: opportunity.sourceKey } },
-        create: {
-          companyId: company.id, opportunitySourceKey: opportunity.sourceKey,
-          opportunityTitle: opportunity.title, opportunityUrl: opportunity.sourceUrl,
-          buyer: opportunity.company, matchScore: match.score, matchReason: match.reason,
-          status: 'SUGGESTED',
-        },
-        update: {
-          opportunityTitle: opportunity.title, opportunityUrl: opportunity.sourceUrl,
-          buyer: opportunity.company, matchScore: match.score, matchReason: match.reason,
-        },
-      });
-      if (prior) matchesUpdated++; else matchesCreated++;
     }
   }
-  return { sourceRecordsReviewed: records.length, procurementOpportunitiesReviewed: opportunities.filter(item => isProcurementOpportunity(item)).length, uniqueCompaniesFound: grouped.size, companiesCreated, companiesUpdated, matchesCreated, matchesUpdated };
+  const insertedMatches = matchRows.length
+    ? await prisma.partnerCompanyMatch.createMany({ data: matchRows, skipDuplicates: true })
+    : { count: 0 };
+  return {
+    sourceRecordsReviewed: records.length, procurementOpportunitiesReviewed: opportunities.length,
+    uniqueCompaniesFound: grouped.size, companiesCreated, companiesUpdated,
+    matchesCreated: insertedMatches.count, matchesEvaluated: matchRows.length,
+  };
 }
 
 export function createPartnerDiscoveryRouter(prisma: PrismaClient, auth: express.RequestHandler) {
