@@ -35,6 +35,8 @@ jobs:
       - name: Run API regression tests
         run: pnpm --filter @ai-data-marketplace/api test
       - name: Build API and generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://build:build@127.0.0.1:5432/build
         run: pnpm --filter @ai-data-marketplace/api build
       - name: Build web application
         run: pnpm --filter @ai-data-marketplace/web build
