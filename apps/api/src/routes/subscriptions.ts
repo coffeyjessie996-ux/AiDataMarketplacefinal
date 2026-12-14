@@ -277,7 +277,7 @@ export function createSubscriptionsRouter(
       if (!periods.length) return res.status(502).json({ error: 'The NWS service returned no usable forecast periods.' });
 
       const columns = ['location', 'title', 'startTime', 'endTime', 'forecastUpdatedAt', 'retrievedAt', 'temperature', 'temperatureUnit', 'shortForecast', 'detailedForecast', 'windSpeed', 'windDirection', 'precipitationChance', 'sourceUrl', 'attribution'];
-      const exportRows = periods.map((period) => {
+      const exportRows: Array<Record<string, unknown>> = periods.map((period) => {
         const precipitation = period.probabilityOfPrecipitation && typeof period.probabilityOfPrecipitation === 'object'
           ? (period.probabilityOfPrecipitation as Record<string, unknown>).value ?? null
           : null;
