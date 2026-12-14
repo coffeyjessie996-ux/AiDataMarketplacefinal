@@ -21,21 +21,43 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
     'Confirm source-data rights, permitted processing, and privacy constraints.',
     'Estimate labor, model/API, infrastructure, taxes, fees, and delivery costs before quoting.',
   ];
-  const grant = source.includes('grant') || /grants\.gov|grant opportunity|assistance listing|funding opportunity/.test(text);
+  const grant = source.includes('grant') || /grants\.gov|grant opportunity|assistance listing|funding opportunity|notice of funding opportunity|\bnofo\b/.test(text);
   const sam = source.includes('sam.gov') || source.includes('sam gov');
   const worldBank = source.includes('world bank procurement') || source.includes('worldbank');
+  const webDiscovery = source.includes('tavily') || source.includes('web discovery') || source.includes('unverified web');
+  const remoteJobBoard = source.includes('remote ok') || source.includes('job board');
+  const awardNotice = /\b(contract award|award notice|notice of award|awarded to|contract signed|contract signing)\b/.test(text);
+  const advanceNotice = /\b(general procurement notice|\bgpn\b|request for information|\brfi\b|sources sought|market research|pre[- ]?solicitation)\b/.test(text);
+  const closedNotice = /\b(cancelled|canceled|withdrawn|closed solicitation|submission deadline passed|expired notice)\b/.test(text);
   const taskVendor = /subcontract(or|ing)|vendor contract|statement of work|fixed[- ]price deliverable|paid task(s)? platform|annotation vendor|data processing contract|service provider/.test(text);
   const individualContract = /independent contractor|1099|freelance|contract role|contractor position/.test(text);
-  const employment = /full[- ]time|part[- ]time|employee|salary|benefits|director of|analyst position|job opening|we are hiring|apply now/.test(text);
+  const employment = remoteJobBoard || /full[- ]time|part[- ]time|employee|salary|benefits|director of|analyst position|job opening|we are hiring|apply now/.test(text);
   let kind = 'UNKNOWN_PUBLIC_LISTING';
   let status = 'RESEARCH_ONLY';
   let paymentModel = 'Unknown — no verified buyer payment terms';
   let buyerType = 'Unverified issuer';
-  if (grant) {
+  if (webDiscovery) {
+    kind = 'UNVERIFIED_WEB_DISCOVERY'; status = 'UNVERIFIED_SOURCE';
+    paymentModel = 'Unknown — search result is not confirmed buyer demand'; buyerType = 'Unverified web source';
+    blockers.push('A search result is only a discovery lead; verify the original buyer, live requirement, deadline, budget, and vendor route.');
+    blockers.push('Do not treat a search snippet, aggregator, or company-domain result as a confirmed procurement notice.');
+  } else if (grant) {
     kind = 'GRANT_FUNDING'; status = 'GRANT_NOT_SERVICE_CONTRACT';
     paymentModel = 'Grant/assistance funding; reimbursement and award rules may apply'; buyerType = 'Funding agency';
     blockers.push('A grant notice is an application opportunity, not a purchase order or guaranteed payment for services.');
     blockers.push('Applicant eligibility, match requirements, allowable costs, and award timing are unverified.');
+  } else if (awardNotice) {
+    kind = 'PROCUREMENT_AWARD_CLOSED'; status = 'EXCLUDED_ALREADY_AWARDED';
+    paymentModel = 'Award already announced; no open procurement payment established'; buyerType = 'Awarding agency';
+    blockers.push('This notice reports an award already made and is excluded from the active buyer-opportunity pipeline.');
+  } else if (advanceNotice) {
+    kind = 'PROCUREMENT_PRE_SOLICITATION'; status = 'WATCH_ONLY_NOT_OPEN_SOLICITATION';
+    paymentModel = 'No active purchase request established yet'; buyerType = sam || worldBank ? 'Government procurement entity' : 'Unverified issuer';
+    blockers.push('This is market research or an advance notice, not necessarily an active request for paid delivery.');
+  } else if (closedNotice) {
+    kind = 'PROCUREMENT_CLOSED'; status = 'EXCLUDED_CLOSED_OR_CANCELLED';
+    paymentModel = 'Closed or cancelled notice; no current payment opportunity'; buyerType = 'Issuing entity';
+    blockers.push('The notice appears closed, cancelled, withdrawn, or expired and is excluded from active opportunities.');
   } else if (sam || worldBank) {
     kind = 'GOVERNMENT_PROCUREMENT'; status = 'HUMAN_VERIFICATION_REQUIRED';
     paymentModel = 'Potential procurement payment; contract value and payment schedule must be verified'; buyerType = worldBank ? 'World Bank-financed implementing agency / borrower-country procuring entity' : 'Government contracting office';
@@ -51,7 +73,7 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
     kind = 'INDIVIDUAL_CONTRACT_ROLE'; status = 'INDIVIDUAL_CONTRACT_NOT_VENDOR_PROOF';
     paymentModel = 'Individual contractor compensation; business purchase order not established'; buyerType = 'Employer or staffing intermediary';
     blockers.push('A contractor label does not establish that the buyer will purchase deliverables from this business.');
-  } else if (employment || source.includes('remote ok') || source.includes('job board')) {
+  } else if (employment) {
     kind = 'INDIVIDUAL_EMPLOYMENT'; status = 'NOT_AGENT_DELIVERABLE_EMPLOYMENT';
     paymentModel = 'Employee wages/salary; not a business-to-business payment'; buyerType = 'Employer';
     blockers.push('This is an employee/job listing, not paid work the marketplace can assign to its AI workforce.');
