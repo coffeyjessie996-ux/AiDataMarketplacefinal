@@ -124,7 +124,7 @@ export function createPartnerDiscoveryRouter(prisma: PrismaClient, auth: express
         prisma.partnerCompany.count(),
         prisma.partnerCompany.count({ where: { relationshipStatus: { in: ['INTERESTED','QUALIFIED'] } } }),
         prisma.partnerCompany.count({ where: { relationshipStatus: 'QUALIFIED' } }),
-        prisma.partnerCompany.count({ where: { relationshipStatus: 'ACTIVE' } }),
+        prisma.partnerCompany.count({ where: { relationshipStatus: 'ACTIVE', verificationStatus: 'VERIFIED' } }),
         prisma.partnerCompanyMatch.count(),
         prisma.agentTaskRun.findFirst({ where: { agentName: 'Global Partner Discovery Node' }, orderBy: { startedAt: 'desc' } }),
       ]);
