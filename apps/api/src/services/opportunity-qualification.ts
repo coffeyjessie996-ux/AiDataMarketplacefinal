@@ -29,8 +29,8 @@ export function classifyCommercialQualification(item: OpportunityQualificationIn
   const awardNotice = /\b(contract award|award notice|notice of award|awarded to|contract signed|contract signing)\b/.test(text);
   const advanceNotice = /\b(general procurement notice|\bgpn\b|request for information|\brfi\b|sources sought|market research|pre[- ]?solicitation)\b/.test(text);
   const closedNotice = /\b(cancelled|canceled|withdrawn|closed solicitation|submission deadline passed|expired notice)\b/.test(text);
-  const taskVendor = /subcontract(or|ing)|vendor contract|statement of work|fixed[- ]price deliverable|paid task(s)? platform|annotation vendor|data processing contract|service provider/.test(text);
-  const individualContract = /independent contractor|1099|freelance|contract role|contractor position/.test(text);
+  const taskVendor = !remoteJobBoard && /subcontract(or|ing)|vendor contract|statement of work|fixed[- ]price deliverable|paid task(s)? platform|annotation vendor|data processing contract|service provider/.test(text);
+  const individualContract = !remoteJobBoard && /independent contractor|1099|freelance|contract role|contractor position/.test(text);
   const employment = remoteJobBoard || /full[- ]time|part[- ]time|employee|salary|benefits|director of|analyst position|job opening|we are hiring|apply now/.test(text);
   let kind = 'UNKNOWN_PUBLIC_LISTING';
   let status = 'RESEARCH_ONLY';
