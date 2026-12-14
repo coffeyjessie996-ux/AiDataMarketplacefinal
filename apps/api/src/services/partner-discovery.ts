@@ -39,7 +39,7 @@ export function scorePartnerOpportunityFit(capabilities: string[], opportunityTe
 
 export function isProcurementOpportunity(item: { source?: string; title?: string; description?: string; category?: string }): boolean {
   const text = [item.source, item.title, item.description, item.category].filter(Boolean).join(' ');
-  return /world bank|sam\.gov|grants\.gov|procurement|request for proposal|\brfp\b|\brfq\b|tender|expression of interest|\beoi\b|consultancy|contract opportunity/i.test(text);
+  return /world bank|sam\.gov|procurement|request for proposal|\brfp\b|\brfq\b|tender|expression of interest|\beoi\b|consultancy|contract opportunity/i.test(text);
 }
 
 export function capabilityEvidenceText(payload: unknown): string {
