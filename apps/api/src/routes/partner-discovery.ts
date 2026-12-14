@@ -23,9 +23,6 @@ const patchInput = z.object({
   contactSourceUrl: z.string().url().max(2048).nullable().optional(),
   description: z.string().max(5000).optional(),
 });
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
 function textValue(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 }
