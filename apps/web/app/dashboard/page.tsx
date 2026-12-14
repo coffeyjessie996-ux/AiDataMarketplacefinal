@@ -536,7 +536,7 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
   const [downloadMessage, setDownloadMessage] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const downloadOrder = async (orderId: string) => {
+  const downloadOrder = async (orderId: string, format: 'csv' | 'json' | 'ndjson' | 'tsv') => {
     const token = localStorage.getItem('auth_token');
     if (!token) {
       setDownloadMessage('Please sign in again to download your purchase.');
@@ -545,7 +545,7 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
     setDownloadingId(orderId);
     setDownloadMessage('');
     try {
-      const response = await fetch(`${API}/orders/${encodeURIComponent(orderId)}/download`, {
+      const response = await fetch(`${API}/orders/${encodeURIComponent(orderId)}/download?format=${format}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -555,7 +555,7 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
       }
       const blob = await response.blob();
       const disposition = response.headers.get('content-disposition') || '';
-      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || 'marketplace-dataset.json';
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || `marketplace-dataset.${format}`;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -564,7 +564,7 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setDownloadMessage('Your dataset download has started.');
+      setDownloadMessage(`Your ${format.toUpperCase()} download has started.`);
     } catch (err) {
       setDownloadMessage(err instanceof Error ? err.message : 'Dataset download failed.');
     } finally {
@@ -663,9 +663,18 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
                   <td>{formatMoney(order.totalCents)}</td>
                   <td><span className={`badge ${order.status.toLowerCase()}`}>{order.status}</span></td>
                   <td>{order.status.toLowerCase() === 'paid' ? (
-                    <button type="button" className="primary-button" onClick={() => void downloadOrder(order.id)} disabled={downloadingId === order.id}>
-                      {downloadingId === order.id ? 'Preparing…' : 'Download dataset'}
-                    </button>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {([
+                        ['csv', 'CSV'],
+                        ['json', 'JSON'],
+                        ['ndjson', 'NDJSON'],
+                        ['tsv', 'TSV (Excel-friendly)'],
+                      ] as const).map(([format, label]) => (
+                        <button key={format} type="button" className="secondary-button" onClick={() => void downloadOrder(order.id, format)} disabled={downloadingId === order.id} aria-label={`Download ${order.datasetTitle} as ${label}`}>
+                          {downloadingId === order.id ? 'Preparing…' : label}
+                        </button>
+                      ))}
+                    </div>
                   ) : <span style={{ color: '#94a3b8' }}>Available after payment</span>}</td>
                 </tr>
               ))}
