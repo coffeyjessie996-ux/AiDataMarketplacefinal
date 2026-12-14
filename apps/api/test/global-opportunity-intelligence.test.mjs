@@ -29,7 +29,7 @@ test('World Bank procurement is collected with the public official API and saved
 test('daily opportunity snapshots include global procurement records without mixing grants and jobs', () => {
   assert.match(cron, /sam\.gov_opportunities', 'grants\.gov_opportunities', 'worldbank_procurement/);
   assert.match(cron, /World Bank Procurement/);
-  assert.match(cron, /persistOpportunityScoutScan\(prisma, inputs, 3\)/);
+  assert.match(cron, /persistOpportunityScoutScan\(prisma, inputs, tavilyApiKey \? 4 : 3\)/);
   assert.match(qualification, /source\.includes\('world bank procurement'\)/);
   assert.match(qualification, /GOVERNMENT_PROCUREMENT/);
   assert.match(scout, /Construction & infrastructure/);
