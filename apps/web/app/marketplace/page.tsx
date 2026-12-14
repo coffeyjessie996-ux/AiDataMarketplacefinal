@@ -17,6 +17,7 @@ type Dataset = {
   sourceCount: number;
   tags: string[];
   createdAt: string;
+  updatedAt?: string;
 };
 
 type Overview = {
