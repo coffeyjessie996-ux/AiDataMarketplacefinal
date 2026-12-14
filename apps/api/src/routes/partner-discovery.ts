@@ -32,7 +32,7 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
     prisma.supplierResearchRecord.findMany({ where: { supplierName: { not: null } }, orderBy: { retrievedAt: 'desc' }, take: 1200 }),
     prisma.opportunityScoutItem.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500 }),
   ]);
-  const opportunities = opportunityRows.filter(item => isProcurementOpportunity(item)).slice(0, 160);
+  const opportunities = opportunityRows.filter(item => isProcurementOpportunity(item)).slice(0, 100);
   const grouped = new Map<string, { name: string; evidence: Array<Record<string, unknown>>; text: string; sourceUrl: string; website: string | null; country: string | null }>();
   for (const record of records) {
     const name = textValue(record.supplierName);
@@ -95,13 +95,15 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
       });
     }
   }
-  const insertedMatches = matchRows.length
-    ? await prisma.partnerCompanyMatch.createMany({ data: matchRows, skipDuplicates: true })
-    : { count: 0 };
+  let matchesCreated = 0;
+  for (let offset = 0; offset < matchRows.length; offset += 250) {
+    const batch = await prisma.partnerCompanyMatch.createMany({ data: matchRows.slice(offset, offset + 250), skipDuplicates: true });
+    matchesCreated += batch.count;
+  }
   return {
     sourceRecordsReviewed: records.length, procurementOpportunitiesReviewed: opportunities.length,
     uniqueCompaniesFound: grouped.size, companiesCreated, companiesUpdated,
-    matchesCreated: insertedMatches.count, matchesEvaluated: matchRows.length,
+    matchesCreated, matchesEvaluated: matchRows.length,
   };
 }
 
