@@ -40,6 +40,7 @@ export function scorePartnerOpportunityFit(capabilities: string[], opportunityTe
 export function isProcurementOpportunity(item: { source?: string; title?: string; description?: string; category?: string; sourceUrl?: string }): boolean {
   const text = [item.source, item.title, item.description, item.category, item.sourceUrl].filter(Boolean).join(' ');
   const detailText = [item.title, item.description, item.category].filter(Boolean).join(' ');
+  if (/remote ok|job board|tavily|web discovery|unverified/i.test(item.source ?? '')) return false;
   // Grants are assistance, not procurement; closed awards and broad advance notices are not live buyer demand.
   if (/grants\.gov/i.test(text) || /\b(grant|grant funding|funding opportunity|notice of funding opportunity|nofo)\b/i.test(detailText)) return false;
   if (/\b(contract award|award notice|notice of award|awarded to|contract signed|contract signing|general procurement notice|gpn|request for information|rfi|sources sought|market research|pre[- ]?solicitation|cancelled|canceled|withdrawn|closed solicitation|expired notice)\b/i.test(detailText)) return false;
