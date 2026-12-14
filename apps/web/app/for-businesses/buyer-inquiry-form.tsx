@@ -22,6 +22,7 @@ export default function BuyerInquiryForm() {
       company: String(data.get('company') || ''),
       interest: String(data.get('interest') || ''),
       budgetRange: String(data.get('budgetRange') || 'not-sure'),
+      budgetAmount: String(data.get('budgetAmount') || ''),
       message: String(data.get('message') || ''),
       consent: data.get('consent') === 'on',
       website: String(data.get('website') || ''),
@@ -73,6 +74,7 @@ export default function BuyerInquiryForm() {
             <option value="250-plus">$250,000+</option>
           </select>
         </label>
+        <label style={{ display: 'grid', gap: 6, color: '#dbeafe', fontSize: 13 }}>Exact budget (optional, USD)<input name="budgetAmount" type="number" min="1" max="1000000000" step="0.01" placeholder="e.g. 12500" style={fieldStyle} /><small style={{ color: '#94a3b8' }}>Enter the amount your team has allocated or is prepared to spend. Buyer-stated; not independently verified.</small></label>
         <label style={{ display: 'grid', gap: 6, color: '#dbeafe', fontSize: 13, gridColumn: '1 / -1' }}>What would help your team? <textarea name="message" rows={3} maxLength={1500} placeholder="Describe the deliverable, data you can lawfully provide, expected volume, format, deadline, and any budget range. Do not include sensitive personal data, passwords, or confidential records." style={{ ...fieldStyle, resize: 'vertical' }} /></label>
         <label aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>Leave this field empty<input name="website" tabIndex={-1} autoComplete="off" /></label>
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', color: '#cbd5e1', fontSize: 13, lineHeight: 1.5, gridColumn: '1 / -1' }}><input name="consent" type="checkbox" required style={{ marginTop: 3 }} />I agree that AI Data Marketplace may use these details to respond to this request.</label>
