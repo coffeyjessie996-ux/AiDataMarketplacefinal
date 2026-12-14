@@ -10,8 +10,10 @@ const companionStore = readFileSync(new URL('../src/routes/companion-store.ts', 
 const checkoutSuccess = readFileSync(new URL('../../web/app/companion-factory/checkout/success/page.tsx', import.meta.url), 'utf8');
 const registerPage = readFileSync(new URL('../../web/app/register/page.tsx', import.meta.url), 'utf8');
 
-test('public homepage sends visitors to the Companion Factory storefront', () => {
-  assert.match(rootPage, /redirect\('\/companion-factory'\)/);
+test('public homepage links to both Project EVERYTHING customer divisions', () => {
+  assert.match(rootPage, /href="\\/marketplace"/);
+  assert.match(rootPage, /href="\\/companion-factory"/);
+  assert.match(rootPage, /Project EVERYTHING/);
 });
 
 test('customer storefront contains customer links but no internal workforce navigation', () => {
