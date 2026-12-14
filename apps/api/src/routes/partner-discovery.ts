@@ -33,13 +33,17 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
     prisma.opportunityScoutItem.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 500 }),
   ]);
   const opportunities = opportunityRows.filter(item => isProcurementOpportunity(item)).slice(0, 160);
-  const grouped = new Map<string, { name: string; evidence: Array<Record<string, unknown>>; text: string; sourceUrl: string }>();
+  const grouped = new Map<string, { name: string; evidence: Array<Record<string, unknown>>; text: string; sourceUrl: string; website: string | null; country: string | null }>();
   for (const record of records) {
     const name = textValue(record.supplierName);
     const normalizedName = normalizeCompanyName(name);
     if (normalizedName.length < 3 || /^(unknown|not available|various|multiple vendors|individual consultant)$/.test(normalizedName)) continue;
     const payloadText = capabilityEvidenceText(record.payload);
-    const entry = grouped.get(normalizedName) ?? { name, evidence: [], text: '', sourceUrl: record.sourceUrl };
+    const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload) ? record.payload as Record<string, unknown> : {};
+    const websiteCandidate = textValue(payload.website ?? payload.companyWebsite ?? payload.supplierWebsite ?? payload.vendorWebsite);
+    const safeWebsite = /^https?:\/\//i.test(websiteCandidate) ? websiteCandidate.slice(0, 2048) : null;
+    const countryCandidate = textValue(payload.country ?? payload.countryName ?? payload.supplierCountry);
+    const entry = grouped.get(normalizedName) ?? { name, evidence: [], text: '', sourceUrl: record.sourceUrl, website: safeWebsite, country: countryCandidate || null };
     entry.text = (entry.text + ' ' + payloadText).slice(0, 30000);
     if (entry.evidence.length < 8) entry.evidence.push({
       recordId: record.id, source: record.source, sourceRecordId: record.sourceRecordId,
@@ -47,6 +51,8 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
       awardAmount: record.awardAmount == null ? null : String(record.awardAmount),
     });
     if (!entry.sourceUrl && record.sourceUrl) entry.sourceUrl = record.sourceUrl;
+    if (!entry.website && safeWebsite) entry.website = safeWebsite;
+    if (!entry.country && countryCandidate) entry.country = countryCandidate;
     grouped.set(normalizedName, entry);
   }
 
@@ -68,13 +74,13 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
       where: { normalizedName },
       create: {
         name: candidate.name, normalizedName, capabilities, source: 'SUPPLIER_AWARD_RESEARCH',
-        sourceUrl: candidate.sourceUrl || null,
+        website: candidate.website, country: candidate.country, sourceUrl: candidate.sourceUrl || null,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
         evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
         fitScore: topScore, verificationStatus: 'UNVERIFIED', relationshipStatus: 'DISCOVERED',
       },
       update: {
-        capabilities, sourceUrl: candidate.sourceUrl || undefined,
+        capabilities, website: candidate.website || undefined, country: candidate.country || undefined, sourceUrl: candidate.sourceUrl || undefined,
         evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
         fitScore: topScore,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
