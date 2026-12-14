@@ -81,7 +81,7 @@ export async function runPartnerDiscoveryScan(prisma: PrismaClient) {
       },
       update: {
         capabilities, website: candidate.website || undefined, country: candidate.country || undefined, sourceUrl: candidate.sourceUrl || undefined,
-        evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length },
+        evidence: { records: candidate.evidence, evidenceCount: candidate.evidence.length } as Prisma.InputJsonValue,
         fitScore: topScore,
         description: 'Potential delivery partner surfaced from public supplier/award research. Capabilities are inferred from source text and are not independently verified.',
       },
