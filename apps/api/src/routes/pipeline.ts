@@ -45,7 +45,7 @@ function scoreBuyerInquiry(input: {
   const validEmail = Boolean(input.buyerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.buyerEmail));
   const normalizedCompanyName = (input.companyName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const internalOrTestRecord = ['aidatamarketplace', 'aidatamarketplacefinal'].includes(normalizedCompanyName);
-  const budgetKnown = Boolean(input.message && /budget interest:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message));
+  const budgetKnown = Boolean(input.message && (/budget range:\s*(under-25|25-49|50-99|100-249|250-plus)/i.test(input.message) || /buyer-stated exact budget:\s*\$?[0-9,.]+ USD/i.test(input.message)));
   const checks = [
     { label: 'Explicit contact permission recorded', points: 25, complete: Boolean(input.contactConsentAt) },
     { label: 'Valid buyer email supplied', points: 20, complete: validEmail },
