@@ -614,12 +614,12 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
     }
   };
 
-  const downloadSubscription = async (subscriptionId: string) => {
+  const downloadSubscription = async (subscriptionId: string, format: 'csv' | 'json' | 'ndjson' | 'tsv') => {
     const token = localStorage.getItem('auth_token');
     if (!token) return setSubscriptionAction('Please sign in again.');
-    setSubscriptionAction('Preparing your subscription dataset…');
+    setSubscriptionAction(`Preparing your ${format.toUpperCase()} subscription file…`);
     try {
-      const response = await fetch(`${API}/subscriptions/${encodeURIComponent(subscriptionId)}/download`, {
+      const response = await fetch(`${API}/subscriptions/${encodeURIComponent(subscriptionId)}/download?format=${format}`, {
         headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
       });
       if (!response.ok) {
@@ -627,15 +627,17 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
         throw new Error(data.error || 'Unable to prepare your dataset.');
       }
       const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') || '';
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || `subscription-dataset.${format}`;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = 'weather-subscription.csv';
+      anchor.download = filename;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setSubscriptionAction('Your subscription dataset download has started.');
+      setSubscriptionAction(`Your ${format.toUpperCase()} subscription download has started.`);
     } catch (err) {
       setSubscriptionAction(err instanceof Error ? err.message : 'Download failed.');
     }
@@ -700,7 +702,13 @@ function PurchasesTab({ formatMoney }: { formatMoney: (cents: number) => string 
                     <td><span className={`badge ${item.status}`}>{item.status}</span>{item.cancelAtPeriodEnd ? ' · Cancels at period end' : ''}</td>
                     <td>{item.currentPeriodEnd ? new Date(item.currentPeriodEnd).toLocaleDateString() : 'Pending confirmation'}</td>
                     <td style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {['active', 'trialing'].includes(item.status) && <button className="primary-button" type="button" onClick={() => void downloadSubscription(item.id)}>Download</button>}
+                      {['active', 'trialing'].includes(item.status) && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {(['csv', 'json', 'ndjson', 'tsv'] as const).map(format => (
+                            <button key={format} className="secondary-button" type="button" onClick={() => void downloadSubscription(item.id, format)}>{format.toUpperCase()}</button>
+                          ))}
+                        </div>
+                      )}
                       <button className="secondary-button" type="button" onClick={() => void manageSubscription(item.id)}>Manage / cancel</button>
                     </td>
                   </tr>
