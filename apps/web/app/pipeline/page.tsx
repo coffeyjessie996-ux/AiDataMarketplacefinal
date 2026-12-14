@@ -5,6 +5,14 @@ import { useCallback, useEffect, useState } from 'react';
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 const stages = ['NEW', 'QUALIFIED', 'CONTACTED', 'PROPOSAL', 'WON', 'LOST'];
 const isWorkOpportunity = (source: string) => source === 'Remote OK' || source === 'SAM.gov';
+const buyerBudgetLabel = (message: string | null) => {
+  if (!message) return 'Not stated';
+  const exact = message.match(/Buyer-stated exact budget:\\s*(\\$?[0-9,.]+ USD)/i);
+  if (exact) return `${exact[1]} · buyer-stated, unverified`;
+  const range = message.match(/Budget range:\\s*(under-25|25-49|50-99|100-249|250-plus)/i);
+  const labels: Record<string, string> = { 'under-25': 'Under $25,000', '25-49': '$25,000–$49,999', '50-99': '$50,000–$99,999', '100-249': '$100,000–$249,999', '250-plus': '$250,000+' };
+  return range ? `${labels[range[1]]} · buyer-stated range` : 'Not stated';
+};
 
 type RevenueSummary = {
   actualPaidOrderValueCents: number; actualPaidOrders: number;
@@ -364,6 +372,7 @@ export default function PipelinePage() {
             ['Internal/test', buyerBoard.counts.internalTestRecords],
             ['Needs qualification', buyerBoard.counts.needsQualification],
             ['Ready for review', buyerBoard.counts.readyForReview],
+            ['Budget stated', buyerBoard.inquiries.filter(item => /Budget range:|Buyer-stated exact budget:/i.test(item.message || '')).length],
             ['Tier A', buyerBoard.counts.tierA],
             ['Tier B', buyerBoard.counts.tierB],
             ['Tier C', buyerBoard.counts.tierC],
@@ -411,7 +420,7 @@ export default function PipelinePage() {
                 <div><strong>{inquiry.companyName || 'Company not supplied'}</strong><div style={{ color: '#93a4bd', fontSize: 12, marginTop: 3 }}>{inquiry.buyerName || 'Buyer name not supplied'} · {inquiry.buyerEmail}</div></div>
                 <div style={{ textAlign: 'right' }}><strong style={{ fontSize: 22 }}>{inquiry.score}/100</strong><div style={{ color: inquiry.tier === 'A' ? '#86efac' : inquiry.tier === 'B' ? '#fbbf24' : '#93a4bd', fontSize: 11 }}>TIER {inquiry.tier} · {inquiry.qualificationStatus.replaceAll('_', ' ')}</div></div>
               </div>
-              <p style={{ color: '#cbd5e1', fontSize: 13, margin: '8px 0' }}>Interest: {inquiry.interest || 'Not supplied'} · Category: {inquiry.category || 'Not supplied'}</p>
+              <p style={{ color: '#cbd5e1', fontSize: 13, margin: '8px 0' }}>Interest: {inquiry.interest || 'Not supplied'} · Category: {inquiry.category || 'Not supplied'}</p>\n              <p style={{ color: '#a7f3d0', fontSize: 13, margin: '6px 0' }}>Buyer-stated budget: <strong>{buyerBudgetLabel(inquiry.message)}</strong></p>
               {inquiry.message && <p style={{ color: '#a8b6ca', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{inquiry.message}</p>}
               {inquiry.qualificationStatus === 'INTERNAL_OR_TEST_RECORD'
                 ? <div style={{ color: '#fbbf24', fontSize: 11 }}>Internal/self inquiry — excluded from buyer counts and must not be contacted.</div>
