@@ -19,9 +19,9 @@ test('partner discovery derives candidates only from attributable supplier resea
 
 test('partner matching is limited to procurement-like opportunity records and preserves source URLs', () => {
   assert.match(service, /isProcurementOpportunity/);
-  assert.match(service, /grants\\.gov/i);
+  assert.match(service, /grants\.gov/i);
   assert.match(service, /notice of funding opportunity/i);
-  assert.match(route, /sourceUrl: item\\.sourceUrl/);
+  assert.match(route, /sourceUrl: item\.sourceUrl/);
   assert.match(route, /verificationStatus: 'VERIFIED'/);
   assert.match(route, /opportunity\.sourceUrl/);
   assert.match(route, /matchReason/);
