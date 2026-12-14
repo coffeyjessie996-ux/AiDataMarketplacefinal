@@ -614,7 +614,7 @@ app.post('/buyer-inquiries', async (req, res) => {
     const intent = scoreBuyerIntent({
       interest: parsed.data.interest,
       message: inquiryMessage,
-      budgetRange: parsed.data.budgetRange,
+      budgetRange: parsed.data.budgetAmount !== '' ? 'exact-amount' : parsed.data.budgetRange,
     });
     await prisma.buyerDemandEvent.create({
       data: {
