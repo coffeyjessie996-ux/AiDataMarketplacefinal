@@ -19,7 +19,10 @@ test('partner discovery derives candidates only from attributable supplier resea
 
 test('partner matching is limited to procurement-like opportunity records and preserves source URLs', () => {
   assert.match(service, /isProcurementOpportunity/);
-  assert.match(service, /grants\\.gov/i);\n  assert.match(service, /notice of funding opportunity/i);\n  assert.match(route, /sourceUrl: item\\.sourceUrl/);\n  assert.match(route, /verificationStatus: 'VERIFIED'/);
+  assert.match(service, /grants\\.gov/i);
+  assert.match(service, /notice of funding opportunity/i);
+  assert.match(route, /sourceUrl: item\\.sourceUrl/);
+  assert.match(route, /verificationStatus: 'VERIFIED'/);
   assert.match(route, /opportunity\.sourceUrl/);
   assert.match(route, /matchReason/);
   assert.match(route, /matchScore/);
@@ -43,6 +46,7 @@ test('partner records are protected by admin authorization and database RLS', ()
 
 test('partner discovery is accessible from workforce navigation and scheduled daily', () => {
   assert.match(nav, /Global Partner Discovery/);
-  assert.match(page, /Global Partner Discovery/);\n  assert.match(page, /Verified active/);
+  assert.match(page, /Global Partner Discovery/);
+  assert.match(page, /Verified active/);
   assert.match(vercel, /\/api\/cron\/partners\/discovery/);
 });
