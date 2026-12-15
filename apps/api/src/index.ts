@@ -1547,7 +1547,7 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       if (deliverySource === 'worldbank_procurement') {
         return [
           payload.id, payload.title, payload.country, payload.buyer, payload.noticeType,
-          payload.description, payload.publishedAt, payload.deadline, 'The World Bank Procurement Notices dataset',
+          payload.description, payload.publishedAt, payload.deadline, payload.deadlineTime, 'The World Bank Procurement Notices dataset',
           record.sourceRecordId, record.sourceUrl, record.retrievedAt.toISOString(),
           payload.attribution ?? 'The World Bank: Procurement Notice dataset.',
           'Creative Commons Attribution 4.0 International (CC BY 4.0)',
@@ -1575,7 +1575,7 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
           return {
             id: payload.id, title: payload.title, country: payload.country, buyer: payload.buyer,
             noticeType: payload.noticeType, description: payload.description,
-            publishedAt: payload.publishedAt, deadline: payload.deadline,
+            publishedAt: payload.publishedAt, deadline: payload.deadline, deadlineTime: payload.deadlineTime,
             attribution: payload.attribution, license: 'CC BY 4.0',
             licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
             datasetTermsUrl: 'https://www.worldbank.org/ext/en/legal/terms-conditions/datasets',
