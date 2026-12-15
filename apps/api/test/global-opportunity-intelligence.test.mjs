@@ -17,7 +17,7 @@ test('global procurement normalization maps official World Bank dates and preser
   assert.match(service, /normalizedDate/);
   assert.match(service, /project_implementing_agency/);
   assert.match(service, /procurement_method_name/);
-  assert.match(service, /projects\\.worldbank\\.org/);
+  assert.match(service, /projects\.worldbank\.org/);
   assert.match(service, /notice_type/);
   assert.match(service, /isAwardNotice/);
   assert.doesNotMatch(service, /notice_text/);
