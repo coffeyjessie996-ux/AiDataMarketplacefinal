@@ -34,7 +34,7 @@ import { createCompanionStoreRouter } from './routes/companion-store';
 import { createDropshippingRouter } from './routes/dropshipping';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
-import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from './services/source-rights';
+import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
 import { scoreBuyerIntent } from './services/buyer-intent';
 
 dotenv.config();
@@ -1236,19 +1236,17 @@ app.post('/orders', requireAuth, async (req, res) => {
         error: 'Checkout is blocked because commercial redistribution rights have not been approved for every source in this dataset.',
       });
     }
-    // Keep the first automated delivery format narrow: only the specifically reviewed
-    // NWS-issued point/grid forecast source is supported. Do not route other public data
-    // sources through this CSV exporter.
-    if (sourceNames.length !== 1 || sourceNames[0] !== 'nws_api_forecasts') {
-      return res.status(409).json({ error: 'Automated checkout currently supports only reviewed NWS point/grid forecast datasets.' });
+    if (sourceNames.length !== 1 || !['nws_api_forecasts', 'worldbank_procurement'].includes(sourceNames[0])) {
+      return res.status(409).json({ error: 'Automated checkout supports only source-reviewed NWS forecasts or World Bank Procurement Notices records.' });
     }
+    const approvedSource = sourceNames[0];
     const availableRecords = await prisma.supplierResearchRecord.findMany({
-      where: { id: { in: includedRecordIds }, source: 'nws_api_forecasts' },
-      select: { id: true, sourceUrl: true, payload: true },
+      where: { id: { in: includedRecordIds }, source: approvedSource },
+      select: { id: true, sourceRecordId: true, sourceUrl: true, payload: true },
     });
     if (availableRecords.length !== includedRecordIds.length ||
-        availableRecords.some((record) => !isApprovedNwsForecastRecord(record))) {
-      return res.status(409).json({ error: 'The complete approved NWS forecast record set is not available for delivery.' });
+        availableRecords.some((record) => !isApprovedCommercialSourceRecord(approvedSource, record))) {
+      return res.status(409).json({ error: 'The complete approved source-specific record set is not available for delivery.' });
     }
     if (dataset.sellerId === user.id) return res.status(400).json({ error: 'You cannot purchase your own dataset.' });
 
@@ -1516,20 +1514,26 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
     const sourceNames = order.dataset.tags
       .filter((tag) => tag.startsWith('source:'))
       .map((tag) => tag.slice('source:'.length));
-    if (sourceNames.length !== 1 || sourceNames[0] !== 'nws_api_forecasts' ||
+    if (sourceNames.length !== 1 || !['nws_api_forecasts', 'worldbank_procurement'].includes(sourceNames[0]) ||
         sourceNames.some((source) => !isCommercialReuseApproved(source))) {
-      return res.status(409).json({ error: 'Automated delivery supports only source-reviewed NWS point/grid forecast datasets.' });
+      return res.status(409).json({ error: 'Automated delivery supports only source-reviewed NWS forecasts or World Bank Procurement Notices records.' });
     }
 
+    const deliverySource = sourceNames[0];
     const records = await prisma.supplierResearchRecord.findMany({
-      where: { id: { in: recordIds }, source: 'nws_api_forecasts' },
+      where: { id: { in: recordIds }, source: deliverySource },
       orderBy: [{ retrievedAt: 'desc' }, { sourceRecordId: 'asc' }],
     });
-    if (records.length !== recordIds.length || records.some((record) => !isApprovedNwsForecastRecord(record))) {
-      return res.status(409).json({ error: 'The complete NWS forecast record set is not available for delivery. Contact the seller for assistance.' });
+    if (records.length !== recordIds.length || records.some((record) => !isApprovedCommercialSourceRecord(deliverySource, record))) {
+      return res.status(409).json({ error: 'The complete approved source record set is not available for delivery. Contact the seller for assistance.' });
     }
 
-    const headers = [
+    const headers = deliverySource === 'worldbank_procurement' ? [
+      'notice_id', 'title', 'country', 'implementing_agency_if_supplied', 'notice_type',
+      'description', 'published_at', 'submission_deadline_if_supplied', 'source',
+      'source_record_id', 'source_url', 'retrieved_at', 'attribution',
+      'license', 'license_url', 'dataset_terms_url', 'changes_note', 'non_endorsement_notice',
+    ] : [
       'location', 'latitude', 'longitude', 'forecastPeriod', 'startTime', 'endTime',
       'isDaytime', 'temperature', 'temperatureUnit', 'probabilityOfPrecipitation',
       'windSpeed', 'windDirection', 'description', 'detailedForecast', 'attribution',
@@ -1540,6 +1544,19 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
         ? record.payload as Record<string, unknown>
         : {};
+      if (deliverySource === 'worldbank_procurement') {
+        return [
+          payload.id, payload.title, payload.country, payload.buyer, payload.noticeType,
+          payload.description, payload.publishedAt, payload.deadline, 'The World Bank Procurement Notices dataset',
+          record.sourceRecordId, record.sourceUrl, record.retrievedAt.toISOString(),
+          payload.attribution ?? 'The World Bank: Procurement Notice dataset.',
+          'Creative Commons Attribution 4.0 International (CC BY 4.0)',
+          'https://creativecommons.org/licenses/by/4.0/',
+          'https://www.worldbank.org/ext/en/legal/terms-conditions/datasets',
+          'Normalized notice fields; missing source fields are left blank. Retrieval date is preserved.',
+          'This is an independently prepared dataset, not an official World Bank product. The World Bank does not endorse it.',
+        ];
+      }
       return [
         payload.location, payload.latitude, payload.longitude, payload.title, payload.startTime, payload.endTime,
         payload.isDaytime, payload.temperature, payload.temperatureUnit, payload.probabilityOfPrecipitation,
@@ -1551,18 +1568,28 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
         'Not an official NWS product. NOAA/NWS does not endorse this dataset.',
       ];
     });
+    const exportRecords = deliverySource === 'worldbank_procurement'
+      ? records.map((record) => {
+          const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+            ? record.payload as Record<string, unknown> : {};
+          return {
+            id: payload.id, title: payload.title, country: payload.country, buyer: payload.buyer,
+            noticeType: payload.noticeType, description: payload.description,
+            publishedAt: payload.publishedAt, deadline: payload.deadline,
+            attribution: payload.attribution, license: 'CC BY 4.0',
+            licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+            datasetTermsUrl: 'https://www.worldbank.org/ext/en/legal/terms-conditions/datasets',
+            changesNote: 'Normalized notice fields; missing source fields are left blank. Retrieval date is preserved.',
+            nonEndorsementNotice: 'This is an independently prepared dataset, not an official World Bank product. The World Bank does not endorse it.',
+            _provenance: { source: record.source, sourceRecordId: record.sourceRecordId, sourceUrl: record.sourceUrl, retrievedAt: record.retrievedAt.toISOString() },
+          };
+        })
+      : records.map((record) => ({
+          ...(record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+            ? record.payload as Record<string, unknown> : {}),
+          _provenance: { source: record.source, sourceRecordId: record.sourceRecordId, sourceUrl: record.sourceUrl, retrievedAt: record.retrievedAt.toISOString() },
+        }));
     const safeName = order.dataset.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'dataset';
-    const exportRecords = records.map((record) => ({
-      ...(record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
-        ? record.payload as Record<string, unknown>
-        : {}),
-      _provenance: {
-        source: record.source,
-        sourceRecordId: record.sourceRecordId,
-        sourceUrl: record.sourceUrl,
-        retrievedAt: record.retrievedAt.toISOString(),
-      },
-    }));
     const delimitedCell = (value: unknown, delimiter: ',' | '\t') => {
       let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
       if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;

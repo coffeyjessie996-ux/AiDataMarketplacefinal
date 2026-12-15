@@ -15,6 +15,13 @@ function asText(value: unknown): string {
   return '';
 }
 
+function normalizedDate(value: unknown): string | null {
+  const text = asText(value);
+  if (!text) return null;
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
 function findRows(payload: unknown): Record<string, unknown>[] {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return [];
   const root = payload as Record<string, unknown>;
@@ -37,10 +44,11 @@ export function normalizeWorldBankNotices(payload: unknown): WorldBankNotice[] {
     if (!id) return [];
     const title = asText(row.bid_description ?? row.title ?? row.notice_title ?? row.description) || 'World Bank-financed procurement notice';
     const country = asText(row.project_ctry_name ?? row.country_name ?? row.country) || 'Country not supplied';
-    const buyer = asText(row.buyer_name ?? row.implementing_agency_name ?? row.agency_name ?? row.borrower) || 'Implementing agency not supplied';
+    const buyer = asText(row.buyer_name ?? row.implementing_agency_name ?? row.project_implementing_agency ?? row.agency_name ?? row.borrower_name ?? row.borrower) || 'Implementing agency not supplied';
     const noticeType = asText(row.notice_type ?? row.noticeType ?? row.type) || 'Procurement notice';
-    const publishedAt = asText(row.publication_date ?? row.notice_date ?? row.published_date) || null;
-    const deadline = asText(row.submission_deadline_date ?? row.deadline_date ?? row.submission_deadline) || null;
+    const publishedAt = normalizedDate(row.noticedate ?? row.publication_date ?? row.notice_date ?? row.published_date);
+    const isAwardNotice = /contract award|award notice/i.test(noticeType);
+    const deadline = isAwardNotice ? null : normalizedDate(row.submission_date ?? row.submission_deadline_date ?? row.deadline_date ?? row.submission_deadline);
     const rawUrl = asText(row.url ?? row.notice_url ?? row.uiLink);
     const url = /^https:\/\//i.test(rawUrl)
       ? rawUrl
@@ -52,7 +60,7 @@ export function normalizeWorldBankNotices(payload: unknown): WorldBankNotice[] {
       `Notice type: ${noticeType}`, project ? `Project: ${project}` : '',
       sector ? `Sector/category: ${sector}` : '',
       deadline ? `Submission deadline: ${deadline}` : '',
-      asText(row.procurement_method) ? `Method: ${asText(row.procurement_method)}` : '',
+      asText(row.procurement_method_name ?? row.procurement_method ?? row.procurement_method_code) ? `Method: ${asText(row.procurement_method_name ?? row.procurement_method ?? row.procurement_method_code)}` : '',
     ].filter(Boolean).join('. ').slice(0, 1200);
     return [{ id, title: title.slice(0, 220), country, buyer, description, noticeType, publishedAt, deadline, url }];
   });

@@ -9,12 +9,18 @@ const scout = readFileSync(new URL('../src/services/opportunity-scout.ts', impor
 const page = readFileSync(new URL('../../web/app/opportunity-scout/page.tsx', import.meta.url), 'utf8');
 const vercel = readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8');
 
-test('global procurement normalization preserves country, buyer, notice type, deadline and official source URL', () => {
+test('global procurement normalization maps official World Bank dates and preserves safe structured fields only', () => {
   assert.match(service, /normalizeWorldBankNotices/);
   assert.match(service, /project_ctry_name/);
-  assert.match(service, /submission_deadline_date/);
+  assert.match(service, /noticedate/);
+  assert.match(service, /submission_date/);
+  assert.match(service, /normalizedDate/);
+  assert.match(service, /project_implementing_agency/);
+  assert.match(service, /procurement_method_name/);
   assert.match(service, /projects\.worldbank\.org/);
   assert.match(service, /notice_type/);
+  assert.match(service, /isAwardNotice/);
+  assert.doesNotMatch(service, /notice_text/);
 });
 
 test('World Bank procurement is collected with the public official API and saved separately', () => {

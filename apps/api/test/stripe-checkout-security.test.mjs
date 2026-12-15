@@ -48,7 +48,8 @@ test('checkout requires attached source records and seller rights-review evidenc
   assert.match(checkout, /new Set\(includedRecordIds\)/);
   assert.match(checkout, /license-review-status:seller_reviewed/);
   assert.match(checkout, /license-review-evidence:/);
-  assert.match(checkout, /source: 'nws_api_forecasts'/);
+  assert.match(checkout, /source: approvedSource/);
+  assert.match(checkout, /worldbank_procurement/);
 });
 
 test('checkout session is tied to the order and protected by an idempotency key', () => {
@@ -96,12 +97,14 @@ test('download requires this buyer to have a paid order and an eligible publishe
 });
 
 
-test('checkout and delivery are limited to the specifically approved NWS forecast source', () => {
-  assert.match(checkout, /sourceNames\.length !== 1 \|\| sourceNames\[0\] !== 'nws_api_forecasts'/);
-  assert.match(checkout, /isCommercialReuseApproved\(source\)/);
-  assert.match(checkout, /source: 'nws_api_forecasts'/);
-  assert.match(download, /sourceNames\.length !== 1 \|\| sourceNames\[0\] !== 'nws_api_forecasts'/);
-  assert.match(download, /source: 'nws_api_forecasts'/);
+test('checkout and delivery support only the two approved source-specific product formats', () => {
+  assert.match(checkout, /worldbank_procurement/);
+  assert.match(checkout, /isApprovedCommercialSourceRecord\(approvedSource, record\)/);
+  assert.match(checkout, /source: approvedSource/);
+  assert.match(download, /worldbank_procurement/);
+  assert.match(download, /isApprovedCommercialSourceRecord\(deliverySource, record\)/);
+  assert.match(download, /dataset_terms_url/);
+  assert.match(download, /CC BY 4\.0/);
   assert.match(download, /sourceTermsUrl/);
   assert.match(download, /nonEndorsementNotice/);
 });
