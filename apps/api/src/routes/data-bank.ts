@@ -2,7 +2,7 @@ import express from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { z } from 'zod';
-import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../services/source-rights';
+import { isApprovedNwsForecastRecord, isApprovedCommercialSourceRecord, isCommercialReuseApproved } from '../services/source-rights';
 import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
@@ -590,15 +590,16 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
       if (!recordIds.length || new Set(recordIds).size !== recordIds.length) {
         return res.status(409).json({ error: 'The draft must contain a non-empty, duplicate-free source record set.' });
       }
-      if (sourceNames.length !== 1 || sourceNames[0] !== 'nws_api_forecasts') {
-        return res.status(409).json({ error: 'The publish workflow currently supports only reviewed NWS point/grid forecast datasets.' });
+      if (sourceNames.length !== 1 || !['nws_api_forecasts', 'worldbank_procurement'].includes(sourceNames[0])) {
+        return res.status(409).json({ error: 'The publish workflow supports only source-reviewed NWS forecasts or World Bank Procurement Notices records.' });
       }
+      const approvedSource = sourceNames[0];
       const records = await prisma.supplierResearchRecord.findMany({
-        where: { id: { in: recordIds }, source: 'nws_api_forecasts' },
-        select: { id: true, sourceUrl: true, payload: true },
+        where: { id: { in: recordIds }, source: approvedSource },
+        select: { id: true, sourceRecordId: true, sourceUrl: true, payload: true },
       });
-      if (records.length !== recordIds.length || records.some((record) => !isApprovedNwsForecastRecord(record))) {
-        return res.status(409).json({ error: 'Every attached record must be a complete NWS point/grid forecast period from api.weather.gov with the approved source terms.' });
+      if (records.length !== recordIds.length || records.some((record) => !isApprovedCommercialSourceRecord(approvedSource, record))) {
+        return res.status(409).json({ error: 'Every attached record must match the approved source-specific record schema and provenance.' });
       }
 
       const publishedAt = new Date();
@@ -729,23 +730,29 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
       const sourceNames = product.tags
         .filter((tag) => tag.startsWith('source:'))
         .map((tag) => tag.slice('source:'.length));
-      if (sourceNames.length !== 1 || sourceNames[0] !== 'nws_api_forecasts' ||
+      if (sourceNames.length !== 1 || !['nws_api_forecasts', 'worldbank_procurement'].includes(sourceNames[0]) ||
           sourceNames.some((source) => !isCommercialReuseApproved(source))) {
-        return res.status(409).json({ error: 'Automated delivery supports only source-reviewed NWS point/grid forecast datasets.' });
+        return res.status(409).json({ error: 'Automated delivery supports only source-reviewed NWS forecasts or World Bank Procurement Notices records.' });
       }
 
+      const deliverySource = sourceNames[0];
       const records = await prisma.supplierResearchRecord.findMany({
-        where: { id: { in: recordIds }, source: 'nws_api_forecasts' },
+        where: { id: { in: recordIds }, source: deliverySource },
         orderBy: [{ retrievedAt: 'desc' }, { sourceRecordId: 'asc' }],
         select: {
           source: true, sourceRecordId: true, sourceUrl: true, payload: true, retrievedAt: true,
         },
       });
-      if (records.length !== recordIds.length || records.some((record) => !isApprovedNwsForecastRecord(record))) {
-        return res.status(409).json({ error: 'The complete approved NWS forecast record set is not available for delivery.' });
+      if (records.length !== recordIds.length || records.some((record) => !isApprovedCommercialSourceRecord(deliverySource, record))) {
+        return res.status(409).json({ error: 'The complete approved source record set is not available for delivery.' });
       }
 
-      const headers = [
+      const headers = deliverySource === 'worldbank_procurement' ? [
+        'notice_id', 'title', 'country', 'implementing_agency_if_supplied', 'notice_type',
+        'description', 'published_at', 'submission_deadline_if_supplied', 'source',
+        'source_record_id', 'source_url', 'retrieved_at', 'attribution',
+        'license', 'license_url', 'dataset_terms_url', 'changes_note', 'non_endorsement_notice',
+      ] : [
         'location', 'latitude', 'longitude', 'forecast_period', 'start_time', 'end_time',
         'is_daytime', 'temperature', 'temperature_unit', 'probability_of_precipitation',
         'wind_speed', 'wind_direction', 'description', 'detailed_forecast', 'attribution',
@@ -756,11 +763,24 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
         let text = value === null || value === undefined
           ? ''
           : typeof value === 'string' ? value : JSON.stringify(value);
-        if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
+        if (/^[\\s]*[=+\\-@]/.test(text)) text = "'" + text;
         return '"' + text.replace(/"/g, '""') + '"';
       };
       const rows = records.map((record) => {
         const payload = asObject(record.payload);
+        if (deliverySource === 'worldbank_procurement') {
+          return [
+            payload.id, payload.title, payload.country, payload.buyer, payload.noticeType,
+            payload.description, payload.publishedAt, payload.deadline, 'The World Bank Procurement Notices dataset',
+            record.sourceRecordId, record.sourceUrl, record.retrievedAt.toISOString(),
+            payload.attribution ?? 'The World Bank: Procurement Notice dataset.',
+            'Creative Commons Attribution 4.0 International (CC BY 4.0)',
+            'https://creativecommons.org/licenses/by/4.0/',
+            'https://www.worldbank.org/ext/en/legal/terms-conditions/datasets',
+            'Normalized notice fields; missing source fields are left blank. Retrieval date is preserved.',
+            'This is an independently prepared dataset, not an official World Bank product. The World Bank does not endorse it.',
+          ].map(csvCell).join(',');
+        }
         return [
           payload.location, payload.latitude, payload.longitude, payload.title, payload.startTime, payload.endTime,
           payload.isDaytime, payload.temperature, payload.temperatureUnit, payload.probabilityOfPrecipitation,
