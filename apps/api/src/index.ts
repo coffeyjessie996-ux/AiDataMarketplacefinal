@@ -1590,17 +1590,6 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
           _provenance: { source: record.source, sourceRecordId: record.sourceRecordId, sourceUrl: record.sourceUrl, retrievedAt: record.retrievedAt.toISOString() },
         }));
     const safeName = order.dataset.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'dataset';
-    const exportRecords = records.map((record) => ({
-      ...(record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
-        ? record.payload as Record<string, unknown>
-        : {}),
-      _provenance: {
-        source: record.source,
-        sourceRecordId: record.sourceRecordId,
-        sourceUrl: record.sourceUrl,
-        retrievedAt: record.retrievedAt.toISOString(),
-      },
-    }));
     const delimitedCell = (value: unknown, delimiter: ',' | '\t') => {
       let text = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
       if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
