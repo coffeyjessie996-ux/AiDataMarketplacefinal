@@ -24,7 +24,7 @@ test('World Bank procurement source approval is scoped to the exact CC BY 4.0 da
   assert.match(worldBankValidator, /payload\.id === record\.sourceRecordId/);
   assert.match(worldBankValidator, /payload\.sourceUrl === record\.sourceUrl/);
   assert.match(worldBankValidator, /CC BY 4\.0/);
-  assert.match(worldBankValidator, /isApprovedCommercialSourceRecord/);
+  assert.match(rightsSource, /export function isApprovedCommercialSourceRecord/);
 });
 
 test('Product Factory publishing requires approved source policy, seller review, evidence, and complete source records', () => {
