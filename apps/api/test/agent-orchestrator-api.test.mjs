@@ -142,3 +142,10 @@ test('atomic claim locks parent and qualification rows to serialize revocation a
   assert.match(route, /lockedQualification/);
   assert.match(route, /parentTaskId: current\.parentTaskId/);
 });
+
+
+test('specialist assignment stores the canonical serviceType used by qualification records', () => {
+  assert.match(route, /function resolveRegisteredRoleId/);
+  assert.match(route, /assignedRoleName: resolveRegisteredRoleId\(assignment\.roleName\)!/);
+  assert.match(route, /profile\.serviceType\.toLowerCase\(\) === normalized/);
+});
