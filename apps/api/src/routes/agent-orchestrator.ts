@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { buildAgentMemory, getAgentMemoryContext } from '../services/agent-memory';
+import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -17,6 +18,7 @@ const createTaskInput = z.object({
   evidenceRefs: z.array(z.string().url().max(1000)).max(30).optional(),
   requiresApproval: z.boolean().default(true),
   maxAttempts: z.number().int().min(1).max(5).default(1),
+  idempotencyKey: z.string().trim().min(8).max(160).optional(),
 });
 const childInput = z.object({
   assignments: z.array(z.object({
@@ -45,6 +47,17 @@ const approveInput = z.object({
   approved: z.literal(true),
   note: z.string().trim().max(2000).default(''),
 });
+const rejectInput = z.object({
+  approved: z.literal(false),
+  note: z.string().trim().min(3).max(2000),
+});
+
+function isRegisteredRole(roleName: string): boolean {
+  const normalized = roleName.trim().toLowerCase();
+  return getAllWorkSkillProfiles().some(profile =>
+    profile.serviceType.toLowerCase() === normalized || profile.team.toLowerCase() === normalized,
+  ) || specialistTeams.some(team => team.name.toLowerCase() === normalized);
+}
 
 const allowedTransitions: Record<TaskState, TaskState[]> = {
   DRAFT: ['QUEUED', 'NEEDS_APPROVAL', 'CANCELLED'],
@@ -69,6 +82,17 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
     if (user.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
     return next();
+  });
+
+  router.get('/roles', (_req, res) => {
+    const profiles = getAllWorkSkillProfiles().map(profile => ({
+      roleId: profile.serviceType, team: profile.team, capabilities: profile.capabilities,
+      workflow: profile.workflow, qualityChecks: profile.qualityChecks,
+      executionMode: profile.executionMode, capabilityStatus: profile.capabilityStatus,
+      executionStatus: 'configured_profile_only', restrictions: profile.restrictions,
+    }));
+    return res.json({ source: 'registered_work_skill_profiles', teams: specialistTeams, roles: profiles,
+      note: 'Configured profiles are not autonomous or independently qualified agents. Only bounded read-only executors explicitly implemented by this router can run tasks.' });
   });
 
   router.get('/tasks', async (req, res) => {
@@ -149,6 +173,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
             maxAttempts: data.maxAttempts,
             ...(data.input ? { input: data.input as any } : {}),
             ...(data.evidenceRefs ? { evidenceRefs: data.evidenceRefs as any } : {}),
+            ...(data.idempotencyKey ? { idempotencyKey: data.idempotencyKey } : {}),
           },
         });
         await tx.agentTaskEvent.create({
@@ -161,7 +186,8 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         return created;
       });
       return res.status(201).json({ ok: true, task });
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.code === 'P2002') return res.status(409).json({ error: 'A task with that idempotency key already exists.' });
       console.error('Agent orchestrator parent task creation failed', error);
       return res.status(500).json({ error: 'Unable to create the parent task.' });
     }
@@ -179,6 +205,8 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
       if (['COMPLETED', 'CANCELLED'].includes(parent.status)) {
         return res.status(409).json({ error: 'Cannot add assignments to a terminal parent task.' });
       }
+      const unregisteredRoles = parsed.data.assignments.map(item => item.roleName).filter(roleName => !isRegisteredRole(roleName));
+      if (unregisteredRoles.length) return res.status(400).json({ error: 'Assignments must target a registered specialist team or work-skill profile.', unregisteredRoles });
       const requestedDependencies = [...new Set(parsed.data.assignments.flatMap(item => item.dependsOnTaskIds))];
       const existingDependencies = requestedDependencies.length
         ? await prisma.agentTaskRun.findMany({
@@ -269,6 +297,34 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
     }
   });
 
+  router.post('/tasks/:id/reject', async (req, res) => {
+    const parsed = rejectInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'A rejection decision and reason are required.', details: parsed.error.flatten() });
+    const user = (req as AuthReq).user!;
+    try {
+      const result = await prisma.$transaction(async tx => {
+        const task = await tx.agentTaskRun.findUnique({ where: { id: req.params.id } });
+        if (!task || !['orchestrated_parent', 'specialist_child'].includes(task.agentType)) return { kind: 'missing' as const };
+        if (task.approvalStatus !== 'REQUIRED' || !['DRAFT', 'NEEDS_APPROVAL'].includes(task.status)) return { kind: 'invalid' as const };
+        const updated = await tx.agentTaskRun.update({
+          where: { id: task.id },
+          data: { approvalStatus: 'REJECTED', status: 'CANCELLED', blockedReason: parsed.data.note, completedAt: new Date() },
+        });
+        await tx.agentTaskEvent.create({ data: {
+          taskId: task.id, actorRole: 'admin', eventType: 'APPROVAL_DENIED', note: parsed.data.note,
+          payload: { rejectedByUserId: user.id } as any,
+        } });
+        return { kind: 'rejected' as const, task: updated };
+      });
+      if (result.kind === 'missing') return res.status(404).json({ error: 'Orchestrated task not found.' });
+      if (result.kind === 'invalid') return res.status(409).json({ error: 'Task is not awaiting approval.' });
+      return res.json({ ok: true, task: result.task });
+    } catch (error) {
+      console.error('Agent orchestrator rejection failed', error);
+      return res.status(500).json({ error: 'Unable to reject task.' });
+    }
+  });
+
   router.post('/tasks/:id/transition', async (req, res) => {
     const parsed = transitionInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Provide a valid task state.', details: parsed.error.flatten() });
@@ -283,6 +339,10 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           return { kind: 'invalid' as const, current };
         }
         if (target === 'RUNNING') {
+          if (task.parentTaskId) {
+            const parent = await tx.agentTaskRun.findUnique({ where: { id: task.parentTaskId }, select: { status: true, approvalStatus: true } });
+            if (!parent || !['APPROVED', 'NOT_REQUIRED'].includes(parent.approvalStatus) || !['QUEUED', 'RUNNING', 'COMPLETED'].includes(parent.status)) return { kind: 'parent' as const };
+          }
           if (task.approvalStatus === 'REQUIRED' || task.approvalStatus === 'PENDING') {
             return { kind: 'approval' as const };
           }
@@ -324,6 +384,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
       if (result.kind === 'missing') return res.status(404).json({ error: 'Orchestrated task not found.' });
       if (result.kind === 'invalid') return res.status(409).json({ error: `Transition from ${result.current} is not allowed.` });
       if (result.kind === 'approval') return res.status(409).json({ error: 'Task must be explicitly approved before it can start.' });
+      if (result.kind === 'parent') return res.status(409).json({ error: 'The parent task must be approved and queued before a child task can start.' });
       if (result.kind === 'dependencies') return res.status(409).json({ error: 'All dependency tasks must be completed before this task can start.' });
       if (result.kind === 'retry_limit') return res.status(409).json({ error: 'The configured retry limit has been reached.' });
       return res.json({ ok: true, task: result.task, execution: 'state_recorded_only' });
@@ -342,7 +403,6 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
     const now = new Date();
     const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const auditForRole = (role: string, input: Record<string, unknown>) => {
-      const requested = typeof input.auditType === 'string' ? input.auditType : '';
       const roleKey = role.toLowerCase();
       const roleMap: Record<string, string> = {
         'research & opportunity agent': 'research_opportunity_scan',
@@ -376,7 +436,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         'daas/aaas product design specialist': 'daas_aaas_product_design',
         'recurring revenue specialist': 'recurring_revenue',
       };
-      return requested || roleMap[roleKey] || '';
+      return roleMap[roleKey] || '';
     };
 
     const candidates = await prisma.agentTaskRun.findMany({
@@ -384,6 +444,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         agentType: 'specialist_child',
         status: 'QUEUED',
         approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] },
+        parentTask: { is: { approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] }, status: { in: ['QUEUED', 'RUNNING', 'COMPLETED'] } } },
       },
       orderBy: { createdAt: 'asc' },
       take: parsed.data.limit,
