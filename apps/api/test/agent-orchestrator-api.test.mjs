@@ -74,8 +74,9 @@ test('task completion requires a summary and HTTPS acceptance evidence', () => {
 test('workforce role catalog reports configured profiles without falsely certifying autonomy', () => {
   assert.match(route, /router\.get\('\/roles'/);
   assert.match(route, /getAllWorkSkillProfiles\(\)/);
-  assert.match(route, /executionStatus: 'configured_profile_only'/);
+  assert.match(route, /executionStatus: boundedExecutorRoleIds\.has\(profile\.serviceType\) \? 'bounded_read_only_audit' : 'configured_only'/);
   assert.match(route, /not autonomous or independently qualified agents/i);
+  assert.match(route, /boundedExecutorAvailable: boundedExecutorRoleIds\.has\(profile\.serviceType\)/);
 });
 
 test('specialist assignments are restricted to registered teams or work-skill profiles', () => {
