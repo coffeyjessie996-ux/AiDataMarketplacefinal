@@ -7,6 +7,7 @@ export type WorldBankNotice = {
   noticeType: string;
   publishedAt: string | null;
   deadline: string | null;
+  deadlineTime: string | null;
   url: string;
 };
 
