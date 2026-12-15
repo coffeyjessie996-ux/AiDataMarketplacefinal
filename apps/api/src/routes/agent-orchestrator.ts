@@ -56,11 +56,18 @@ const rejectInput = z.object({
   note: z.string().trim().min(3).max(2000),
 });
 
-function isRegisteredRole(roleName: string): boolean {
+function resolveRegisteredRoleId(roleName: string): string | null {
   const normalized = roleName.trim().toLowerCase();
-  return getAllWorkSkillProfiles().some(profile =>
-    profile.serviceType.toLowerCase() === normalized || profile.team.toLowerCase() === normalized,
-  ) || specialistTeams.some(team => team.name.toLowerCase() === normalized);
+  const profile = getAllWorkSkillProfiles().find(item =>
+    item.serviceType.toLowerCase() === normalized || item.team.toLowerCase() === normalized,
+  );
+  if (profile) return profile.serviceType;
+  const team = specialistTeams.find(item => item.name.toLowerCase() === normalized);
+  return team?.name ?? null;
+}
+
+function isRegisteredRole(roleName: string): boolean {
+  return resolveRegisteredRoleId(roleName) !== null;
 }
 
 const allowedTransitions: Record<TaskState, TaskState[]> = {
@@ -314,7 +321,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
             data: {
               parentTaskId: parent.id,
               agentName: assignment.roleName,
-              assignedRoleName: assignment.roleName,
+              assignedRoleName: resolveRegisteredRoleId(assignment.roleName)!,
               agentType: 'specialist_child',
               taskName: assignment.taskName,
               status: assignment.requiresApproval ? 'NEEDS_APPROVAL' : 'DRAFT',
