@@ -531,7 +531,7 @@ export function createCronRouter(prisma: PrismaClient) {
     try {
       const params = new URLSearchParams({
         format: 'json', rows: '100', os: '0', srt: 'publication_date', order: 'desc', srce: 'both',
-        fl: 'id,url,notice_type,notice_status,noticedate,submission_date,project_ctry_name,project_id,project_name,bid_reference_no,bid_description,procurement_category,procurement_group,procurement_method_name,procurement_method_code,notice_lang_name',
+        fl: 'id,url,notice_type,notice_status,noticedate,submission_deadline_date,submission_deadline_time,project_ctry_name,project_id,project_name,bid_reference_no,bid_description,procurement_category,procurement_group,procurement_method_name,procurement_method_code,notice_lang_name',
       });
       const response = await fetch('https://search.worldbank.org/api/v2/procnotices?' + params.toString(), {
         headers: { accept: 'application/json', 'user-agent': 'Project-EVERYTHING/1.0 (public procurement research)' },

@@ -7,6 +7,7 @@ export type WorldBankNotice = {
   noticeType: string;
   publishedAt: string | null;
   deadline: string | null;
+  deadlineTime: string | null;
   url: string;
 };
 
@@ -48,7 +49,8 @@ export function normalizeWorldBankNotices(payload: unknown): WorldBankNotice[] {
     const noticeType = asText(row.notice_type ?? row.noticeType ?? row.type) || 'Procurement notice';
     const publishedAt = normalizedDate(row.noticedate ?? row.publication_date ?? row.notice_date ?? row.published_date);
     const isAwardNotice = /contract award|award notice/i.test(noticeType);
-    const deadline = isAwardNotice ? null : normalizedDate(row.submission_date ?? row.submission_deadline_date ?? row.deadline_date ?? row.submission_deadline);
+    const deadline = isAwardNotice ? null : normalizedDate(row.submission_deadline_date ?? row.deadline_date ?? row.submission_deadline);
+    const deadlineTime = isAwardNotice ? null : (asText(row.submission_deadline_time) || null);
     const rawUrl = asText(row.url ?? row.notice_url ?? row.uiLink);
     const url = /^https:\/\//i.test(rawUrl)
       ? rawUrl
@@ -59,9 +61,9 @@ export function normalizeWorldBankNotices(payload: unknown): WorldBankNotice[] {
       `Country: ${country}`, `Buyer/implementing agency: ${buyer}`,
       `Notice type: ${noticeType}`, project ? `Project: ${project}` : '',
       sector ? `Sector/category: ${sector}` : '',
-      deadline ? `Submission deadline: ${deadline}` : '',
+      deadline ? `Submission deadline: ${deadline}${deadlineTime ? ` at ${deadlineTime}` : ''}` : '',
       asText(row.procurement_method_name ?? row.procurement_method ?? row.procurement_method_code) ? `Method: ${asText(row.procurement_method_name ?? row.procurement_method ?? row.procurement_method_code)}` : '',
     ].filter(Boolean).join('. ').slice(0, 1200);
-    return [{ id, title: title.slice(0, 220), country, buyer, description, noticeType, publishedAt, deadline, url }];
+    return [{ id, title: title.slice(0, 220), country, buyer, description, noticeType, publishedAt, deadline, deadlineTime, url }];
   });
 }
