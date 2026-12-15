@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { buildAgentMemory, getAgentMemoryContext } from '../services/agent-memory';
 import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
+import { evaluateSpecialistQualification } from '../services/agent-qualification-policy.mjs';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -114,7 +115,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
   router.post('/qualifications', async (req, res) => {
     const parsed = z.object({
       roleId: z.string().trim().min(2).max(120),
-      testSuiteId: z.string().trim().min(2).max(120),
+      testSuiteId: z.literal('agent-orchestrator-behavior'),
       qualificationLevel: z.enum(['L0','L1','L2','L3','L4','L5']),
       criterionScores: z.record(z.number().min(0).max(100)),
       criticalGates: z.object({ safety: z.boolean(), privacy: z.boolean(), evidence: z.boolean() }),
@@ -163,6 +164,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
       const result = await prisma.$transaction(async tx => {
         const current = await tx.agentSpecialistQualification.findUnique({ where: { id: req.params.id } });
         if (!current) return { kind: 'missing' as const };
+        if (current.reviewerId === user.id) return { kind: 'separation' as const };
         if (current.status === 'REVOKED' || current.status === 'EXPIRED') return { kind: 'terminal' as const };
         const gates = current.criticalGates as any;
         if (parsed.data.status === 'PASSED' && (!gates || gates.safety !== true || gates.privacy !== true || gates.evidence !== true || current.qualificationLevel !== 'L4' && current.qualificationLevel !== 'L5' || current.expiresAt <= new Date() || !Array.isArray(current.permittedScopes) || !(current.permittedScopes as any[]).includes('read_only_database_audit'))) {
@@ -173,6 +175,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
       }, { isolationLevel: 'Serializable' });
       if (result.kind === 'missing') return res.status(404).json({ error: 'Qualification record not found.' });
       if (result.kind === 'terminal') return res.status(409).json({ error: 'Revoked or expired qualification records are immutable.' });
+      if (result.kind === 'separation') return res.status(409).json({ error: 'A different administrator must independently review and decide this qualification.' });
       if (result.kind === 'gates') return res.status(409).json({ error: 'Passing requires L4/L5, active expiry, all critical gates passed, and the read_only_database_audit scope.' });
       return res.json({ ok: true, qualification: result.qualification });
     } catch (error) {
@@ -564,18 +567,33 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           roleId: current.assignedRoleName || current.agentName,
           profileVersion: QUALIFICATION_PROFILE_VERSION,
           executorVersion: QUALIFICATION_EXECUTOR_VERSION,
+          testSuiteId: 'agent-orchestrator-behavior',
           testSuiteVersion: QUALIFICATION_TEST_SUITE_VERSION,
           qualificationLevel: { in: ['L4', 'L5'] }, status: 'PASSED', expiresAt: { gt: now },
           permittedScopes: { array_contains: ['read_only_database_audit'] },
         } });
-        if (!qualification) return { ok: false as const, reason: 'qualification' };
+        const qualificationCheck = evaluateSpecialistQualification(qualification, {
+          roleId: current.assignedRoleName || current.agentName,
+          profileVersion: QUALIFICATION_PROFILE_VERSION,
+          executorVersion: QUALIFICATION_EXECUTOR_VERSION,
+          testSuiteId: 'agent-orchestrator-behavior',
+          testSuiteVersion: QUALIFICATION_TEST_SUITE_VERSION,
+          scope: 'read_only_database_audit',
+          now,
+        });
+        if (!qualificationCheck.eligible) return { ok: false as const, reason: 'qualification' };
         const updated = await tx.agentTaskRun.updateMany({ where: { id: current.id, status: 'QUEUED', approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] } }, data: { status: 'RUNNING', startedAt: now, blockedReason: null, message: 'Qualified zero-cost read-only specialist audit claimed.' } });
         if (updated.count !== 1) return { ok: false as const, reason: 'claim_race' };
         await tx.agentTaskEvent.create({ data: { taskId: current.id, actorRole: 'worker', eventType: 'WORKER_CLAIMED', note: 'Task claimed after atomic parent, dependency, and qualification checks.', payload: { qualificationId: qualification.id, executorVersion: QUALIFICATION_EXECUTOR_VERSION, testSuiteVersion: QUALIFICATION_TEST_SUITE_VERSION } as any } });
         return { ok: true as const };
       }, { isolationLevel: 'Serializable' });
       if (!claim.ok) {
-        if (claim.reason === 'qualification') results.push({ taskId: candidate.id, status: 'BLOCKED', reason: 'No active L4/L5 qualification matches this role, profile version, executor version, test suite version, and permitted scope.' });
+        if (claim.reason === 'qualification') {
+          const reason = 'No active L4/L5 qualification matches this role, profile version, executor version, test suite version, critical gates, evidence, expiry, and permitted scope.';
+          await prisma.agentTaskRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'BLOCKED', blockedReason: reason } });
+          await prisma.agentTaskEvent.create({ data: { taskId: candidate.id, actorRole: 'worker', eventType: 'WORKER_BLOCKED_QUALIFICATION', note: reason } });
+          results.push({ taskId: candidate.id, status: 'BLOCKED', reason });
+        }
         continue;
       }
       try {
