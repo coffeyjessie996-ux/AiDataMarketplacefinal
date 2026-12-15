@@ -749,7 +749,7 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
 
       const headers = deliverySource === 'worldbank_procurement' ? [
         'notice_id', 'title', 'country', 'implementing_agency_if_supplied', 'notice_type',
-        'description', 'published_at', 'submission_deadline_if_supplied', 'source',
+        'description', 'published_at', 'submission_deadline_if_supplied', 'submission_deadline_time_if_supplied', 'source',
         'source_record_id', 'source_url', 'retrieved_at', 'attribution',
         'license', 'license_url', 'dataset_terms_url', 'changes_note', 'non_endorsement_notice',
       ] : [
