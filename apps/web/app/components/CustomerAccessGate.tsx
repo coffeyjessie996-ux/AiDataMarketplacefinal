@@ -18,6 +18,7 @@ function isPublicPath(pathname: string) {
     pathname === '/register' ||
     pathname === '/privacy' ||
     pathname === '/terms' ||
+    pathname === '/marketplace' ||
     pathname === '/companion-factory' ||
     pathname.startsWith('/companion-factory/')
   );
