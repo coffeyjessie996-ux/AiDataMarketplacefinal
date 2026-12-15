@@ -108,3 +108,29 @@ test('worker audit selection cannot be overridden by arbitrary input payloads', 
   assert.doesNotMatch(route, /return requested \|\| roleMap/);
   assert.match(route, /return roleMap\[roleKey\] \|\| ''/);
 });
+
+
+test('parent approval and same-parent dependency checks are revalidated in serializable transactions', () => {
+  assert.match(route, /isolationLevel: 'Serializable'/);
+  assert.match(route, /parentTaskId: task\.parentTaskId/);
+  assert.match(route, /parent\.approvalStatus/);
+  assert.match(route, /parent\.status/);
+});
+
+test('internal task navigation is never recorded as independent acceptance evidence', () => {
+  assert.match(route, /resultLinkType: 'internal_task_navigation_not_acceptance_evidence'/);
+  assert.match(route, /evidenceRefs: \[\] as any/);
+  assert.doesNotMatch(route, /evidenceRefs: \[evidenceUrl\]/);
+});
+
+test('specialist qualification records are persisted, version-bound, independently reviewed, and scope-limited', () => {
+  assert.match(schema, /model AgentSpecialistQualification \{/);
+  assert.match(route, /router\.post\('\/qualifications'/);
+  assert.match(route, /router\.post\('\/qualifications\/:id\/decision'/);
+  assert.match(route, /QUALIFICATION_PROFILE_VERSION/);
+  assert.match(route, /QUALIFICATION_EXECUTOR_VERSION/);
+  assert.match(route, /QUALIFICATION_TEST_SUITE_VERSION/);
+  assert.match(route, /A different administrator must independently review/);
+  assert.match(route, /score < 80/);
+  assert.match(route, /WORKER_BLOCKED_QUALIFICATION/);
+});
