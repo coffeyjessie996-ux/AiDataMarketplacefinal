@@ -13,7 +13,10 @@ test('global procurement normalization maps official World Bank dates and preser
   assert.match(service, /normalizeWorldBankNotices/);
   assert.match(service, /project_ctry_name/);
   assert.match(service, /noticedate/);
-  assert.match(service, /submission_date/);
+  assert.match(service, /submission_deadline_date/);
+  assert.match(service, /submission_deadline_time/);
+  assert.match(service, /deadlineTime/);
+  assert.doesNotMatch(service, /row\.submission_date\s*\?\?/);
   assert.match(service, /normalizedDate/);
   assert.match(service, /project_implementing_agency/);
   assert.match(service, /procurement_method_name/);
