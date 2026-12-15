@@ -587,10 +587,10 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           scope: 'read_only_database_audit',
           now,
         });
-        if (!qualificationCheck.eligible) return { ok: false as const, reason: 'qualification' };
+        if (!lockedQualification || !qualificationCheck.eligible) return { ok: false as const, reason: 'qualification' };
         const updated = await tx.agentTaskRun.updateMany({ where: { id: current.id, status: 'QUEUED', approvalStatus: { in: ['APPROVED', 'NOT_REQUIRED'] } }, data: { status: 'RUNNING', startedAt: now, blockedReason: null, message: 'Qualified zero-cost read-only specialist audit claimed.' } });
         if (updated.count !== 1) return { ok: false as const, reason: 'claim_race' };
-        await tx.agentTaskEvent.create({ data: { taskId: current.id, actorRole: 'worker', eventType: 'WORKER_CLAIMED', note: 'Task claimed after atomic parent, dependency, and qualification checks.', payload: { qualificationId: qualification.id, executorVersion: QUALIFICATION_EXECUTOR_VERSION, testSuiteVersion: QUALIFICATION_TEST_SUITE_VERSION } as any } });
+        await tx.agentTaskEvent.create({ data: { taskId: current.id, actorRole: 'worker', eventType: 'WORKER_CLAIMED', note: 'Task claimed after atomic parent, dependency, and qualification checks.', payload: { qualificationId: lockedQualification.id, executorVersion: QUALIFICATION_EXECUTOR_VERSION, testSuiteVersion: QUALIFICATION_TEST_SUITE_VERSION } as any } });
         return { ok: true as const };
       }, { isolationLevel: 'Serializable' });
       if (!claim.ok) {
