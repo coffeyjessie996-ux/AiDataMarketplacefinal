@@ -25,6 +25,8 @@ test('global procurement normalization maps official World Bank dates and preser
 
 test('World Bank procurement is collected with the public official API and saved separately', () => {
   assert.match(cron, /search\.worldbank\.org\/api\/v2\/procnotices/);
+  assert.match(cron, /fl: 'id,url,notice_type,notice_status,noticedate,submission_date,/);
+  assert.doesNotMatch(cron, /fl: '[^']*publication_date[^']*submission_deadline_date/);
   assert.match(cron, /worldbank_procurement/);
   assert.match(cron, /Global Procurement Scout/);
   assert.match(cron, /No bids, applications, emails or payments are sent/);
