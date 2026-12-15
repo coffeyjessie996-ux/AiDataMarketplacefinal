@@ -469,7 +469,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           },
         });
         return { kind: 'updated' as const, task: updated };
-      });
+      }, { isolationLevel: 'Serializable' });
       if (result.kind === 'missing') return res.status(404).json({ error: 'Orchestrated task not found.' });
       if (result.kind === 'invalid') return res.status(409).json({ error: `Transition from ${result.current} is not allowed.` });
       if (result.kind === 'approval') return res.status(409).json({ error: 'Task must be explicitly approved before it can start.' });
