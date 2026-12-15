@@ -85,11 +85,14 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
   });
 
   router.get('/roles', (_req, res) => {
+    const boundedExecutorRoleIds = new Set(['RESEARCH_BRIEF', 'PROCUREMENT_RESEARCH', 'B2B_LEAD_RESEARCH', 'BUSINESS_INTELLIGENCE', 'FINANCE_OPERATIONS', 'OPERATIONS_ANALYSIS', 'PROJECT_MANAGEMENT', 'MARKETING_SEO', 'DATA_CLEANUP', 'MONETIZATION_STRATEGY', 'PRICING_PACKAGING', 'DAAS_AAAS_PRODUCT_DESIGN', 'RECURRING_REVENUE']);
     const profiles = getAllWorkSkillProfiles().map(profile => ({
       roleId: profile.serviceType, team: profile.team, capabilities: profile.capabilities,
       workflow: profile.workflow, qualityChecks: profile.qualityChecks,
       executionMode: profile.executionMode, capabilityStatus: profile.capabilityStatus,
-      executionStatus: 'configured_profile_only', restrictions: profile.restrictions,
+      boundedExecutorAvailable: boundedExecutorRoleIds.has(profile.serviceType),
+      executionStatus: boundedExecutorRoleIds.has(profile.serviceType) ? 'bounded_read_only_audit' : 'configured_only',
+      restrictions: profile.restrictions,
     }));
     return res.json({ source: 'registered_work_skill_profiles', teams: specialistTeams, roles: profiles,
       note: 'Configured profiles are not autonomous or independently qualified agents. Only bounded read-only executors explicitly implemented by this router can run tasks.' });
@@ -435,6 +438,19 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         'pricing & packaging specialist': 'pricing_packaging',
         'daas/aaas product design specialist': 'daas_aaas_product_design',
         'recurring revenue specialist': 'recurring_revenue',
+        RESEARCH_BRIEF: 'research_opportunity_scan',
+        PROCUREMENT_RESEARCH: 'research_opportunity_scan',
+        B2B_LEAD_RESEARCH: 'buyer_pipeline_audit',
+        BUSINESS_INTELLIGENCE: 'business_intelligence_audit',
+        FINANCE_OPERATIONS: 'finance_revenue_audit',
+        OPERATIONS_ANALYSIS: 'operations_reliability_audit',
+        PROJECT_MANAGEMENT: 'operations_reliability_audit',
+        MARKETING_SEO: 'buyer_pipeline_audit',
+        DATA_CLEANUP: 'data_quality_audit',
+        MONETIZATION_STRATEGY: 'monetization_strategy',
+        PRICING_PACKAGING: 'pricing_packaging',
+        DAAS_AAAS_PRODUCT_DESIGN: 'daas_aaas_product_design',
+        RECURRING_REVENUE: 'recurring_revenue',
       };
       return roleMap[roleKey] || '';
     };
