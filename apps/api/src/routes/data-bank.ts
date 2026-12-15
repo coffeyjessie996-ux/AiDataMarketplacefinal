@@ -2,7 +2,7 @@ import express from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { z } from 'zod';
-import { isApprovedNwsForecastRecord, isApprovedCommercialSourceRecord, isCommercialReuseApproved } from '../services/source-rights';
+import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from '../services/source-rights';
 import { getDatasetProductGate } from '../services/dataset-product-gates';
 
 type AuthReq = express.Request & { user?: User };
