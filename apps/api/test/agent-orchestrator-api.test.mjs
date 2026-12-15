@@ -69,3 +69,41 @@ test('task completion requires a summary and HTTPS acceptance evidence', () => {
   assert.match(route, /A completion summary is required/);
   assert.match(route, /evidenceRefs: parsed\.data\.evidenceRefs as any/);
 });
+
+
+test('workforce role catalog reports configured profiles without falsely certifying autonomy', () => {
+  assert.match(route, /router\.get\('\/roles'/);
+  assert.match(route, /getAllWorkSkillProfiles\(\)/);
+  assert.match(route, /executionStatus: 'configured_profile_only'/);
+  assert.match(route, /not autonomous or independently qualified agents/i);
+});
+
+test('specialist assignments are restricted to registered teams or work-skill profiles', () => {
+  assert.match(route, /function isRegisteredRole/);
+  assert.match(route, /unregisteredRoles/);
+  assert.match(route, /Assignments must target a registered specialist team or work-skill profile/);
+});
+
+test('child execution requires an approved and queued parent task', () => {
+  assert.match(route, /task\.parentTaskId/);
+  assert.match(route, /parent\.approvalStatus/);
+  assert.match(route, /parent task must be approved and queued before a child task can start/i);
+  assert.match(route, /parentTask: \{ is: \{ approvalStatus:/);
+});
+
+test('approval rejection is recorded and cancels the task with an audit event', () => {
+  assert.match(route, /router\.post\('\/tasks\/:id\/reject'/);
+  assert.match(route, /approvalStatus: 'REJECTED'/);
+  assert.match(route, /eventType: 'APPROVAL_DENIED'/);
+  assert.match(route, /rejectedByUserId/);
+});
+
+test('parent task creation accepts an idempotency key and handles duplicate requests', () => {
+  assert.match(route, /idempotencyKey: z\.string\(\)\.trim\(\)\.min\(8\)\.max\(160\)\.optional\(\)/);
+  assert.match(route, /A task with that idempotency key already exists/);
+});
+
+test('worker audit selection cannot be overridden by arbitrary input payloads', () => {
+  assert.doesNotMatch(route, /return requested \|\| roleMap/);
+  assert.match(route, /return roleMap\[roleKey\] \|\| ''/);
+});
