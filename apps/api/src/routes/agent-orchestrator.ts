@@ -429,6 +429,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         }
         if (target === 'RUNNING') {
           if (task.parentTaskId) {
+            await tx.$queryRaw`SELECT "id" FROM "AgentTaskRun" WHERE "id" = ${task.parentTaskId} FOR UPDATE`;
             const parent = await tx.agentTaskRun.findUnique({ where: { id: task.parentTaskId }, select: { status: true, approvalStatus: true } });
             if (!parent || !['APPROVED', 'NOT_REQUIRED'].includes(parent.approvalStatus) || !['QUEUED', 'RUNNING', 'COMPLETED'].includes(parent.status)) return { kind: 'parent' as const };
           }
@@ -556,6 +557,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
       const claim = await prisma.$transaction(async tx => {
         const current = await tx.agentTaskRun.findUnique({ where: { id: candidate.id } });
         if (!current || current.status !== 'QUEUED' || !['APPROVED', 'NOT_REQUIRED'].includes(current.approvalStatus) || !current.parentTaskId) return { ok: false as const, reason: 'task_state' };
+        await tx.$queryRaw`SELECT "id" FROM "AgentTaskRun" WHERE "id" = ${current.parentTaskId} FOR UPDATE`;
         const parent = await tx.agentTaskRun.findUnique({ where: { id: current.parentTaskId } });
         if (!parent || !['APPROVED', 'NOT_REQUIRED'].includes(parent.approvalStatus) || !['QUEUED', 'RUNNING', 'COMPLETED'].includes(parent.status)) return { ok: false as const, reason: 'parent_approval' };
         const dependencyIds = asStringArray(current.dependsOnTaskIds);
@@ -572,7 +574,11 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
           qualificationLevel: { in: ['L4', 'L5'] }, status: 'PASSED', expiresAt: { gt: now },
           permittedScopes: { array_contains: ['read_only_database_audit'] },
         } });
-        const qualificationCheck = evaluateSpecialistQualification(qualification, {
+        if (qualification) {
+          await tx.$queryRaw`SELECT "id" FROM "AgentSpecialistQualification" WHERE "id" = ${qualification.id} FOR UPDATE`;
+        }
+        const lockedQualification = qualification ? await tx.agentSpecialistQualification.findUnique({ where: { id: qualification.id } }) : null;
+        const qualificationCheck = evaluateSpecialistQualification(lockedQualification, {
           roleId: current.assignedRoleName || current.agentName,
           profileVersion: QUALIFICATION_PROFILE_VERSION,
           executorVersion: QUALIFICATION_EXECUTOR_VERSION,
