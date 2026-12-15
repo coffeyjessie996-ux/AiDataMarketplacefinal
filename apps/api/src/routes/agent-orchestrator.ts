@@ -167,7 +167,7 @@ export function createAgentOrchestratorRouter(prisma: PrismaClient, auth: expres
         if (current.reviewerId === user.id) return { kind: 'separation' as const };
         if (current.status === 'REVOKED' || current.status === 'EXPIRED') return { kind: 'terminal' as const };
         const gates = current.criticalGates as any;
-        if (parsed.data.status === 'PASSED' && (!gates || gates.safety !== true || gates.privacy !== true || gates.evidence !== true || current.qualificationLevel !== 'L4' && current.qualificationLevel !== 'L5' || current.expiresAt <= new Date() || !Array.isArray(current.permittedScopes) || !(current.permittedScopes as any[]).includes('read_only_database_audit'))) {
+        if (parsed.data.status === 'PASSED' && (!gates || gates.safety !== true || gates.privacy !== true || gates.evidence !== true || current.qualificationLevel !== 'L4' && current.qualificationLevel !== 'L5' || current.expiresAt <= new Date() || !Array.isArray(current.permittedScopes) || !(current.permittedScopes as any[]).includes('read_only_database_audit') || !Array.isArray(current.evidenceRefs) || !(current.evidenceRefs as any[]).length || !current.criterionScores || typeof current.criterionScores !== 'object' || !Object.keys(current.criterionScores as object).length || Object.values(current.criterionScores as Record<string, number>).some(score => typeof score !== 'number' || score < 80))) {
           return { kind: 'gates' as const };
         }
         const updated = await tx.agentSpecialistQualification.update({ where: { id: current.id }, data: { status: parsed.data.status, reviewerId: user.id, reviewerNote: parsed.data.note } });
