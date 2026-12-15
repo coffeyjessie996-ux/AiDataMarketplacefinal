@@ -13,7 +13,7 @@ const validator = rightsSource.slice(validatorStart, routerStart);
 const publish = source.slice(publishStart, recordsStart);
 const download = source.slice(downloadStart, source.indexOf('return router;', downloadStart));
 
-test('Product Factory publishing is limited to approved NWS point/grid forecast records', () => {
+test('Product Factory publishing supports only approved NWS and World Bank source-specific records', () => {
   assert.ok(validatorStart >= 0 && routerStart > validatorStart);
   assert.match(validator, /url\.hostname === 'api\.weather\.gov'/);
   assert.match(validator, /gridpoints/);
@@ -26,7 +26,7 @@ test('Product Factory publishing is limited to approved NWS point/grid forecast 
   assert.doesNotMatch(publish, /source: 'usaspending\.gov'/);
 });
 
-test('published NWS product downloads retain attribution and require owner or paid buyer access', () => {
+test('published NWS and World Bank products download only allow-listed source records with rights notices', () => {
   assert.match(download, /const isOwner = product\.sellerId === user\.id/);
   assert.match(download, /status: 'PAID'/);
   assert.match(download, /sourceNames\[0\] !== 'nws_api_forecasts'/);
