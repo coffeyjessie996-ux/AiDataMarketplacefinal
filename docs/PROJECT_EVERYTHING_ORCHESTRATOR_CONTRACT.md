@@ -1,6 +1,6 @@
 # Project EVERYTHING — Shared Workforce Orchestrator Contract
 
-Status: implementation contract / design baseline. This document does not claim the orchestrator is executable.
+Status: partially implemented on a feature branch; not merged or production-deployed. The current implementation provides admin-only task coordination and bounded read-only audit execution, not a fully autonomous specialist workforce.
 
 ## Existing production building blocks
 
@@ -12,6 +12,19 @@ The current API already has:
 - Existing opportunity-scout, lead, work-order, and payment records that should be reused.
 
 Do not create a second CRM, opportunity store, task queue, payment ledger, or workforce registry.
+
+## Implementation status (feature branch)
+
+The current implementation is being extended in `feature/shared-agent-orchestration-hardening`. The branch adds:
+- An admin-only `GET /agent-orchestrator/roles` catalog that separates configured profiles from the limited profiles with bounded read-only audit executors.
+- Parent/child task creation and assignment using the existing `AgentTaskRun` and append-only `AgentTaskEvent` records.
+- Registered-role validation, parent idempotency keys, bounded retries, dependency checks, HTTPS evidence requirements for completion, and approval/rejection audit events.
+- A parent approval gate: child work cannot start or be claimed by the runner until the parent is approved and queued.
+- A new admin workspace at `/agents/orchestrator` linked from the workforce navigation.
+
+Current executor limitation: `POST /agent-orchestrator/run-ready` runs only bounded, zero-cost, read-only database audits for an explicit subset of registered work-skill profiles. It does not call model APIs, browse, send communications, process customer files, submit bids, sign contracts, spend money, or deploy. Other profiles remain configured-only and must not be described as autonomous or production-qualified.
+
+The branch is not merged. No production migration, deployment, or live customer-data change is authorized by this work. CI and full build verification remain outstanding until a safe non-Preview verification path is available.
 
 ## Target architecture
 

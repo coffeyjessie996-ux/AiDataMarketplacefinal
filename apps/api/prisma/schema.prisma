@@ -199,6 +199,32 @@ model AgentTaskRun {
   @@index([assignedRoleName, status])
 }
 
+model AgentSpecialistQualification {
+  id                  String   @id @default(cuid())
+  roleId              String
+  profileVersion      String
+  qualificationLevel  String
+  testSuiteId         String
+  testSuiteVersion    String
+  executorVersion     String
+  reviewerId          String
+  criterionScores     Json
+  criticalGates       Json
+  evidenceRefs        Json
+  testedAt            DateTime
+  expiresAt           DateTime
+  status              String   @default("DRAFT")
+  limitations         Json
+  permittedScopes     Json
+  reviewerNote        String   @default("")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([roleId, status, expiresAt])
+  @@index([profileVersion, executorVersion, testSuiteVersion])
+  @@index([qualificationLevel, status])
+}
+
 model AgentTaskEvent {
   id          String   @id @default(cuid())
   taskId      String

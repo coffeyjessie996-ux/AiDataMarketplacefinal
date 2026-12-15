@@ -13,11 +13,16 @@ test('specialist runner only claims approved queued child tasks', () => {
 });
 
 test('specialist runner checks dependencies and records durable outcomes', () => {
-  assert.match(route, /Dependencies are not all completed/);
+  assert.match(route, /reason: 'dependencies'/);
+  assert.match(route, /parentTaskId: current\.parentTaskId/);
   assert.match(route, /WORKER_COMPLETED/);
   assert.match(route, /WORKER_FAILED/);
   assert.match(route, /output:\s*\{\s*\.\.\.output/);
-  assert.match(route, /evidenceRefs: \[evidenceUrl\]/);
+  assert.match(route, /resultLinkType: 'internal_task_navigation_not_acceptance_evidence'/);
+  assert.match(route, /evidenceRefs: \[\] as any/);
+  assert.doesNotMatch(route, /evidenceRefs: \[evidenceUrl\]/);
+  assert.match(route, /agentSpecialistQualification\.findFirst/);
+  assert.match(route, /isolationLevel: 'Serializable'/);
 });
 
 test('specialist runner has bounded zero-cost read-only handlers and no external actions', () => {
