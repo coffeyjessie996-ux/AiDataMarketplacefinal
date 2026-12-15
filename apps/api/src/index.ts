@@ -34,7 +34,7 @@ import { createCompanionStoreRouter } from './routes/companion-store';
 import { createDropshippingRouter } from './routes/dropshipping';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
-import { isApprovedNwsForecastRecord, isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
+import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
 import { scoreBuyerIntent } from './services/buyer-intent';
 
 dotenv.config();
