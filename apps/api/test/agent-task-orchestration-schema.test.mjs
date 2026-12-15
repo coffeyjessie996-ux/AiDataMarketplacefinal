@@ -40,7 +40,7 @@ test('migration preserves existing tasks with safe defaults and enforces idempot
 
 test('versioned specialist qualifications are persisted with private RLS-protected evidence', () => {
   assert.match(schema, /model AgentSpecialistQualification \{/);
-  for (const field of ['roleId','profileVersion','qualificationLevel','testSuiteId','testSuiteVersion','executorVersion','reviewerId','criterionScores','criticalGates','evidenceRefs','testedAt','expiresAt','status','limitations','permittedScopes']) assert.match(schema, new RegExp('\\\\b' + field + '\\\\b'));
+  for (const field of ['roleId','profileVersion','qualificationLevel','testSuiteId','testSuiteVersion','executorVersion','reviewerId','criterionScores','criticalGates','evidenceRefs','testedAt','expiresAt','status','limitations','permittedScopes']) assert.ok(schema.includes(field), 'missing qualification field ' + field);
   assert.match(qualificationMigration, /CREATE TABLE "AgentSpecialistQualification"/);
   assert.match(qualificationMigration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(qualificationMigration, /AgentSpecialistQualification_roleId_status_expiresAt_idx/);
