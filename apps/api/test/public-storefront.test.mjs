@@ -25,7 +25,8 @@ test('customer storefront contains customer links but no internal workforce navi
   assert.doesNotMatch(companionPage, /href="\/(?:agent-factory|agents)"/);
 });
 
-test('customer access gate verifies the session and requires the admin role for internal pages', () => {
+test('customer access gate keeps the data marketplace public while protecting internal pages', () => {
+  assert.match(accessGate, /pathname === '\/marketplace'/);
   assert.match(accessGate, /localStorage\.getItem\('auth_token'\)/);
   assert.match(accessGate, /\/auth\/me/);
   assert.match(accessGate, /data\.user\?\.role !== 'admin'/);
@@ -44,7 +45,6 @@ test('new customer registrations are buyer accounts and cannot self-select selle
   assert.match(registerPage, /role: 'buyer'/);
   assert.doesNotMatch(registerPage, /value="seller"/);
 });
-
 
 test('Companion Factory live checkout is separately gated by live Stripe credentials and a production webhook', () => {
   assert.match(companionStore, /function isProductionLiveConfigured/);
