@@ -27,6 +27,7 @@ test('customer storefront contains customer links but no internal workforce navi
 
 test('customer access gate keeps the data marketplace public while protecting internal pages', () => {
   assert.match(accessGate, /pathname === '\/marketplace'/);
+  assert.match(accessGate, /pathname === '\/weather-pilot'/);
   assert.match(accessGate, /localStorage\.getItem\('auth_token'\)/);
   assert.match(accessGate, /\/auth\/me/);
   assert.match(accessGate, /data\.user\?\.role !== 'admin'/);
