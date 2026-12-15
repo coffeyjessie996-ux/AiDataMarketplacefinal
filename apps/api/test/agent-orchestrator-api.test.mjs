@@ -134,3 +134,11 @@ test('specialist qualification records are persisted, version-bound, independent
   assert.match(route, /score < 80/);
   assert.match(route, /WORKER_BLOCKED_QUALIFICATION/);
 });
+
+
+test('atomic claim locks parent and qualification rows to serialize revocation and approval races', () => {
+  assert.match(route, /SELECT "id" FROM "AgentTaskRun" WHERE "id" = \$\{current\.parentTaskId\} FOR UPDATE/);
+  assert.match(route, /SELECT "id" FROM "AgentSpecialistQualification" WHERE "id" = \$\{qualification\.id\} FOR UPDATE/);
+  assert.match(route, /lockedQualification/);
+  assert.match(route, /parentTaskId: current\.parentTaskId/);
+});
