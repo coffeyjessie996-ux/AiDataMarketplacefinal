@@ -771,7 +771,7 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
         if (deliverySource === 'worldbank_procurement') {
           return [
             payload.id, payload.title, payload.country, payload.buyer, payload.noticeType,
-            payload.description, payload.publishedAt, payload.deadline, 'The World Bank Procurement Notices dataset',
+            payload.description, payload.publishedAt, payload.deadline, payload.deadlineTime, 'The World Bank Procurement Notices dataset',
             record.sourceRecordId, record.sourceUrl, record.retrievedAt.toISOString(),
             payload.attribution ?? 'The World Bank: Procurement Notice dataset.',
             'Creative Commons Attribution 4.0 International (CC BY 4.0)',
