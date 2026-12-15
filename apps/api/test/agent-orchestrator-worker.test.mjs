@@ -13,7 +13,8 @@ test('specialist runner only claims approved queued child tasks', () => {
 });
 
 test('specialist runner checks dependencies and records durable outcomes', () => {
-  assert.match(route, /Dependencies are not all completed/);
+  assert.match(route, /reason: 'dependencies'/);
+  assert.match(route, /parentTaskId: current\.parentTaskId/);
   assert.match(route, /WORKER_COMPLETED/);
   assert.match(route, /WORKER_FAILED/);
   assert.match(route, /output:\s*\{\s*\.\.\.output/);
