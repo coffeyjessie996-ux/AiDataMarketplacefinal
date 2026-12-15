@@ -763,7 +763,7 @@ export function createDataBankRouter(prisma: PrismaClient, auth: express.Request
         let text = value === null || value === undefined
           ? ''
           : typeof value === 'string' ? value : JSON.stringify(value);
-        if (/^[\\s]*[=+\\-@]/.test(text)) text = "'" + text;
+        if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
         return '"' + text.replace(/"/g, '""') + '"';
       };
       const rows = records.map((record) => {
