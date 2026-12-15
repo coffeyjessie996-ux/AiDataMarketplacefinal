@@ -30,6 +30,7 @@ test('World Bank procurement is collected with the public official API and saved
   assert.match(cron, /search\.worldbank\.org\/api\/v2\/procnotices/);
   assert.match(cron, /fl: 'id,url,notice_type,notice_status,noticedate,submission_deadline_date,submission_deadline_time,/);
   assert.doesNotMatch(cron, /fl: '[^']*submission_date,/);
+  assert.match(cron, /supplierName: notice\.buyer === 'Implementing agency not supplied' \? null : notice\.buyer/);
   assert.match(cron, /worldbank_procurement/);
   assert.match(cron, /Global Procurement Scout/);
   assert.match(cron, /No bids, applications, emails or payments are sent/);

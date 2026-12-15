@@ -553,7 +553,7 @@ export function createCronRouter(prisma: PrismaClient) {
         await upsertResearchRecordPreservingAnalysis(prisma, {
           source: 'worldbank_procurement',
           sourceRecordId: notice.id,
-          supplierName: notice.buyer,
+          supplierName: notice.buyer === 'Implementing agency not supplied' ? null : notice.buyer,
           awardAmount: null,
           sourceUrl: notice.url,
           payload: sourcePayload,
