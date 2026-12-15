@@ -5,7 +5,7 @@ import AgentWorkspaceNav from '../AgentWorkspaceNav';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Role = { roleId: string; team: string; capabilities: string[]; executionStatus: string; boundedExecutorAvailable: boolean; capabilityStatus: string; restrictions: string[] };
-type Task = { id: string; parentTaskId: string | null; agentName: string; assignedRoleName: string | null; taskName: string; status: string; message: string; approvalStatus: string; blockedReason: string | null; resultSummary: string | null; attemptNumber: number; maxAttempts: number; createdAt: string };
+type Task = { id: string; parentTaskId: string | null; agentType: string; agentName: string; assignedRoleName: string | null; taskName: string; status: string; message: string; approvalStatus: string; blockedReason: string | null; resultSummary: string | null; attemptNumber: number; maxAttempts: number; createdAt: string };
 type ApiState = { tasks: Task[]; counts: Array<{ status: string; count: number }> };
 
 const panel: React.CSSProperties = { border: '1px solid #334155', borderRadius: 12, background: '#101a2b', padding: 16 };
