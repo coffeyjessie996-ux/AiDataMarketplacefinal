@@ -139,7 +139,7 @@ export function isApprovedWorldBankProcurementRecord(record: { sourceRecordId: s
     const hasValue = (value: unknown) => value !== null && value !== undefined && String(value).trim().length > 0;
     return url.protocol === 'https:' &&
       url.hostname === 'projects.worldbank.org' &&
-      /^\\/en\\/projects-operations\\/procurement-detail\\/[A-Za-z0-9_-]+$/.test(url.pathname) &&
+      /^\/en\/projects-operations\/procurement-detail\/[A-Za-z0-9_-]+$/.test(url.pathname) &&
       payload.recordType === 'global_public_procurement_notice' &&
       payload.id === record.sourceRecordId &&
       payload.sourceUrl === record.sourceUrl &&
