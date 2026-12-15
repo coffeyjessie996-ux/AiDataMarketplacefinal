@@ -48,7 +48,8 @@ test('checkout requires attached source records and seller rights-review evidenc
   assert.match(checkout, /new Set\(includedRecordIds\)/);
   assert.match(checkout, /license-review-status:seller_reviewed/);
   assert.match(checkout, /license-review-evidence:/);
-  assert.match(checkout, /source: 'nws_api_forecasts'/);
+  assert.match(checkout, /source: approvedSource/);
+  assert.match(checkout, /worldbank_procurement/);
 });
 
 test('checkout session is tied to the order and protected by an idempotency key', () => {
