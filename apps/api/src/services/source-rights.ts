@@ -30,6 +30,20 @@ export const SOURCE_RIGHTS_POLICY: Readonly<Record<string, SourceRightsPolicy>> 
       'Check the source response and its metadata for third-party content before each release.',
     ],
   },
+  'worldbank_procurement': {
+    status: 'commercial_reuse_approved',
+    termsUrl: 'https://datacatalog.worldbank.org/search/dataset/0037795/world-bank-procurement-notices',
+    reason: 'The exact World Bank Procurement Notices dataset is classified Public and explicitly licensed CC BY 4.0 in the World Bank Data Catalog. Approval covers only normalized notice fields retrieved from the official World Bank Procurement Notices API and represented in that dataset; it does not cover linked tender documents, attachments, third-party materials, personal contact details, or other World Bank datasets without separate review.',
+    attributionRequired: true,
+    operationalNotes: [
+      'Attribute: The World Bank, Procurement Notice dataset. Include the CC BY 4.0 license link and the dataset terms URL with every redistribution.',
+      'Identify material changes, normalization, translations, enrichment, and retrieval dates; do not present derived analysis as official World Bank analysis.',
+      'Do not use World Bank names, logos, or marks to imply endorsement, affiliation, or an official World Bank product.',
+      'Export only allow-listed normalized notice fields; exclude raw source payloads, contact details, attachments, linked documents, and third-party content.',
+      'Re-check the dataset metadata and additional World Bank Dataset Terms before each new product release; third-party dataset exceptions remain out of scope.',
+      'A notice is not proof of an open tender, current deadline, buyer identity, supplier eligibility, contract award, or payment. Verify the original notice before operational use.',
+    ],
+  },
   'usaspending.gov': {
     status: 'internal_research_only',
     termsUrl: '',
@@ -109,4 +123,43 @@ export function isApprovedNwsForecastRecord(record: { sourceUrl: string; payload
   } catch {
     return false;
   }
+}
+
+
+/**
+ * Validate the exact World Bank Procurement Notices dataset record shape approved
+ * for commercial reuse. This excludes linked procurement documents and third-party files.
+ */
+export function isApprovedWorldBankProcurementRecord(record: { sourceRecordId: string; sourceUrl: string; payload: unknown }): boolean {
+  try {
+    const url = new URL(record.sourceUrl);
+    const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+      ? record.payload as Record<string, unknown>
+      : {};
+    const hasValue = (value: unknown) => value !== null && value !== undefined && String(value).trim().length > 0;
+    return url.protocol === 'https:' &&
+      url.hostname === 'projects.worldbank.org' &&
+      /^\\/en\\/projects-operations\\/procurement-detail\\/[A-Za-z0-9_-]+$/.test(url.pathname) &&
+      payload.recordType === 'global_public_procurement_notice' &&
+      payload.id === record.sourceRecordId &&
+      payload.sourceUrl === record.sourceUrl &&
+      payload.url === record.sourceUrl &&
+      hasValue(payload.title) &&
+      hasValue(payload.country) &&
+      hasValue(payload.noticeType) &&
+      typeof payload.attribution === 'string' &&
+      payload.attribution.includes('World Bank') &&
+      payload.attribution.includes('CC BY 4.0');
+  } catch {
+    return false;
+  }
+}
+
+export function isApprovedCommercialSourceRecord(
+  source: string,
+  record: { sourceRecordId: string; sourceUrl: string; payload: unknown },
+): boolean {
+  if (source === 'nws_api_forecasts') return isApprovedNwsForecastRecord(record);
+  if (source === 'worldbank_procurement') return isApprovedWorldBankProcurementRecord(record);
+  return false;
 }
