@@ -105,7 +105,12 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
       const check = await prisma.dealControlGateCheck.create({
         data: { dealId, gateKey, status, ownerName, note, evidenceReference: evidenceReference || null, checkedByUserId: user.id },
       });
-      return res.status(201).json({ ok: true, check, note: 'Timestamped gate result recorded.' });
+      const parentDeal = await prisma.dealControlRecord.findUnique({ where: { id: dealId }, select: { deliveryAuthorizedAt: true } });
+      const authorizationRevoked = Boolean(parentDeal?.deliveryAuthorizedAt) && PRE_DELIVERY_GATES.includes(gateKey as typeof PRE_DELIVERY_GATES[number]) && status !== 'PASS';
+      if (authorizationRevoked) {
+        await prisma.dealControlRecord.update({ where: { id: dealId }, data: { deliveryAuthorizedAt: null, stage: 'DELIVERY_HOLD', overallStatus: 'BLOCKED' } });
+      }
+      return res.status(201).json({ ok: true, check, authorizationRevoked, note: authorizationRevoked ? 'Gate failure/condition recorded; prior delivery authorization was revoked and the deal is on hold.' : 'Timestamped gate result recorded.' });
     } catch (error) {
       console.error('Deal Control gate update failed', error);
       return res.status(500).json({ error: 'Unable to record gate result.' });
@@ -167,7 +172,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     try {
       const event = await prisma.dealControlFinancialEvent.findFirst({ where: { id: req.params.eventId, dealId: req.params.dealId } });
       if (!event || event.eventType !== 'PAYMENT_RECEIVED') return res.status(404).json({ error: 'Payment record not found.' });
-      if (event.status === 'VERIFIED') return res.status(409).json({ error: 'This payment is already verified.' });
+      if (event.status !== 'PENDING_VERIFICATION') return res.status(409).json({ error: 'Only payments explicitly recorded as pending verification can be verified.' });
       const updated = await prisma.dealControlFinancialEvent.update({
         where: { id: event.id },
         data: { status: 'VERIFIED', externalReference, evidenceReference, verifiedAt: new Date(), verifiedByUserId: user.id },
