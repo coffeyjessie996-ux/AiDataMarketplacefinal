@@ -152,6 +152,7 @@ export default function DealControlCenterPage() {
       <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <a href="/dashboard" style={{ color: '#93c5fd' }}>← Dashboard</a>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <a href="/deal-desk" style={{ color: '#72d8c5', fontWeight: 800 }}>Commercial Deal Desk</a>
           <a href="/broker" style={{ color: '#93c5fd' }}>Opportunity Exchange</a>
           <a href="/pipeline" style={{ color: '#93c5fd' }}>Sales pipeline</a>
           <a href="/commission-ledger" style={{ color: '#93c5fd' }}>Commission ledger</a>

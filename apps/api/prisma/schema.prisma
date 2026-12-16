@@ -1144,3 +1144,72 @@ model BillingCatalogEvent {
   @@index([entityType, entityId, createdAt])
   @@index([eventType, createdAt])
 }
+
+
+model DealControlRecord {
+  id                    String   @id @default(cuid())
+  dealCode              String   @unique
+  leadId                String?  @unique
+  title                 String
+  buyerName             String
+  buyerCompany          String?
+  buyerContactEmail     String?
+  source                String   @default("MANUAL")
+  stage                 String   @default("OPPORTUNITY_VERIFICATION")
+  overallStatus         String   @default("OPEN")
+  contractValueCents    Int?
+  currency              String   @default("USD")
+  paymentTrigger        String?
+  invoiceDueAt          DateTime?
+  paymentDueAt          DateTime?
+  deliveryAuthorizedAt  DateTime?
+  closedAt              DateTime?
+  createdByUserId       String
+  ownerName             String
+  notes                 String   @default("")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  gates                 DealControlGateCheck[]
+  financialEvents       DealControlFinancialEvent[]
+
+  @@index([stage, updatedAt])
+  @@index([overallStatus, createdAt])
+  @@index([buyerName])
+}
+
+model DealControlGateCheck {
+  id                 String   @id @default(cuid())
+  dealId             String
+  deal               DealControlRecord @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  gateKey            String
+  status             String
+  ownerName          String
+  note               String   @default("")
+  evidenceReference  String?
+  checkedByUserId    String?
+  checkedAt          DateTime @default(now())
+
+  @@index([dealId, gateKey, checkedAt])
+}
+
+model DealControlFinancialEvent {
+  id                 String   @id @default(cuid())
+  dealId             String
+  deal               DealControlRecord @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  eventType          String
+  amountCents        Int
+  currency           String   @default("USD")
+  status             String   @default("RECORDED")
+  invoiceNumber      String?
+  externalReference  String?  @unique
+  evidenceReference  String?
+  note               String   @default("")
+  occurredAt         DateTime @default(now())
+  dueAt              DateTime?
+  verifiedAt         DateTime?
+  verifiedByUserId   String?
+  createdAt          DateTime @default(now())
+
+  @@index([dealId, occurredAt])
+  @@index([eventType, status])
+}

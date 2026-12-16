@@ -13,6 +13,7 @@ import { scrapeSources } from './services/scraper';
 import { prisma } from './lib/prisma';
 import { User } from './types';
 import { createPipelineRouter } from './routes/pipeline';
+import { createDealControlRouter } from './routes/deal-control';
 import { createCronRouter } from './routes/cron';
 import { createDataBankRouter } from './routes/data-bank';
 import { createAgentsRouter } from './routes/agents';
@@ -263,6 +264,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/pipeline', createPipelineRouter(prisma, requireAuth));
+app.use('/deal-control', createDealControlRouter(prisma, requireAuth));
 app.use('/cron', createCronRouter(prisma));
 app.use('/cron/ai', createAiResearchAgentRouter(prisma));
 app.use('/data-bank', createDataBankRouter(prisma, requireAuth));
