@@ -29,6 +29,7 @@ model User {
   payouts       Payout[]
   orders        Order[]
   marketplaceSubscriptions MarketplaceSubscription[]
+  billingSubscriptions BillingSubscription[]
   datasetRightsReviews DatasetRightsReview[]
   assignedLeads Lead[]
   auctionBids  AuctionBid[]
@@ -1108,6 +1109,30 @@ model BillingPlanCatalog {
   updatedAt            DateTime @updatedAt
 
   @@index([status, vertical])
+  subscriptions BillingSubscription[]
+}
+
+model BillingSubscription {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                String
+  plan                  BillingPlanCatalog @relation(fields: [planId], references: [id], onDelete: Restrict)
+  checkoutRequestKey    String   @unique
+  stripeSubscriptionId  String?  @unique
+  stripeCustomerId      String?
+  stripeCheckoutSessionId String? @unique
+  billingInterval       String
+  amountCents           Int
+  currency              String   @default("usd")
+  status                String   @default("INCOMPLETE")
+  currentPeriodEnd      DateTime?
+  cancelAtPeriodEnd     Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([planId, status])
 }
 
 model UsageRateCard {
