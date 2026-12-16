@@ -104,6 +104,16 @@ export function createBillingSubscriptionsRouter(
       if (existing && existing.userId !== req.user.id) {
         return res.status(409).json({ error: 'This checkout request key has already been used.' });
       }
+      if (existing && (existing.planId !== plan.id || existing.amountCents !== plan.amountCents ||
+          existing.currency !== plan.currency.toLowerCase() || existing.billingInterval !== plan.billingInterval)) {
+        return res.status(409).json({ error: 'The plan terms changed after this checkout attempt. Start a new checkout request.' });
+      }
+      const activeSubscription = await prisma.billingSubscription.findFirst({
+        where: { userId: req.user.id, planId: plan.id, status: { in: ['ACTIVE', 'TRIALING'] } },
+      });
+      if (activeSubscription && activeSubscription.id !== existing?.id) {
+        return res.status(409).json({ error: 'You already have an active subscription to this plan.' });
+      }
       if (existing?.stripeCheckoutSessionId) {
         const priorSession = await stripe.checkout.sessions.retrieve(existing.stripeCheckoutSessionId);
         if (priorSession.url) return res.json({ subscriptionId: existing.id, checkoutUrl: priorSession.url, reused: true });
