@@ -13,9 +13,9 @@ type Subscription = {
   id: string; planName: string; vertical: string; status: string; interval: string;
   amountCents: number; currency: string; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean;
 };
-const panel: CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 16 };
-const muted: CSSProperties = { color: '#94a3b8', fontSize: 13, lineHeight: 1.5 };
-const action: CSSProperties = { border: '1px solid #60a5fa', background: '#172b46', color: '#dbeafe', borderRadius: 8, padding: '10px 14px', cursor: 'pointer', fontWeight: 700 };
+const panel: CSSProperties = { background: '#ffffff', border: '1px solid #e3eaf3', borderRadius: 18, padding: 22, marginBottom: 18, boxShadow: '0 12px 34px rgba(28,55,90,.07)' };
+const muted: CSSProperties = { color: '#64748b', fontSize: 13, lineHeight: 1.6 };
+const action: CSSProperties = { border: '1px solid #2563eb', background: 'linear-gradient(120deg,#2563eb,#0891b2)', color: '#ffffff', borderRadius: 11, padding: '11px 16px', cursor: 'pointer', fontWeight: 700 };
 
 export default function BillingPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -106,7 +106,7 @@ export default function BillingPage() {
   }
 
   return (
-    <main style={{ minHeight: '100vh', background: '#0b1220', color: '#e5edf8', padding: '28px 18px', fontFamily: 'Arial, sans-serif' }}>
+    <main style={{ minHeight: '100vh', background: '#f4f8fd', color: '#14243b', padding: '28px 18px', fontFamily: 'Arial, sans-serif' }}>
       <div style={{ maxWidth: 1000, margin: '0 auto' }}>
         <AgentWorkspaceNav />
         <header style={{ marginBottom: 20 }}>
@@ -114,12 +114,12 @@ export default function BillingPage() {
           <h1 style={{ fontSize: 30, margin: '6px 0 8px' }}>Plans, subscriptions & billing</h1>
           <p style={muted}>Recurring access to approved data products, APIs and business intelligence services. One-time purchases remain separate from subscription access.</p>
         </header>
-        {error && <section role="alert" style={{ ...panel, borderColor: '#b45353', color: '#fecaca' }}>{error}</section>}
+        {error && <section role="alert" style={{ ...panel, borderColor: '#f2b8b5', color: '#9f2822' }}>{error}</section>}
 
         <section style={panel}>
           <h2 style={{ marginTop: 0, fontSize: 20 }}>Your subscriptions</h2>
           {subscriptions.length === 0 ? <p style={muted}>No recurring subscriptions are recorded for this account.</p> : subscriptions.map(item => (
-            <article key={item.id} style={{ borderTop: '1px solid #334155', padding: '14px 0' }}>
+            <article key={item.id} style={{ borderTop: '1px solid #e3eaf3', padding: '14px 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                 <div>
                   <strong>{item.planName}</strong>
@@ -156,7 +156,7 @@ export default function BillingPage() {
           ))}
         </section>
 
-        <section style={{ ...panel, borderColor: '#475569' }}>
+        <section style={{ ...panel, borderColor: '#cbd8e8' }}>
           <strong>Billing safeguards</strong>
           <p style={muted}>{note}</p>
           <p style={muted}>Subscription status and access are updated from verified Stripe webhooks, not browser redirects. Failed payments do not erase one-time purchases. Usage-rate cards remain separate and cannot create charges while draft-only.</p>
