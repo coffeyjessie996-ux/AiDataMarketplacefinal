@@ -100,7 +100,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
       const event = await prisma.buyerDemandEvent.findFirst({
         where: { id: lead.sourceRecordId, contactConsentAt: { not: null } },
       });
-      if (!event || !event.buyerEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(event.buyerEmail)) {
+      if (!event || !event.buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(event.buyerEmail)) {
         return res.status(409).json({ error: 'Buyer contact permission and a valid buyer email must be recorded before import.' });
       }
       const company = (event.companyName || lead.companyName).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -126,7 +126,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
             event.message ? 'Buyer message: ' + event.message.slice(0, 1500) : '',
             lead.description ? 'Lead description: ' + lead.description.slice(0, 1000) : '',
             lead.notes ? 'Lead notes: ' + lead.notes.slice(0, 1000) : '',
-          ].filter(Boolean).join('\\n'),
+          ].filter(Boolean).join('\n'),
         },
         include: { gates: true, financialEvents: true },
       });
