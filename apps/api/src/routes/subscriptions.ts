@@ -356,7 +356,8 @@ export async function processSubscriptionWebhook(
     if (session.mode !== 'subscription') return false;
     const recordId = session.metadata?.marketplaceSubscriptionId;
     const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
-    if (!recordId || !subscriptionId || !session.customer) throw new Error('Subscription Checkout session is missing its references.');
+    if (!recordId) return false;
+    if (!subscriptionId || !session.customer) throw new Error('Subscription Checkout session is missing its references.');
     const stored = await prisma.marketplaceSubscription.findUnique({ where: { id: recordId } });
     if (!stored || stored.buyerId !== session.metadata?.buyerId || stored.datasetId !== session.metadata?.datasetId ||
         session.client_reference_id !== stored.id) {
