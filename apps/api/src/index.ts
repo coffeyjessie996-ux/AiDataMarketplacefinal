@@ -245,7 +245,7 @@ app.use((req, res, next) => {
     req.path === '/webhooks/stripe' ||
     req.path === '/api-access' ||
     req.path === '/billing-catalog/available' ||
-    (req.path === '/billing-subscriptions/available' && req.method === 'GET') ||
+    (req.path === '/billing-subscriptions' || req.path.startsWith('/billing-subscriptions/')) ||
     req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
     req.path.startsWith('/companion-store/') ||
