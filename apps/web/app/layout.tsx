@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import CustomerAccessGate from './components/CustomerAccessGate';
 
 export const metadata: Metadata = {
-  title: 'AI Companion Factory',
-  description: 'Create and customize your own AI companion.',
+  title: 'Project EVERYTHING | Global Business Intelligence',
+  description: 'Discover opportunities, connect business intelligence, and build trusted data products across industries.'
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
