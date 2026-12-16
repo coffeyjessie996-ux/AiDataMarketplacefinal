@@ -28,6 +28,7 @@ import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
 import { createDatasetProductRouter } from './routes/dataset-products';
 import { createApiAccessRouter } from './routes/api-access';
 import { createBillingCatalogRouter } from './routes/billing-catalog';
+import { createBillingSubscriptionsRouter, processBillingSubscriptionWebhook } from './routes/billing-subscriptions';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
 import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/subscriptions';
@@ -244,6 +245,7 @@ app.use((req, res, next) => {
     req.path === '/webhooks/stripe' ||
     req.path === '/api-access' ||
     req.path === '/billing-catalog/available' ||
+    (req.path === '/billing-subscriptions/available' && req.method === 'GET') ||
     req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
     req.path.startsWith('/companion-store/') ||
@@ -280,6 +282,7 @@ app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth
 app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
 app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
 app.use('/billing-catalog', createBillingCatalogRouter(prisma, requireAuth));
+app.use('/billing-subscriptions', createBillingSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
 app.use('/subscriptions', createSubscriptionsRouter(prisma, requireAuth, () => stripeClient()));
@@ -1323,6 +1326,7 @@ app.post('/webhooks/stripe', async (req, res) => {
 
   try {
     if (event.type.startsWith('customer.subscription.') || event.type === 'invoice.paid' || event.type === 'invoice.payment_failed' || (event.type === 'checkout.session.completed' && (event.data.object as Stripe.Checkout.Session).mode === 'subscription')) {
+      await processBillingSubscriptionWebhook(prisma, stripe, event);
       await processSubscriptionWebhook(prisma, stripe, event);
       return res.json({ received: true });
     }
