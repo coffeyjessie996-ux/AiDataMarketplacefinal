@@ -108,7 +108,7 @@ export async function persistOpportunityScoutScan(
         where: { id: scan.id },
         data: { status: 'COMPLETED', recordsSaved: saved, completedAt: new Date() },
       });
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return { scanId: scan.id, fetched: inputs.length, saved, sourceCount, alreadyCompleted: false };
   } catch (error) {
     await prisma.opportunityScoutScan.update({
