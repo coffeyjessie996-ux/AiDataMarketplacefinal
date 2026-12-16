@@ -34,7 +34,11 @@ export function createBillingSubscriptionsRouter(
         },
         orderBy: [{ vertical: 'asc' }, { amountCents: 'asc' }],
       });
-      return res.json({ plans, checkoutEnabled: false });
+      const checkoutEnabled = process.env.BILLING_PLANS_CHECKOUT_ENABLED === 'true' &&
+        process.env.VERCEL_ENV === 'production' &&
+        Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_')) &&
+        Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+      return res.json({ plans, checkoutEnabled });
     } catch (error) {
       console.error('Published billing plan read failed', error);
       return res.status(500).json({ error: 'Unable to load published plans.' });
