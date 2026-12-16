@@ -88,6 +88,55 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     }
   });
 
+  // Convert only an explicitly opted-in external buyer inquiry into the commercial deal desk.
+  // Public awards, anonymous searches, researched prospects, and internal test records are excluded.
+  router.post('/deals/import-buyer-lead/:leadId', async (req, res) => {
+    const user = (req as AuthRequest).user!;
+    try {
+      const lead = await prisma.lead.findFirst({
+        where: { id: req.params.leadId, source: 'buyer_inquiry' },
+      });
+      if (!lead || !lead.sourceRecordId) return res.status(404).json({ error: 'Opted-in buyer inquiry lead not found.' });
+      const event = await prisma.buyerDemandEvent.findFirst({
+        where: { id: lead.sourceRecordId, contactConsentAt: { not: null } },
+      });
+      if (!event || !event.buyerEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(event.buyerEmail)) {
+        return res.status(409).json({ error: 'Buyer contact permission and a valid buyer email must be recorded before import.' });
+      }
+      const company = (event.companyName || lead.companyName).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (['aidatamarketplace', 'aidatamarketplacefinal'].includes(company)) {
+        return res.status(409).json({ error: 'Internal/test inquiries cannot be imported as external commercial deals.' });
+      }
+      const existing = await prisma.dealControlRecord.findUnique({ where: { leadId: lead.id } });
+      if (existing) return res.status(409).json({ error: 'This buyer lead is already linked to deal ' + existing.dealCode + '.', deal: existing });
+      const deal = await prisma.dealControlRecord.create({
+        data: {
+          dealCode: 'PE-' + new Date().getUTCFullYear() + '-' + randomUUID().slice(0, 8).toUpperCase(),
+          leadId: lead.id,
+          title: 'Buyer inquiry — ' + (event.interest || event.query || lead.companyName).slice(0, 180),
+          buyerName: event.buyerName || lead.contactName || lead.companyName,
+          buyerCompany: event.companyName || lead.companyName,
+          buyerContactEmail: event.buyerEmail,
+          source: 'OPTED_IN_BUYER_INQUIRY',
+          ownerName: user.name,
+          createdByUserId: user.id,
+          notes: [
+            'Imported from existing buyer inquiry lead ' + lead.id + '.',
+            'Contact consent recorded: ' + event.contactConsentAt.toISOString(),
+            event.message ? 'Buyer message: ' + event.message.slice(0, 1500) : '',
+            lead.description ? 'Lead description: ' + lead.description.slice(0, 1000) : '',
+            lead.notes ? 'Lead notes: ' + lead.notes.slice(0, 1000) : '',
+          ].filter(Boolean).join('\\n'),
+        },
+        include: { gates: true, financialEvents: true },
+      });
+      return res.status(201).json({ ok: true, deal, note: 'Opted-in buyer inquiry imported. No contract, sale, or delivery is implied; all deal gates remain unpassed.' });
+    } catch (error) {
+      console.error('Deal Control buyer lead import failed', error);
+      return res.status(500).json({ error: 'Unable to import buyer inquiry.' });
+    }
+  });
+
   router.post('/deals/:dealId/gates/:gateKey', async (req, res) => {
     const user = (req as AuthRequest).user!;
     const dealId = req.params.dealId;
