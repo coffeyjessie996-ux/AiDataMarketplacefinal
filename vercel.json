@@ -61,7 +61,7 @@
     },
     {
       "path": "/api/cron/sales/qualify-consented-inquiries",
-      "schedule": "*/30 * * * *"
+      "schedule": "0 * * * *"
     },
     {
       "path": "/api/cron/agents/work-orders/process",
