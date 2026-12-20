@@ -1,0 +1,117 @@
+# Buyer Deal Room, Payment Gate, Audit Trail & White-Label Settings
+
+## Status
+
+Implementation plan on `feature/buyer-deal-room-payment-gate`. This document does not claim that the feature is implemented or deployed.
+
+## Existing architecture discovered
+
+- The API is an Express application in `apps/api/src/index.ts`, with Prisma/PostgreSQL.
+- Dataset-product administration is in `apps/api/src/routes/dataset-products.ts`.
+- Commercial deal records and eight internal deal-control gates are in `apps/api/src/routes/deal-control.ts`.
+- Existing Stripe webhook handling is registered at `/webhooks/stripe`; existing order, subscription, and API-access routes must be inspected and reused rather than bypassed.
+- The current deal-control routes are administrator-only. Buyer-facing deal-room access must be authenticated and scoped to the specific buyer/deal, not exposed through the admin router.
+
+## Buyer Deal Room experience
+
+A buyer-facing deal room should be opened using an unguessable, revocable deal-room token or authenticated buyer ownership check. It must never rely on a dataset ID alone as authorization.
+
+The room shows:
+- Dataset title, plain-language description, source/provenance summary, last-updated timestamp, license/use restrictions, and known limitations.
+- Schema preview: column/field name, logical type, description, nullable indicator, and permitted sample status.
+- At most five sanitized preview rows. The preview must be generated from explicitly allowlisted fields, omit secrets and personal/sensitive data, and be unavailable when no approved preview exists.
+- The five mandatory commercial checks: Identified Payer, Signed Scope, Agreed Fee, Acceptance Criteria, and Payment Status. Each has a status, evidence reference, and last-updated timestamp.
+- Certificate download, full dataset download, and API access controls.
+
+## Hard release gate
+
+The server is the sole authority for release. Hiding/disabling a button in the browser is presentation only.
+
+The full-file and API entitlement checks must fail closed unless all required commercial checks are satisfied and the associated invoice/payment is confirmed as PAID. In particular:
+1. Identified payer is recorded and verified.
+2. Signed scope has a recorded signed-document reference and signer/date metadata.
+3. Agreed fee and currency match the invoice/order amount.
+4. Acceptance criteria are recorded and approved for the delivery.
+5. Payment is PAID based on a verified Stripe event or a documented administrator override.
+
+Stripe processing requirements:
+- Verify webhook signatures against the raw request body and configured webhook secret.
+- Only accept the appropriate successful payment event for the relevant invoice/payment intent/checkout session.
+- Verify currency, amount, deal/order association, and processor identifiers before marking paid.
+- Make event handling idempotent; persist Stripe event IDs and reject duplicate processing.
+- Refunds, disputes, chargebacks, and payment reversals must revoke or suspend access according to the agreed license and policy.
+- Never treat a browser redirect, client-side flag, invoice-issued event, or unverified manual note as proof of payment.
+
+Administrator override:
+- Admin-only endpoint, requiring an explicit reason and evidence reference.
+- Record actor ID, timestamp, prior state, new state, and reference.
+- Do not allow override to silently rewrite Stripe state; represent it as a distinct audited payment-verification method.
+- Access should still require the other four checks.
+
+All file and API delivery endpoints must call the same server-side entitlement function before returning bytes, signed URLs, or API credentials. Any existing download route that does not use this shared check must be updated before the feature is considered complete.
+
+## Evidence and Audit Trail
+
+Create an append-only audit record for at least:
+- buyer room view (avoid logging unnecessary personal data; capture buyer/deal identifiers and timestamp),
+- certificate download,
+- payment confirmation / payment reversal,
+- administrator override,
+- full dataset file release,
+- API credential issuance and material API access events.
+
+Each event should contain an immutable ID, event type, deal/dataset/order references, actor type and ID where known, UTC timestamp, outcome, and minimal structured metadata. Do not store raw payment credentials, full file contents, access tokens, or sensitive preview values in audit metadata. Audit writes for payment confirmation and file release should be transactionally coupled to the corresponding state change or release authorization. Use retention and access controls appropriate to commercial/legal evidence.
+
+## White-label Organization Settings
+
+Add an organization settings surface scoped to the authenticated vendor/organization:
+- Logo upload with MIME/type and size validation; store in private object storage and serve only through safe, controlled access.
+- Brand color validated as a six-digit hex color; apply only to the vendor's own room.
+- Custom legal/NDA text with version, editor, and updated timestamp.
+- Preview the branded room before publishing changes.
+
+Do not treat custom legal/NDA text as legal advice or automatically assert that a buyer has agreed to it. Store the exact version presented and record affirmative acceptance, signer identity, and timestamp where an electronic acceptance workflow is implemented. Legal text changes must not retroactively alter an already signed scope.
+
+## Suggested persistence additions
+
+Before adding models, reconcile against existing Prisma models and migrations to avoid duplicating deal, order, entitlement, event, or organization concepts. Likely additions or extensions:
+- deal-room configuration/access token (hashed at rest, revocable, expires),
+- commercial checklist records or a typed extension of existing deal gates,
+- payment verification source and processor event IDs with uniqueness constraints,
+- append-only buyer evidence/audit events,
+- organization branding and versioned legal text,
+- dataset schema/preview metadata with explicit allowlists and approval state.
+
+Use migrations; do not edit production data manually. Keep payment and access state transitions auditable and idempotent.
+
+## Acceptance tests
+
+1. Unauthenticated and unrelated buyers cannot view a deal room or infer dataset contents.
+2. Schema and at-most-five-row preview are visible only when approved; restricted fields never appear.
+3. Each of the five checks is visible with status and evidence.
+4. Full download and API access are denied when any required check is incomplete, failed, conditional, or payment is not PAID.
+5. A forged client-side PAID flag cannot unlock anything.
+6. Invalid Stripe signatures, mismatched amount/currency/deal, and duplicate events cannot grant access.
+7. A valid verified payment updates the payment state once and writes an audit event.
+8. Admin override requires admin role, reason, evidence reference, and writes an audit event; it cannot bypass the other four checks.
+9. Refund/reversal/dispute handling suspends or revokes entitlements as specified.
+10. Every certificate download, file release, and relevant API access writes an audit event.
+11. Vendor A cannot read or alter Vendor B's branding or legal text.
+12. Logo uploads reject unsafe file types and excessive size; invalid brand colors are rejected.
+13. Legal text is versioned; the buyer's accepted version is preserved.
+14. Automated tests cover authorization, webhook signature verification, idempotency, and race conditions around payment and file release.
+
+## Release sequence
+
+1. Trace every current dataset download, order fulfillment, API entitlement, and Stripe webhook path.
+2. Add schema/migrations and shared entitlement/audit services.
+3. Add verified webhook and audited admin override integration.
+4. Add buyer-facing deal room API and sanitized preview.
+5. Add buyer room UI and disabled/locked states.
+6. Add vendor-scoped branding settings and safe logo storage.
+7. Run API/web tests, migration checks, build, and deployment smoke tests.
+8. Merge to `main` and deploy only after review and successful checks. Do not change DNS, billing, or production configuration as part of this feature without separate approval.
+
+## Definition of done
+
+The feature is not complete until every delivery route enforces the same server-side gate, audit events are persisted, vendor isolation is tested, Stripe events are verified and idempotent, and the buyer-facing and vendor settings flows pass tests. A visible lock icon alone is not completion.
