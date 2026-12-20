@@ -286,20 +286,20 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
           },
           update: { requestsUsed: { increment: 1 }, recordsServed: { increment: records.length }, periodEnd },
         });
+        if (dealRoomId) {
+          await tx.buyerDealRoomAuditEvent.create({
+            data: {
+              dealRoomId, actorType: 'BUYER', actorId: credential.buyerId,
+              eventType: 'API_ACCESS_GRANTED', outcome: 'SUCCESS',
+              metadata: { datasetId: product.id, requestId, recordsServed: records.length },
+            },
+          });
+        }
         await tx.apiCredential.update({ where: { id: credential.id }, data: { lastUsedAt: now } });
         return 'SERVED' as const;
       });
       if (result === 'RATE_LIMITED') return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
       if (result === 'QUOTA_BLOCKED') return res.status(429).json({ error: 'Monthly API quota exhausted.', monthlyRequestLimit: entitlement.monthlyRequestLimit, monthlyRecordLimit: entitlement.monthlyRecordLimit });
-      if (dealRoomId) {
-        await prisma.buyerDealRoomAuditEvent.create({
-          data: {
-            dealRoomId, actorType: 'BUYER', actorId: credential.buyerId,
-            eventType: 'API_ACCESS_GRANTED', outcome: 'SUCCESS',
-            metadata: { datasetId: product.id, requestId, recordsServed: records.length },
-          },
-        });
-      }
       return res.json({
         dataset: { id: product.id, title: product.title, category: product.category, description: product.description, updatedAt: product.updatedAt },
         records: records.map(record => ({ ...record, retrievedAt: record.retrievedAt.toISOString() })),
