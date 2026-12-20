@@ -25,6 +25,9 @@ model User {
   apiCredentials ApiCredential[]
   apiUsageLedgers ApiUsageLedger[]
   apiUsageStatements ApiUsageStatement[]
+  buyerDealRoomsAsBuyer BuyerDealRoom[] @relation("BuyerDealRoomBuyer")
+  buyerDealRoomsAsVendor BuyerDealRoom[] @relation("BuyerDealRoomVendor")
+  organizationBranding OrganizationBranding?
   wallet        WalletAccount?
   payouts       Payout[]
   orders        Order[]
@@ -84,6 +87,7 @@ model Dataset {
   apiEntitlements ApiEntitlement[]
   apiUsageLedgers ApiUsageLedger[]
   apiUsageStatements ApiUsageStatement[]
+  buyerDealRooms BuyerDealRoom[]
 }
 
 model Listing {
@@ -111,6 +115,8 @@ model Order {
   currency   String @default("USD")
   status     OrderStatus @default(PENDING)
   createdAt  DateTime @default(now())
+  buyerDealRoom BuyerDealRoom?
+  stripeWebhookEvents StripeWebhookEvent[]
 }
 
 model WalletTransaction {
@@ -1212,4 +1218,88 @@ model DealControlFinancialEvent {
 
   @@index([dealId, occurredAt])
   @@index([eventType, status])
+}
+ 
+// Buyer-facing commercial deal room; distinct from internal DealControlRecord.
+model BuyerDealRoom {
+  id                         String   @id @default(cuid())
+  orderId                    String   @unique
+  order                      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  datasetId                  String
+  dataset                    Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  buyerId                    String
+  buyer                      User     @relation("BuyerDealRoomBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendorId                   String
+  vendor                     User     @relation("BuyerDealRoomVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  status                     String   @default("DRAFT")
+  payerStatus                String   @default("NOT_VERIFIED")
+  payerName                  String?
+  payerCompany               String?
+  payerEmail                 String?
+  scopeStatus                String   @default("NOT_SIGNED")
+  signedScopeReference       String?
+  signedScopeVersion         Int?
+  signedScopeSignerName      String?
+  signedScopeSignedAt        DateTime?
+  agreedFeeCents             Int?
+  currency                   String   @default("USD")
+  acceptanceStatus           String   @default("NOT_APPROVED")
+  acceptanceCriteria         String?
+  paymentStatus              String   @default("PENDING")
+  paymentVerificationMethod  String?
+  paymentVerifiedAt          DateTime?
+  adminOverrideReason        String?
+  adminOverrideEvidenceRef   String?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  auditEvents                BuyerDealRoomAuditEvent[]
+
+  @@index([buyerId, status, updatedAt])
+  @@index([vendorId, status, updatedAt])
+  @@index([datasetId, status])
+}
+
+model BuyerDealRoomAuditEvent {
+  id          String   @id @default(cuid())
+  dealRoomId  String
+  dealRoom    BuyerDealRoom @relation(fields: [dealRoomId], references: [id], onDelete: Restrict)
+  actorType   String
+  actorId     String?
+  eventType   String
+  outcome     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([dealRoomId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model StripeWebhookEvent {
+  id               String   @id @default(cuid())
+  stripeEventId    String   @unique
+  eventType        String
+  orderId          String?
+  order            Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payloadDigest    String?
+  processingStatus String   @default("RECEIVED")
+  outcome          String?
+  receivedAt       DateTime @default(now())
+  processedAt      DateTime?
+
+  @@index([orderId, receivedAt])
+  @@index([eventType, receivedAt])
+  @@index([processingStatus, receivedAt])
+}
+
+model OrganizationBranding {
+  id               String   @id @default(cuid())
+  vendorId         String   @unique
+  vendor           User     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  logoObjectKey    String?
+  brandColor       String   @default("#1F2937")
+  legalText        String   @default("")
+  legalTextVersion Int      @default(1)
+  updatedByUserId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
