@@ -118,3 +118,23 @@ Use migrations; do not edit production data manually. Keep payment and access st
 ## Definition of done
 
 The feature is not complete until every delivery route enforces the same server-side gate, audit events are persisted, vendor isolation is tested, Stripe events are verified and idempotent, and the buyer-facing and vendor settings flows pass tests. A visible lock icon alone is not completion.
+
+
+## Route audit findings — December 20, 2026
+
+The implementation review confirmed these concrete integration points:
+
+- `apps/api/src/index.ts` owns `GET /orders/:id`, `POST /orders`, the signed Stripe webhook, and `GET /orders/:id/download`. The download handler checks the authenticated buyer, PAID order, published dataset, license, factory/product tags, source-rights review evidence, and the attached source-record set. The new commercial gate must run before record retrieval and response streaming, while retaining every existing check.
+- `apps/api/src/routes/api-access.ts` creates API entitlements at `POST /credentials/:credentialId/entitlements/:datasetId` and serves API data at `GET /v1/datasets/:datasetId`. Entitlement creation currently accepts either a PAID order or active subscription; API reads then recheck credential, entitlement, product gate, source eligibility, and quotas. A new deal-room gate must be checked both when an entitlement is created and on every API read. Subscription access must not silently bypass an order-linked deal room when that dataset is sold under a deal-room contract.
+- `DealControlRecord` currently has no order or dataset foreign key, no signed-scope metadata, and no buyer-facing room configuration. Its existing gates are operational checks and must not be repurposed as proof that a buyer signed a scope or accepted terms.
+- The current order model has no Stripe checkout-session, payment-intent, or webhook-event fields. Stripe webhook handling verifies the Checkout session against the stored order and uses a conditional PENDING-to-PAID update, but does not persist the Stripe event ID on the order. A new payment-event ledger needs a unique processor event ID and an order/deal association before it can support idempotent evidence and reversal processing.
+- The current API credential creation path is buyer-owned and secret-key hashes are stored, but entitlements are dataset-level. The common release check therefore needs to resolve the buyer's qualifying order/deal before an API response is served; checking only that an entitlement row is ACTIVE is insufficient for the requested commercial checklist.
+
+### Implementation sequencing refinement
+
+1. Add a first-class buyer deal-room record linked to a specific order and dataset, with buyer and vendor ownership, typed commercial-check state, signed-scope evidence/version, agreed fee/currency, acceptance criteria, and payment verification source.
+2. Add a unique Stripe webhook event ledger and append-only audit events; make payment state transitions transactional and idempotent. Add reversal handling before enabling paid delivery through this new path.
+3. Add one shared server-side authorization service and call it from both the existing file-download handler and API entitlement/read handlers. Preserve all existing ownership, PAID-order/subscription policy, publication, license, product-quality, source-rights, and quota checks.
+4. Only then expose buyer room and organization-branding endpoints/UI. Keep schema preview allowlisted and capped at five rows.
+
+This audit is still analysis/documentation, not an implementation claim. No database migration, route change, buyer UI, or deployment has been made by this review.
