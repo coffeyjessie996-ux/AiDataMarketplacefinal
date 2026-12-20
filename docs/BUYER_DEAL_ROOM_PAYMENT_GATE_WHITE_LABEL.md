@@ -137,7 +137,7 @@ The implementation review confirmed these concrete integration points:
 3. Add one shared server-side authorization service and call it from both the existing file-download handler and API entitlement/read handlers. Preserve all existing ownership, PAID-order/subscription policy, publication, license, product-quality, source-rights, and quota checks.
 4. Only then expose buyer room and organization-branding endpoints/UI. Keep schema preview allowlisted and capped at five rows.
 
-This audit is still analysis/documentation, not an implementation claim. No database migration, route change, buyer UI, or deployment has been made by this review.
+This paragraph records the state at the initial route-audit stage. Subsequent commits on this feature branch have added the shared release check to the existing file-download and API entitlement/read paths; see the implementation progress section below. The migration is still unapplied, and no buyer UI or production deployment has been made.
 
 
 ## Persistence foundation added — December 20, 2026
@@ -149,6 +149,28 @@ The feature branch now contains an additive Prisma schema and SQL migration at `
 - `StripeWebhookEvent`: unique Stripe event ID, type, related order, payload digest, processing state, and timestamps to support idempotent handling without persisting raw payment payloads.
 - `OrganizationBranding`: vendor-scoped logo object key, validated brand color, and versioned legal/NDA text.
 
-The migration enables row-level security and revokes direct access from public/anonymous/authenticated database roles, following the repository's existing privileged-server pattern. The SQL has not been applied to any database. No buyer route, webhook behavior, API entitlement, download gate, UI, or production environment has been changed. Prisma generation/validation and migration execution remain required before treating this foundation as deployable.
+The migration enables row-level security and revokes direct access from public/anonymous/authenticated database roles, following the repository's existing privileged-server pattern. The SQL has not been applied to any database. Subsequent feature-branch commits added server-side checks to existing download and API delivery paths, plus successful-release audit writes. Stripe webhook idempotency, payment reversal handling, buyer-facing APIs/UI, branding UI, and legal acceptance remain incomplete. Prisma generation/validation and migration execution remain required before treating this foundation as deployable.
 
 Before route implementation, enforce cross-record consistency in the service layer: the room's order must belong to its buyer, reference the same dataset, and the vendor must be that dataset's seller. Also ensure audit events are append-only through the API and database privilege design; never allow a client to write audit rows directly.
+
+
+## Implementation progress — December 20, 2026
+
+The feature branch now includes a shared server-side release service at `apps/api/src/services/buyer-deal-room-gate.ts`. When a BuyerDealRoom exists for an order, it checks:
+- Buyer, vendor, dataset, and order consistency.
+- Verified payer identity with payer name and email.
+- Signed scope reference, version, signer, and signing timestamp.
+- Agreed fee and currency equal to the order amount and currency.
+- Approved acceptance criteria with non-empty criteria text.
+- Payment verified as PAID with a verification timestamp, or an OVERRIDDEN state with a documented reason and evidence reference.
+
+An administrator override can satisfy only the payment condition. It does not bypass the other commercial checks. A legacy order with no BuyerDealRoom retains the existing delivery policy.
+
+The shared service is now called by:
+- `GET /orders/:id/download`, before full dataset release.
+- API entitlement creation, when a buyer's qualifying paid order has a deal room.
+- `GET /api-access/v1/datasets/:datasetId`, checking room-linked paid orders on each API read.
+
+Successful file releases create a `FILE_RELEASED` audit event. Successful API reads create an `API_ACCESS_GRANTED` event within the same database transaction as the usage/metering update.
+
+This is partial implementation, not a completed commercial release system. Room creation/update/view endpoints, certificate/view audit events, payment webhook event-ledger processing, reversal/dispute handling, administrator override endpoint, buyer UI, allowlisted five-row preview, branding endpoints/UI, and legal acceptance capture remain outstanding. The database migration has not been applied, and the latest commit still requires CI verification.
