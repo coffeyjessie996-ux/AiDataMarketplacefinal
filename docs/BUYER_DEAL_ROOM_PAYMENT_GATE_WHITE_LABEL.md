@@ -9,8 +9,11 @@ Implementation plan on `feature/buyer-deal-room-payment-gate`. This document doe
 - The API is an Express application in `apps/api/src/index.ts`, with Prisma/PostgreSQL.
 - Dataset-product administration is in `apps/api/src/routes/dataset-products.ts`.
 - Commercial deal records and eight internal deal-control gates are in `apps/api/src/routes/deal-control.ts`.
-- Existing Stripe webhook handling is registered at `/webhooks/stripe`; existing order, subscription, and API-access routes must be inspected and reused rather than bypassed.
-- The current deal-control routes are administrator-only. Buyer-facing deal-room access must be authenticated and scoped to the specific buyer/deal, not exposed through the admin router.
+- Existing Stripe checkout and `/webhooks/stripe` handling verify Stripe's signature, payment status, amount, currency, buyer, dataset, and order metadata before marking an order `PAID`. Browser redirects do not mark orders paid.
+- The existing `/orders/:id/download` route already requires the authenticated buyer's `PAID` order and checks publication, license, product tag, and source-rights evidence. Preserve these protections and extend them; do not create a parallel weaker download route.
+- API credential entitlement creation in `apps/api/src/routes/api-access.ts` currently allows a paid order or active subscription, while API reads recheck product eligibility and entitlement. The new five-point deal-room checklist must be enforced consistently at entitlement creation and every API delivery, including subscription-based access where applicable.
+- The current Deal Control router is administrator-only and has eight internal operational gates. These are not the requested five buyer-facing commercial checks. Buyer-facing deal-room access must be authenticated and scoped to the specific buyer/deal, not exposed through the admin router.
+- Existing tests in `apps/api/test/stripe-checkout-security.test.mjs` assert the signed-webhook and paid-order download protections. Extend these tests rather than weakening or replacing them.
 
 ## Buyer Deal Room experience
 
@@ -48,7 +51,7 @@ Administrator override:
 - Do not allow override to silently rewrite Stripe state; represent it as a distinct audited payment-verification method.
 - Access should still require the other four checks.
 
-All file and API delivery endpoints must call the same server-side entitlement function before returning bytes, signed URLs, or API credentials. Any existing download route that does not use this shared check must be updated before the feature is considered complete.
+All file and API delivery endpoints must call the same server-side deal-room entitlement function before returning bytes, signed URLs, or API credentials. Integrate it into the existing `/orders/:id/download`, API entitlement-creation, and `/api-access/v1/datasets/:datasetId` paths. Keep existing paid-order checks in place as a second independent requirement; do not let a new manual override bypass buyer ownership, source-rights, publication, license, or product-quality gates. Any existing delivery route that does not use this shared check must be updated before the feature is considered complete.
 
 ## Evidence and Audit Trail
 
