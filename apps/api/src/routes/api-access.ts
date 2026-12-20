@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../services/source-rights';
 import { getDatasetProductGate } from '../services/dataset-product-gates';
+import { checkBuyerDealRoomRelease } from '../services/buyer-deal-room-gate';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -99,12 +100,21 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       if (!gate.allowed) return res.status(409).json({ error: 'Dataset is not currently eligible for API delivery.', blockers: gate.reasons });
       const now = new Date();
       const [paidOrder, activeSubscription] = await Promise.all([
-        prisma.order.findFirst({ where: { buyerId: user.id, datasetId: dataset.id, status: 'PAID' }, select: { id: true } }),
+        prisma.order.findFirst({ where: { buyerId: user.id, datasetId: dataset.id, status: 'PAID' }, select: { id: true, totalCents: true, currency: true } }),
         prisma.marketplaceSubscription.findFirst({
           where: { buyerId: user.id, datasetId: dataset.id, status: 'ACTIVE', OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] },
           select: { id: true, currentPeriodEnd: true },
         }),
       ]);
+      if (paidOrder) {
+        const dealRoomGate = await checkBuyerDealRoomRelease(prisma, {
+          id: paidOrder.id, buyerId: user.id, datasetId: dataset.id,
+          totalCents: paidOrder.totalCents, currency: paidOrder.currency, vendorId: dataset.sellerId,
+        });
+        if (!dealRoomGate.allowed) {
+          return res.status(403).json({ error: 'Buyer Deal Room release requirements are not satisfied.', blockers: dealRoomGate.blockers });
+        }
+      }
       if (dataset.sellerId !== user.id && !paidOrder && !activeSubscription) {
         return res.status(403).json({ error: 'A completed paid order or active subscription is required before API access can be enabled.' });
       }
@@ -199,6 +209,22 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       if (!product) return res.status(404).json({ error: 'Published API dataset not found.' });
       const gate = await getDatasetProductGate(prisma, product.id);
       if (!gate.allowed) return res.status(409).json({ error: 'API delivery is paused because product requirements are not satisfied.', blockers: gate.reasons });
+      const paidOrderForDelivery = await prisma.order.findFirst({
+        where: { buyerId: credential.buyerId, datasetId: product.id, status: 'PAID' },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, buyerId: true, datasetId: true, totalCents: true, currency: true,
+          dataset: { select: { sellerId: true } } },
+      });
+      if (paidOrderForDelivery) {
+        const dealRoomGate = await checkBuyerDealRoomRelease(prisma, {
+          id: paidOrderForDelivery.id, buyerId: paidOrderForDelivery.buyerId,
+          datasetId: paidOrderForDelivery.datasetId, totalCents: paidOrderForDelivery.totalCents,
+          currency: paidOrderForDelivery.currency, vendorId: paidOrderForDelivery.dataset.sellerId,
+        });
+        if (!dealRoomGate.allowed) {
+          return res.status(403).json({ error: 'Buyer Deal Room release requirements are not satisfied.', blockers: dealRoomGate.blockers });
+        }
+      }
       const recordIds = product.tags.filter(tag => tag.startsWith('source-record-id:')).map(tag => tag.slice('source-record-id:'.length)).filter(Boolean);
       const sources = product.tags.filter(tag => tag.startsWith('source:')).map(tag => tag.slice('source:'.length));
       if (!recordIds.length || sources.length !== 1 || sources[0] !== 'nws_api_forecasts' || !isCommercialReuseApproved(sources[0])) {

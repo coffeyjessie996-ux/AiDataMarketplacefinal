@@ -37,6 +37,7 @@ import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
 import { scoreBuyerIntent } from './services/buyer-intent';
+import { checkBuyerDealRoomRelease } from './services/buyer-deal-room-gate';
 
 dotenv.config();
 
@@ -1495,6 +1496,13 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       include: { dataset: true },
     });
     if (!order) return res.status(404).json({ error: 'A paid order for this account was not found.' });
+    const dealRoomGate = await checkBuyerDealRoomRelease(prisma, {
+      id: order.id, buyerId: order.buyerId, datasetId: order.datasetId,
+      totalCents: order.totalCents, currency: order.currency, vendorId: order.dataset.sellerId,
+    });
+    if (!dealRoomGate.allowed) {
+      return res.status(403).json({ error: 'Buyer Deal Room release requirements are not satisfied.', blockers: dealRoomGate.blockers });
+    }
     const requestedFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'csv';
     if (!['csv', 'json', 'ndjson', 'tsv'].includes(requestedFormat)) {
       return res.status(400).json({ error: 'Choose one of the supported download formats: csv, json, ndjson, or tsv.' });
