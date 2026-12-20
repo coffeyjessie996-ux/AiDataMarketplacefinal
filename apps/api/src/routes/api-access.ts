@@ -100,7 +100,18 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       if (!gate.allowed) return res.status(409).json({ error: 'Dataset is not currently eligible for API delivery.', blockers: gate.reasons });
       const now = new Date();
       const [paidOrder, activeSubscription] = await Promise.all([
-        prisma.order.findFirst({ where: { buyerId: user.id, datasetId: dataset.id, status: 'PAID' }, select: { id: true, totalCents: true, currency: true } }),
+        (async () => {
+          const dealRoomOrder = await prisma.order.findFirst({
+            where: { buyerId: user.id, datasetId: dataset.id, status: 'PAID', buyerDealRoom: { isNot: null } },
+            select: { id: true, totalCents: true, currency: true },
+            orderBy: { createdAt: 'desc' },
+          });
+          return dealRoomOrder ?? prisma.order.findFirst({
+            where: { buyerId: user.id, datasetId: dataset.id, status: 'PAID' },
+            select: { id: true, totalCents: true, currency: true },
+            orderBy: { createdAt: 'desc' },
+          });
+        })(),
         prisma.marketplaceSubscription.findFirst({
           where: { buyerId: user.id, datasetId: dataset.id, status: 'ACTIVE', OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] },
           select: { id: true, currentPeriodEnd: true },
@@ -210,7 +221,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       const gate = await getDatasetProductGate(prisma, product.id);
       if (!gate.allowed) return res.status(409).json({ error: 'API delivery is paused because product requirements are not satisfied.', blockers: gate.reasons });
       const paidOrderForDelivery = await prisma.order.findFirst({
-        where: { buyerId: credential.buyerId, datasetId: product.id, status: 'PAID' },
+        where: { buyerId: credential.buyerId, datasetId: product.id, status: 'PAID', buyerDealRoom: { isNot: null } },
         orderBy: { createdAt: 'desc' },
         select: { id: true, buyerId: true, datasetId: true, totalCents: true, currency: true,
           dataset: { select: { sellerId: true } } },

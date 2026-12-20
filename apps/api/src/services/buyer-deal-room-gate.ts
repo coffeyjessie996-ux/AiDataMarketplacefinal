@@ -39,7 +39,7 @@ export async function checkBuyerDealRoomRelease(
   if (room.buyerId !== order.buyerId || room.datasetId !== order.datasetId || room.vendorId !== order.vendorId) {
     blockers.push('Deal room parties or dataset do not match the order.');
   }
-  if (!['IDENTIFIED', 'VERIFIED'].includes(room.payerStatus) ||
+  if (room.payerStatus !== 'VERIFIED' ||
       !room.payerName?.trim() || !room.payerEmail?.trim()) {
     blockers.push('Identified payer is incomplete.');
   }
