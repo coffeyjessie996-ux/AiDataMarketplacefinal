@@ -138,3 +138,17 @@ The implementation review confirmed these concrete integration points:
 4. Only then expose buyer room and organization-branding endpoints/UI. Keep schema preview allowlisted and capped at five rows.
 
 This audit is still analysis/documentation, not an implementation claim. No database migration, route change, buyer UI, or deployment has been made by this review.
+
+
+## Persistence foundation added — December 20, 2026
+
+The feature branch now contains an additive Prisma schema and SQL migration at `apps/api/prisma/migrations/20261220150000_buyer_deal_room_foundation/migration.sql`:
+
+- `BuyerDealRoom`: one-to-one with an order, and explicitly linked to its dataset, buyer, and vendor. Stores payer verification, signed-scope reference/version/signer/time, agreed fee/currency, acceptance criteria/status, and payment verification method/status.
+- `BuyerDealRoomAuditEvent`: append-oriented room event record with actor, event type, outcome, UTC timestamp, and structured metadata.
+- `StripeWebhookEvent`: unique Stripe event ID, type, related order, payload digest, processing state, and timestamps to support idempotent handling without persisting raw payment payloads.
+- `OrganizationBranding`: vendor-scoped logo object key, validated brand color, and versioned legal/NDA text.
+
+The migration enables row-level security and revokes direct access from public/anonymous/authenticated database roles, following the repository's existing privileged-server pattern. The SQL has not been applied to any database. No buyer route, webhook behavior, API entitlement, download gate, UI, or production environment has been changed. Prisma generation/validation and migration execution remain required before treating this foundation as deployable.
+
+Before route implementation, enforce cross-record consistency in the service layer: the room's order must belong to its buyer, reference the same dataset, and the vendor must be that dataset's seller. Also ensure audit events are append-only through the API and database privilege design; never allow a client to write audit rows directly.
