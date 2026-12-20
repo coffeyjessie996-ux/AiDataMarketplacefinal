@@ -215,6 +215,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         select: { id: true, buyerId: true, datasetId: true, totalCents: true, currency: true,
           dataset: { select: { sellerId: true } } },
       });
+      let dealRoomId: string | undefined;
       if (paidOrderForDelivery) {
         const dealRoomGate = await checkBuyerDealRoomRelease(prisma, {
           id: paidOrderForDelivery.id, buyerId: paidOrderForDelivery.buyerId,
@@ -224,6 +225,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         if (!dealRoomGate.allowed) {
           return res.status(403).json({ error: 'Buyer Deal Room release requirements are not satisfied.', blockers: dealRoomGate.blockers });
         }
+        dealRoomId = dealRoomGate.dealRoomId;
       }
       const recordIds = product.tags.filter(tag => tag.startsWith('source-record-id:')).map(tag => tag.slice('source-record-id:'.length)).filter(Boolean);
       const sources = product.tags.filter(tag => tag.startsWith('source:')).map(tag => tag.slice('source:'.length));
@@ -289,6 +291,15 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       });
       if (result === 'RATE_LIMITED') return res.status(429).json({ error: 'API rate limit exceeded.', retryAfterSeconds: 60 });
       if (result === 'QUOTA_BLOCKED') return res.status(429).json({ error: 'Monthly API quota exhausted.', monthlyRequestLimit: entitlement.monthlyRequestLimit, monthlyRecordLimit: entitlement.monthlyRecordLimit });
+      if (dealRoomId) {
+        await prisma.buyerDealRoomAuditEvent.create({
+          data: {
+            dealRoomId, actorType: 'BUYER', actorId: credential.buyerId,
+            eventType: 'API_ACCESS_GRANTED', outcome: 'SUCCESS',
+            metadata: { datasetId: product.id, requestId, recordsServed: records.length },
+          },
+        });
+      }
       return res.json({
         dataset: { id: product.id, title: product.title, category: product.category, description: product.description, updatedAt: product.updatedAt },
         records: records.map(record => ({ ...record, retrievedAt: record.retrievedAt.toISOString() })),

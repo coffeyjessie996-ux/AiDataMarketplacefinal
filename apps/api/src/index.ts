@@ -1608,6 +1608,15 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
         : text;
     };
 
+    if (dealRoomGate.required && dealRoomGate.dealRoomId) {
+      await prisma.buyerDealRoomAuditEvent.create({
+        data: {
+          dealRoomId: dealRoomGate.dealRoomId, actorType: 'BUYER', actorId: user.id,
+          eventType: 'FILE_RELEASED', outcome: 'SUCCESS',
+          metadata: { orderId: order.id, datasetId: order.datasetId, format: requestedFormat, recordCount: records.length },
+        },
+      });
+    }
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}-${order.id}.${requestedFormat}"`);
     res.setHeader('Cache-Control', 'private, no-store');
     if (requestedFormat === 'json') {
