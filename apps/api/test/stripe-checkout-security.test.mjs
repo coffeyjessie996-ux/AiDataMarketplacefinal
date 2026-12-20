@@ -108,3 +108,37 @@ test('checkout and delivery support only the two approved source-specific produc
   assert.match(download, /sourceTermsUrl/);
   assert.match(download, /nonEndorsementNotice/);
 });
+
+
+const dealRoomGateSource = readFileSync(new URL('../src/services/buyer-deal-room-gate.ts', import.meta.url), 'utf8');
+const apiAccessSource = readFileSync(new URL('../src/routes/api-access.ts', import.meta.url), 'utf8');
+
+test('Buyer Deal Room release gate checks all five commercial conditions and order identity', () => {
+  assert.match(dealRoomGateSource, /room\.buyerId !== order\.buyerId/);
+  assert.match(dealRoomGateSource, /room\.datasetId !== order\.datasetId/);
+  assert.match(dealRoomGateSource, /room\.vendorId !== order\.vendorId/);
+  assert.match(dealRoomGateSource, /payerStatus/);
+  assert.match(dealRoomGateSource, /scopeStatus !== 'SIGNED'/);
+  assert.match(dealRoomGateSource, /room\.agreedFeeCents !== order\.totalCents/);
+  assert.match(dealRoomGateSource, /acceptanceStatus !== 'APPROVED'/);
+  assert.match(dealRoomGateSource, /paymentStatus === 'PAID'/);
+  assert.match(dealRoomGateSource, /paymentStatus === 'OVERRIDDEN'/);
+  assert.match(dealRoomGateSource, /adminOverrideReason/);
+  assert.match(dealRoomGateSource, /adminOverrideEvidenceRef/);
+});
+
+test('Buyer Deal Room checks are enforced before full file delivery', () => {
+  assert.match(download, /checkBuyerDealRoomRelease\(prisma/);
+  assert.match(download, /if \(!dealRoomGate\.allowed\)/);
+  assert.match(download, /Buyer Deal Room release requirements are not satisfied/);
+});
+
+test('Buyer Deal Room checks are enforced when creating and serving API entitlements', () => {
+  assert.match(apiAccessSource, /checkBuyerDealRoomRelease\(prisma/);
+  assert.match(apiAccessSource, /paidOrderForDelivery/);
+  assert.match(apiAccessSource, /if \(!dealRoomGate\.allowed\)/);
+});
+
+test('Legacy paid orders without a deal room retain existing delivery rules', () => {
+  assert.match(dealRoomGateSource, /if \(!room\) return \{ allowed: true, required: false, blockers: \[\] \}/);
+});
