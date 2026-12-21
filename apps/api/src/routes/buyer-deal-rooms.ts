@@ -1,5 +1,5 @@
 import express from 'express';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
@@ -283,7 +283,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     if (!parsed.success) return res.status(400).json({ error: 'Only PNG, JPEG, or WebP logos are allowed.' });
     try {
       const { base, key } = storageConfig();
-      const objectKey = `${user.id}/${crypto.randomUUID()}.${allowedLogoTypes[parsed.data.contentType]}`;
+      const objectKey = `${user.id}/${randomUUID()}.${allowedLogoTypes[parsed.data.contentType]}`;
       const path = objectKey.split('/').map(encodeURIComponent).join('/');
       const response = await fetch(`${base}/storage/v1/object/upload/sign/vendor-logos/${path}`, {
         method: 'POST', headers: { ...storageHeaders(key), 'Content-Type': 'application/json' }, body: JSON.stringify({}),
@@ -295,7 +295,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       }
       const data = await response.json() as { url?: string; token?: string };
       if (!data.url || !data.token) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
-      const signedUrl = new URL(data.url, `${base}/storage/v1/`);
+      const signedUrl = new URL(`${base}/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`);
       signedUrl.searchParams.set('token', data.token);
       return res.json({ ok: true, objectKey, signedUrl: signedUrl.toString(), contentType: parsed.data.contentType, maxBytes: 1048576 });
     } catch (error) {
