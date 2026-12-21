@@ -19,7 +19,8 @@ export async function getOrderBuyerReleaseGate(prisma: PrismaClient, orderId: st
   const deal = await prisma.dealControlRecord.findUnique({ where: { orderId }, include: { order: { select: { status: true } }, gates: { orderBy: { checkedAt: 'asc' } } } });
   if (!deal) return null; // Existing legacy orders remain governed by their existing paid-order protections.
   const blockedGates = getBuyerReleaseGateBlockers(deal);
-  if (deal.order.status !== 'PAID') blockedGates.push('PAYMENT_NOT_CONFIRMED');
+  if (!deal.order) blockedGates.push('ORDER_LINK_MISSING');
+  else if (deal.order.status !== 'PAID') blockedGates.push('PAYMENT_NOT_CONFIRMED');
   return { dealId: deal.id, blockedGates };
 }
 

@@ -74,7 +74,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     try {
       const linkedOrder = orderId ? await prisma.order.findUnique({ where: { id: orderId }, include: { buyer: { select: { name: true, email: true } } } }) : null;
       if (orderId && !linkedOrder) return res.status(404).json({ error: 'Linked buyer order not found.' });
-      if (linkedOrder && (buyerName.trim().toLowerCase() !== linkedOrder.buyer.name.trim().toLowerCase() || (buyerContactEmail || '').trim().toLowerCase() !== linkedOrder.buyer.email.trim().toLowerCase())) return res.status(409).json({ error: 'Deal buyer name and email must match the linked order account.' });
+      if (linkedOrder && (buyerName.trim().toLowerCase() !== linkedOrder.buyer.name.trim().toLowerCase() || (buyerContactEmail && buyerContactEmail.trim().toLowerCase() !== linkedOrder.buyer.email.trim().toLowerCase()))) return res.status(409).json({ error: 'Deal buyer name and email must match the linked order account.' });
       if (orderId && await prisma.dealControlRecord.findUnique({ where: { orderId }, select: { id: true } })) return res.status(409).json({ error: 'This order is already linked to a Deal Control record.' });
       const deal = await prisma.dealControlRecord.create({
         data: {
