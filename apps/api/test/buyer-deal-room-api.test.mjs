@@ -22,9 +22,9 @@ test('Buyer Deal Room returns all five commercial checks and does not unlock whe
   assert.match(route, /releaseEligible: checks\.every\(check => check\.passed\)/);
 });
 
-test('Buyer Deal Room does not fabricate a preview when no approved preview asset is attached', () => {
-  assert.match(route, /preview: \{ available: false/);
-  assert.match(route, /rights-cleared preview file has not yet been attached/);
+test('Buyer Deal Room exposes previews only after explicit administrator approval', () => {
+  assert.match(route, /available: false, status: room\\.previewStatus/);
+  assert.match(route, /room\\.previewStatus === 'APPROVED' && room\\.previewSchema && room\\.previewRows/);
 });
 
 test('Buyer Deal Room records authenticated views in the audit trail', () => {
