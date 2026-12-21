@@ -1837,6 +1837,40 @@ app.get('/dashboard/datasets', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/buyer-deal-room/orders', requireAuth, async (req, res) => {
+  const user = (req as express.Request & { user?: User }).user;
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  try {
+    const orders = await prisma.order.findMany({
+      where: { AND: [{ buyerId: user.id }, nonDemoOrderFilter] },
+      include: {
+        dataset: { select: { title: true } },
+        dealControlRecord: { include: { gates: { orderBy: { checkedAt: 'desc' } } } },
+      },
+      orderBy: { createdAt: 'desc' }, take: 100,
+    });
+    return res.json({
+      isAdmin: user.role === 'admin',
+      orders: orders.map(order => {
+        const latestGates: Record<string, { status: string; note: string; evidenceReference: string | null; checkedAt: string }> = {};
+        for (const gate of [...(order.dealControlRecord?.gates || [])].sort((a, b) => a.checkedAt.getTime() - b.checkedAt.getTime())) {
+          latestGates[gate.gateKey] = { status: gate.status, note: gate.note, evidenceReference: gate.evidenceReference, checkedAt: gate.checkedAt.toISOString() };
+        }
+        return {
+          id: order.id, datasetTitle: order.dataset.title, totalCents: order.totalCents, currency: order.currency,
+          status: order.status, createdAt: order.createdAt.toISOString(),
+          deal: order.dealControlRecord ? {
+            id: order.dealControlRecord.id, dealCode: order.dealControlRecord.dealCode, title: order.dealControlRecord.title,
+            deliveryAuthorizedAt: order.dealControlRecord.deliveryAuthorizedAt?.toISOString() || null, latestGates,
+          } : null,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('Buyer Deal Room orders failed', error);
+    return res.status(500).json({ error: 'Unable to load Buyer Deal Room orders.' });
+  }
+});
 app.get('/dashboard/orders', requireAuth, async (req, res) => {
   const user = (req as express.Request & { user?: User }).user;
   if (!user) return res.status(401).json({ error: 'Authentication required.' });
