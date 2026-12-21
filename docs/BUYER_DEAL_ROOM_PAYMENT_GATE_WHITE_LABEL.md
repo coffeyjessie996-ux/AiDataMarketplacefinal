@@ -252,3 +252,11 @@ No dataset table currently stores an approved preview schema or preview rows. Do
 - A schema/data preview remains unavailable until a seller/admin-approved, rights-cleared, PII-reviewed preview record is implemented. No sample rows are fabricated.
 - The current agreement workflow requires explicit acceptance by both the recorded buyer and vendor for the same document version and content hash. It is an auditable acceptance record, not a legally certified e-signature service.
 - All migrations are still pending. CI success does not substitute for migration testing against a disposable/non-production database, review of legal terms, or production approval.
+
+
+## December 21 preview workflow addition
+- Seller submits a versioned preview schema and no more than five rows with source-rights evidence and a privacy/PII review statement.
+- The API rejects oversized payloads and obvious sensitive field names, and keeps every submission pending until an administrator approves it.
+- Approval requires a seller-linked DatasetRightsReview record and a substantive reviewer note; the approval actor/time and evidence reference are written to the room audit trail.
+- Buyers see only approved preview content. This is a review gate, not an automated legal determination: an administrator must verify the underlying license and data contents.
+- Logo upload remains disabled until private vendor-scoped Supabase Storage configuration can be verified. Certificate download auditing remains out of scope because the repository has no certificate generation/download route.

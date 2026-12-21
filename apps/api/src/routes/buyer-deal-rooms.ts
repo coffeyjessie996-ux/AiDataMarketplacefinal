@@ -73,7 +73,9 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           payment: { status: room.paymentStatus, verifiedAt: room.paymentVerifiedAt, method: room.paymentVerificationMethod },
           checks,
           releaseEligible: checks.every(check => check.passed),
-          preview: { available: false, reason: 'A rights-cleared preview file has not yet been attached to this deal room.' },
+          preview: room.previewStatus === 'APPROVED' && room.previewSchema && room.previewRows
+            ? { available: true, schema: room.previewSchema, rows: room.previewRows, version: room.previewVersion, approvedAt: room.previewApprovedAt }
+            : { available: false, status: room.previewStatus, reason: 'No preview is available until a seller submits sanitized sample data and an administrator approves its source-rights and privacy review.' },
           auditEvents: room.auditEvents, agreements: room.agreements,
           createdAt: room.createdAt, updatedAt: room.updatedAt,
         },
@@ -253,6 +255,94 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     } catch (error) {
       console.error('Vendor branding update failed', error);
       return res.status(500).json({ error: 'Unable to save vendor branding.' });
+    }
+  });
+
+
+  // Sellers submit a sanitized, maximum-five-row preview for independent administrator review.
+  const previewInput = z.object({
+    schema: z.array(z.object({
+      name: z.string().trim().min(1).max(120),
+      type: z.string().trim().min(1).max(80),
+      description: z.string().trim().max(500).optional(),
+    })).min(1).max(80),
+    rows: z.array(z.record(z.unknown())).max(5),
+    sourceEvidence: z.string().trim().min(20).max(4000),
+    piiReview: z.string().trim().min(20).max(4000),
+  }).superRefine((value, ctx) => {
+    const encoded = JSON.stringify({ schema: value.schema, rows: value.rows });
+    if (Buffer.byteLength(encoded, 'utf8') > 30000) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Preview content must be 30 KB or smaller.' });
+    const sensitiveKey = /(password|secret|token|ssn|social.?security|email|phone|address|birth.?date|credit.?card|bank.?account)/i;
+    if (value.schema.some(field => sensitiveKey.test(field.name)) ||
+        value.rows.some(row => Object.keys(row).some(key => sensitiveKey.test(key)))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Potential personal or sensitive fields are not allowed in preview data.' });
+    }
+    const names = value.schema.map(field => field.name);
+    if (value.rows.some(row => Object.keys(row).some(key => !names.includes(key)))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Every preview row key must be declared in the schema.' });
+    }
+  });
+
+  router.put('/:roomId/preview', async (req, res) => {
+    const user = (req as AuthReq).user!;
+    const parsed = previewInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid sanitized preview.', details: parsed.error.flatten() });
+    try {
+      const room = await prisma.buyerDealRoom.findUnique({ where: { id: req.params.roomId } });
+      if (!room) return res.status(404).json({ error: 'Deal room not found.' });
+      if (room.vendorId !== user.id && user.role !== 'admin') return res.status(403).json({ error: 'Only the recorded vendor may submit a preview.' });
+      const version = (room.previewVersion ?? 0) + 1;
+      await prisma.$transaction([
+        prisma.buyerDealRoom.update({ where: { id: room.id }, data: {
+          previewSchema: parsed.data.schema, previewRows: parsed.data.rows,
+          previewSourceEvidence: parsed.data.sourceEvidence, previewPiiReview: parsed.data.piiReview,
+          previewVersion: version, previewStatus: 'PENDING_REVIEW',
+          previewApprovedByUserId: null, previewApprovedAt: null,
+        } }),
+        prisma.buyerDealRoomAuditEvent.create({ data: {
+          dealRoomId: room.id, actorType: user.role.toUpperCase(), actorId: user.id,
+          eventType: 'PREVIEW_SUBMITTED', outcome: 'SUCCESS',
+          metadata: { version, rowCount: parsed.data.rows.length, fieldCount: parsed.data.schema.length },
+        } }),
+      ]);
+      return res.status(202).json({ ok: true, status: 'PENDING_REVIEW', version, rowCount: parsed.data.rows.length });
+    } catch (error) {
+      console.error('Preview submission failed', error);
+      return res.status(500).json({ error: 'Unable to submit preview for review.' });
+    }
+  });
+
+  router.post('/:roomId/preview/approve', async (req, res) => {
+    const user = (req as AuthReq).user!;
+    if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator approval is required.' });
+    const reviewerNote = z.string().trim().min(20).max(2000).safeParse(req.body?.reviewerNote);
+    if (!reviewerNote.success) return res.status(400).json({ error: 'A substantive source-rights and privacy review note is required.' });
+    try {
+      const room = await prisma.buyerDealRoom.findUnique({ where: { id: req.params.roomId } });
+      if (!room) return res.status(404).json({ error: 'Deal room not found.' });
+      if (room.previewStatus !== 'PENDING_REVIEW' || !room.previewSchema || !room.previewRows ||
+          !room.previewSourceEvidence || !room.previewPiiReview) {
+        return res.status(409).json({ error: 'A complete pending preview submission is required.' });
+      }
+      const rightsEvidence = await prisma.datasetRightsReview.findFirst({
+        where: { datasetId: room.datasetId, sellerId: room.vendorId },
+        orderBy: { reviewedAt: 'desc' },
+      });
+      if (!rightsEvidence) return res.status(409).json({ error: 'A seller-linked dataset rights review record is required before preview approval.' });
+      await prisma.$transaction([
+        prisma.buyerDealRoom.update({ where: { id: room.id }, data: {
+          previewStatus: 'APPROVED', previewApprovedByUserId: user.id, previewApprovedAt: new Date(),
+        } }),
+        prisma.buyerDealRoomAuditEvent.create({ data: {
+          dealRoomId: room.id, actorType: 'ADMIN', actorId: user.id,
+          eventType: 'PREVIEW_APPROVED', outcome: 'SUCCESS',
+          metadata: { version: room.previewVersion, reviewerNote: reviewerNote.data, rightsReviewId: rightsEvidence.id },
+        } }),
+      ]);
+      return res.json({ ok: true, status: 'APPROVED', version: room.previewVersion });
+    } catch (error) {
+      console.error('Preview approval failed', error);
+      return res.status(500).json({ error: 'Unable to approve preview.' });
     }
   });
 

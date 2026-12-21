@@ -15,7 +15,7 @@ type RoomData = {
   acceptance: { status: string; criteria: string | null; version?: number; hash?: string | null };
   payment: { status: string; verifiedAt: string | null; method: string | null };
   checks: Check[]; releaseEligible: boolean;
-  preview: { available: boolean; reason: string };
+  preview: { available: boolean; reason?: string; status?: string; schema?: Array<{name:string;type:string;description?:string}>; rows?: Array<Record<string,unknown>>; version?: number; approvedAt?: string | null };
   auditEvents: Array<{ id: string; eventType: string; outcome: string; createdAt: string }>;
   agreements: Array<{ id: string; documentType: string; partyRole: string; signerName: string; documentVersion: number; documentHash: string; legalTextVersion: number; legalTextHash: string; acceptedAt: string }>;
 };
@@ -95,6 +95,17 @@ export default function BuyerDealRoomPage() {
           </div>
           {room.branding.logoConfigured && <p style={muted}>Vendor logo configured. The secure logo delivery link is not yet enabled.</p>}
         </header>
+
+
+        <section style={panel}>
+          <h2 style={{ marginTop: 0, fontSize: 20 }}>Approved dataset preview</h2>
+          {room.preview.available ? <>
+            <p style={muted}>Seller-approved preview · version {room.preview.version} · reviewed {room.preview.approvedAt ? new Date(room.preview.approvedAt).toLocaleString() : 'timestamp unavailable'}</p>
+            <p><strong>Schema</strong></p>
+            <ul>{room.preview.schema?.map(field => <li key={field.name}><code>{field.name}</code> — {field.type}{field.description ? `: ${field.description}` : ''}</li>)}</ul>
+            <div style={{ overflowX: 'auto' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}><thead><tr>{room.preview.schema?.map(field => <th key={field.name} style={{ textAlign: 'left', padding: 8, borderBottom: '1px solid #475569' }}>{field.name}</th>)}</tr></thead><tbody>{room.preview.rows?.map((row, i) => <tr key={i}>{room.preview.schema?.map(field => <td key={field.name} style={{ padding: 8, borderBottom: '1px solid #334155' }}>{String(row[field.name] ?? '')}</td>)}</tr>)}</tbody></table></div>
+          </> : <p style={muted}>{room.preview.reason || 'No approved preview is available.'}</p>}
+        </section>
 
         <section style={panel}>
           <h2 style={{ marginTop: 0, fontSize: 20 }}>Five mandatory release checks</h2>

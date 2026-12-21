@@ -1233,6 +1233,14 @@ model BuyerDealRoom {
   buyer                      User     @relation("BuyerDealRoomBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
   vendorId                   String
   vendor                     User     @relation("BuyerDealRoomVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  previewStatus              String   @default("NOT_SUBMITTED")
+  previewSchema              Json?
+  previewRows                Json?
+  previewSourceEvidence      String?
+  previewPiiReview           String?
+  previewVersion             Int      @default(0)
+  previewApprovedByUserId    String?
+  previewApprovedAt          DateTime?
   status                     String   @default("DRAFT")
   payerStatus                String   @default("NOT_VERIFIED")
   payerName                  String?

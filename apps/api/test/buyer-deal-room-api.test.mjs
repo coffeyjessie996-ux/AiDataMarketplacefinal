@@ -86,3 +86,15 @@ test('Buyer Deal Room returns the immutable legal-terms snapshot alongside agree
   assert.match(buyerRoomPage, /Recorded agreement evidence/);
   assert.match(buyerRoomPage, /Terms SHA-256/);
 });
+
+
+test('Preview submission is seller-scoped, limited to five rows, and held pending independent approval', () => {
+  assert.match(route, /router\.put\('\/:roomId\/preview'/);
+  assert.match(route, /rows: z\.array\(z\.record\(z\.unknown\(\)\)\)\.max\(5\)/);
+  assert.match(route, /previewStatus: 'PENDING_REVIEW'/);
+  assert.match(route, /router\.post\('\/:roomId\/preview\/approve'/);
+  assert.match(route, /user\.role !== 'admin'/);
+  assert.match(route, /datasetRightsReview\.findFirst/);
+  assert.match(route, /previewStatus === 'APPROVED'/);
+  assert.match(route, /Potential personal or sensitive fields are not allowed/);
+});
