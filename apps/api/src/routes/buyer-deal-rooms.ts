@@ -16,7 +16,8 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
   router.use(auth);
 
   // Only the buyer and vendor recorded on the order may see the room.
-  router.get('/:roomId', async (req, res) => {
+  router.get('/:roomId', async (req, res, next) => {
+    if (req.params.roomId === 'vendor') return next();
     const user = (req as AuthReq).user!;
     try {
       const room = await prisma.buyerDealRoom.findFirst({
