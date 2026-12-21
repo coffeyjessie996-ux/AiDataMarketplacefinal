@@ -69,7 +69,7 @@ test('Scope and acceptance proposals require both authenticated deal parties to 
 test('Deal room read returns immutable agreement evidence for the current viewer', () => {
   assert.ok(route.includes("agreements: { orderBy: { acceptedAt: 'desc' }"));
   assert.ok(route.includes("agreements: room.agreements"));
-  assert.ok(route.includes("viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId }"));
+  assert.ok(route.includes("viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId, isAdmin: user.role === 'admin' }"));
 });
 
 test('Agreement evidence migration stores both document and exact legal-terms hashes with valid SQL constraints', () => {
