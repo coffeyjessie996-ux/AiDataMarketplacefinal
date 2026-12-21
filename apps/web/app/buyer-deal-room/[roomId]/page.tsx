@@ -90,6 +90,14 @@ export default function BuyerDealRoomPage() {
         </section>
 
         <section style={panel}>
+          <h2 style={{ marginTop: 0, fontSize: 20 }}>Dataset delivery</h2>
+          <button type="button" disabled aria-disabled="true" style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #475569', background: '#263449', color: '#9aabc2', fontWeight: 800, cursor: 'not-allowed' }}>
+            Download Full Dataset / Access API — Locked
+          </button>
+          <p style={muted}>Delivery remains disabled in this screen until the signed-scope, acceptance, payment, and server-side entitlement workflow is fully wired and verified. A displayed PASS alone never grants access.</p>
+        </section>
+
+        <section style={panel}>
           <h2 style={{ marginTop: 0, fontSize: 20 }}>Dataset preview</h2>
           <p style={muted}>{room.preview.available ? 'An approved preview is available.' : room.preview.reason}</p>
           <p style={muted}>No full dataset content is exposed in this preview area.</p>
