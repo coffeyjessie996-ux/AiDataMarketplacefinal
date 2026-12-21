@@ -27,6 +27,7 @@ model User {
   apiUsageStatements ApiUsageStatement[]
   buyerDealRoomsAsBuyer BuyerDealRoom[] @relation("BuyerDealRoomBuyer")
   buyerDealRoomsAsVendor BuyerDealRoom[] @relation("BuyerDealRoomVendor")
+  buyerDealRoomAgreementActions BuyerDealRoomAgreement[] @relation("BuyerDealRoomAgreementActor")
   organizationBranding OrganizationBranding?
   wallet        WalletAccount?
   payouts       Payout[]
@@ -1278,6 +1279,7 @@ model BuyerDealRoomAgreement {
   documentType     String
   partyRole        String
   actorUserId      String
+  actorUser        User     @relation("BuyerDealRoomAgreementActor", fields: [actorUserId], references: [id], onDelete: Restrict)
   signerName       String
   documentVersion  Int
   documentHash     String
@@ -1285,9 +1287,9 @@ model BuyerDealRoomAgreement {
   legalTextHash    String
   acceptedAt       DateTime @default(now())
 
-  @@unique([dealRoomId, documentType, partyRole, documentVersion])
-  @@index([dealRoomId, documentType, documentVersion])
-  @@index([actorUserId, acceptedAt])
+  @@unique([dealRoomId, documentType, partyRole, documentVersion], map: "BuyerDealRoomAgreement_unique_party_version")
+  @@index([dealRoomId, documentType, documentVersion], map: "BuyerDealRoomAgreement_room_document_version_idx")
+  @@index([actorUserId, acceptedAt], map: "BuyerDealRoomAgreement_actor_acceptedAt_idx")
 }
 
 model BuyerDealRoomAuditEvent {
