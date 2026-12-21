@@ -1254,10 +1254,37 @@ model BuyerDealRoom {
   createdAt                  DateTime @default(now())
   updatedAt                  DateTime @updatedAt
   auditEvents                BuyerDealRoomAuditEvent[]
+  agreements                 BuyerDealRoomAgreement[]
+  scopeText                  String?
+  scopeReference             String?
+  scopeVersion               Int      @default(0)
+  scopeHash                  String?
+  scopeLegalTextVersion      Int?
+  acceptanceVersion          Int      @default(0)
+  acceptanceHash             String?
+  acceptanceLegalTextVersion Int?
 
   @@index([buyerId, status, updatedAt])
   @@index([vendorId, status, updatedAt])
   @@index([datasetId, status])
+}
+
+model BuyerDealRoomAgreement {
+  id               String   @id @default(cuid())
+  dealRoomId       String
+  dealRoom         BuyerDealRoom @relation(fields: [dealRoomId], references: [id], onDelete: Restrict)
+  documentType     String
+  partyRole        String
+  actorUserId      String
+  signerName       String
+  documentVersion  Int
+  documentHash     String
+  legalTextVersion Int
+  acceptedAt       DateTime @default(now())
+
+  @@unique([dealRoomId, documentType, partyRole, documentVersion])
+  @@index([dealRoomId, documentType, documentVersion])
+  @@index([actorUserId, acceptedAt])
 }
 
 model BuyerDealRoomAuditEvent {

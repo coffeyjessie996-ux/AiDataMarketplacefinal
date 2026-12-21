@@ -52,3 +52,14 @@ test('Seller and administrator dashboard navigation exposes organization brandin
   const dashboard = readFileSync(new URL('../../web/app/dashboard/page.tsx', import.meta.url), 'utf8');
   assert.match(dashboard, /href="\/vendor\/branding">🎨 Organization branding<\/a>\}/);
 });
+
+test('Scope and acceptance proposals require both authenticated deal parties to affirm the same immutable version', () => {
+  assert.match(route, /router\\.put\\('\\/:roomId\\/scope'/);
+  assert.match(route, /router\\.put\\('\\/:roomId\\/acceptance-criteria'/);
+  assert.match(route, /router\\.post\\('\\/:roomId\\/agreements\\/:documentType\\/accept'/);
+  assert.match(route, /accepted: z\\.literal\\(true\\)/);
+  assert.match(route, /hashAgreement\\(documentType, version, reference, content\\) !== hash/);
+  assert.match(route, /bothPartiesAccepted/);
+  assert.match(route, /scopeStatus: 'SIGNED'/);
+  assert.match(route, /acceptanceStatus: 'APPROVED'/);
+});
