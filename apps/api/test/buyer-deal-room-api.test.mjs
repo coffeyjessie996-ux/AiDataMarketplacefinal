@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const route = readFileSync(new URL('../src/routes/buyer-deal-rooms.ts', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+
+test('Buyer Deal Room route requires authentication and limits room lookup to its buyer or vendor', () => {
+  assert.match(route, /router\.use\(auth\)/);
+  assert.match(route, /OR: \[\{ buyerId: user\.id \}, \{ vendorId: user\.id \}\]/);
+  assert.match(route, /room\.dataset\.sellerId !== room\.vendorId/);
+  assert.match(route, /room\.order\.buyerId !== room\.buyerId/);
+});
+
+test('Buyer Deal Room returns all five commercial checks and does not unlock when any check fails', () => {
+  for (const key of ['identified_payer', 'signed_scope', 'agreed_fee', 'acceptance_criteria', 'payment_status']) {
+    assert.ok(route.includes(key), 'missing commercial check ' + key);
+  }
+  assert.match(route, /releaseEligible: checks\.every\(check => check\.passed\)/);
+});
+
+test('Buyer Deal Room does not fabricate a preview when no approved preview asset is attached', () => {
+  assert.match(route, /preview: \{ available: false/);
+  assert.match(route, /rights-cleared preview file has not yet been attached/);
+});
+
+test('Buyer Deal Room records authenticated views in the audit trail', () => {
+  assert.match(route, /eventType: 'ROOM_VIEWED'/);
+  assert.match(route, /actorId: user\.id/);
+});
+
+test('Buyer Deal Room renders vendor color and versioned legal text without exposing storage object keys', () => {
+  assert.match(route, /branding: \{ brandColor: branding\?\.brandColor/);
+  assert.match(route, /legalTextVersion: branding\?\.legalTextVersion/);
+  assert.match(route, /logoConfigured: Boolean\(branding\?\.logoObjectKey\)/);
+  assert.doesNotMatch(route, /logoObjectKey: branding/);
+});
+
+test('Vendor branding routes are restricted to seller or administrator accounts and validate inputs', () => {
+  assert.match(route, /user\.role !== 'seller' && user\.role !== 'admin'/);
+  assert.match(route, /#\[0-9a-fA-F\]\{6\}/);
+  assert.match(route, /legalText: z\.string\(\)\.max\(12000\)/);
+  assert.match(route, /legalTextVersion: \{ increment: 1 \}/);
+});
+
+test('Buyer Deal Room API is mounted behind its own authentication middleware', () => {
+  assert.match(index, /app\.use\('\/buyer-deal-rooms', createBuyerDealRoomsRouter\(prisma, requireAuth\)\)/);
+});

@@ -32,6 +32,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       if (room.dataset.sellerId !== room.vendorId || room.order.buyerId !== room.buyerId) {
         return res.status(409).json({ error: 'Deal room ownership does not match its order and dataset. Access is blocked pending administrator review.' });
       }
+      const branding = await prisma.organizationBranding.findUnique({ where: { vendorId: room.vendorId } });
       await prisma.buyerDealRoomAuditEvent.create({
         data: { dealRoomId: room.id, actorType: user.role.toUpperCase(), actorId: user.id, eventType: 'ROOM_VIEWED', outcome: 'SUCCESS' },
       });
@@ -47,6 +48,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         room: {
           id: room.id, status: room.status, buyerId: room.buyerId, vendorId: room.vendorId,
           dataset: room.dataset, order: room.order,
+          branding: { brandColor: branding?.brandColor ?? '#1F2937', legalText: branding?.legalText ?? '', legalTextVersion: branding?.legalTextVersion ?? 1, logoConfigured: Boolean(branding?.logoObjectKey) },
           payer: { status: room.payerStatus, name: room.payerName, company: room.payerCompany, email: room.payerEmail },
           scope: { status: room.scopeStatus, reference: room.signedScopeReference, version: room.signedScopeVersion, signerName: room.signedScopeSignerName, signedAt: room.signedScopeSignedAt },
           fee: { cents: room.agreedFeeCents, currency: room.currency },
