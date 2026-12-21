@@ -75,7 +75,7 @@ export default function BuyerDealRoomPage() {
       setActionMessage(e instanceof Error ? e.message : 'Action could not be completed.');
     } finally { setActionBusy(false); }
   }
-  const acceptedByViewer = (type, version) => room
+  const acceptedByViewer = (type: 'SCOPE' | 'ACCEPTANCE_CRITERIA', version: number | null | undefined) => room
     ? room.agreements.some(a => a.documentType === type && a.documentVersion === version &&
       ((room.viewer.isBuyer && a.partyRole === 'BUYER') || (room.viewer.isVendor && a.partyRole === 'VENDOR')))
     : false;
