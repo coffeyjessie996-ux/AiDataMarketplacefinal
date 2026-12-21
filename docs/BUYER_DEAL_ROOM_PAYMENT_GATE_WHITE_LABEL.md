@@ -267,3 +267,26 @@ No dataset table currently stores an approved preview schema or preview rows. Do
 - Preview approval requires a seller-linked DatasetRightsReview record with non-empty source, terms URL, and evidence note; an empty placeholder record is insufficient.
 - This is still a human review checkpoint, not proof that the underlying source license permits resale or that every row is free of personal/confidential data. The reviewer must inspect the actual source terms and submitted rows before approval.
 - Secure logo storage remains blocked on verified private Supabase Storage provisioning and tested server-side signed upload/download handling. No bucket, credentials, or production storage changes have been made.
+
+
+## Private vendor logo storage implementation (December 21, 2026)
+
+- Provisioned Supabase Storage bucket `vendor-logos` as private, with a 1 MiB object limit and PNG/JPEG/WebP MIME allowlist.
+- API issues short-lived signed upload URLs only to authenticated seller/admin accounts. Object paths are generated server-side under the authenticated user's ID; the service-role/secret credential is never sent to the browser.
+- Finalization checks the object exists in Storage, its MIME type matches its extension, its size is non-zero and no larger than 1 MiB, and its path belongs to the authenticated vendor before saving the object key.
+- Buyer Deal Room responses receive a five-minute signed read URL only when the stored object key belongs to the room's recorded vendor. No public object URL is created.
+- Branding update requests cannot set an arbitrary storage object key.
+- Vendor UI uploads the file directly to the signed URL and then asks the API to verify and persist the object reference. Buyer UI displays only the short-lived signed read URL.
+- Required deployment variables: `SUPABASE_URL` and either `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEY`. They must be configured server-side on the API deployment. If absent, logo upload fails closed; brand color and legal text remain usable.
+- Old logo objects are not automatically deleted when replaced, to avoid deleting a logo still referenced by an active room. Retention/cleanup should be a separate controlled operation.
+
+## Certificate download audit status
+
+There is no certificate generator or certificate-download endpoint in this application. Therefore no `CERTIFICATE_DOWNLOADED` event is emitted: recording one would falsely imply that a certificate existed and was downloaded. Buyer views, payment confirmation, file release and API access are audited. If a certificate feature is later added, its download handler must write the audit event only after successfully streaming the actual certificate.
+
+## Remaining launch validation
+
+- Verify the API deployment has the required server-only Supabase variables without exposing their values.
+- Run the new logo-storage regression tests and all existing CI checks on the feature branch.
+- Exercise an authenticated seller upload, buyer room signed display, cross-vendor denial, unsupported MIME rejection, and oversized object rejection against the private bucket.
+- Keep this PR draft and do not merge or deploy until the checks and runtime test are successful.
