@@ -32,7 +32,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
 
   const storageConfig = () => {
     const base = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
     if (!base || !key) throw new Error('Private logo storage is not configured on this API deployment.');
     const parsed = new URL(base);
     if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.supabase.co')) throw new Error('Supabase storage URL is invalid.');
