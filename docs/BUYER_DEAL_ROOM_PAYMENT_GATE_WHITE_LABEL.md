@@ -237,7 +237,7 @@ No dataset table currently stores an approved preview schema or preview rows. Do
 
 - Vendors can publish a versioned scope proposal and versioned acceptance criteria in the authenticated deal room.
 - The API hashes the exact proposal content and reference. Buyer and vendor must each explicitly accept the same version and hash using the authenticated account name.
-- Each assent is stored as an immutable `BuyerDealRoomAgreement` record with party role, actor, signer name, version, SHA-256 content hash, legal-text version, and timestamp. Duplicate assent for the same party/version is rejected.
+- Each assent is stored as an immutable `BuyerDealRoomAgreement` record with party role, actor, signer name, version, SHA-256 content hash, legal-text version and SHA-256 hash, and timestamp. Duplicate assent for the same party/version is rejected.
 - The room marks scope `SIGNED` and acceptance criteria `APPROVED` only after both recorded parties accept the same current version. Replacing a proposal creates a new version and requires fresh assent.
 - This is an auditable electronic acceptance record, not a claim that the platform provides a legally certified e-signature service. Legal enforceability and the legal wording require review before production use.
 - These schema changes are a pending migration. They have not been applied to any database, and the production deployment remains unchanged.
