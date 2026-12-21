@@ -63,3 +63,9 @@ test('Scope and acceptance proposals require both authenticated deal parties to 
   assert.ok(route.includes("scopeStatus: 'SIGNED'"));
   assert.ok(route.includes("acceptanceStatus: 'APPROVED'"));
 });
+
+test('Deal room read returns immutable agreement evidence for the current viewer', () => {
+  assert.ok(route.includes("agreements: { orderBy: { acceptedAt: 'desc' }"));
+  assert.ok(route.includes("agreements: room.agreements"));
+  assert.ok(route.includes("viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId }"));
+});

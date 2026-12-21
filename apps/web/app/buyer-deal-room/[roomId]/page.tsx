@@ -75,9 +75,10 @@ export default function BuyerDealRoomPage() {
       setActionMessage(e instanceof Error ? e.message : 'Action could not be completed.');
     } finally { setActionBusy(false); }
   }
-  const acceptedByViewer = (type, version) =>
-    Boolean(room?.agreements.some(a => a.documentType === type && a.documentVersion === version &&
-      ((room.viewer.isBuyer && a.partyRole === 'BUYER') || (room.viewer.isVendor && a.partyRole === 'VENDOR'))));
+  const acceptedByViewer = (type, version) => room
+    ? room.agreements.some(a => a.documentType === type && a.documentVersion === version &&
+      ((room.viewer.isBuyer && a.partyRole === 'BUYER') || (room.viewer.isVendor && a.partyRole === 'VENDOR')))
+    : false;
   return <main style={{ minHeight: '100vh', background: '#0b1220', color: '#e5edf8', padding: '24px 16px', fontFamily: 'Arial, sans-serif' }}>
     <div style={{ maxWidth: 980, margin: '0 auto' }}>
       <a href="/marketplace" style={{ color: '#93c5fd', textDecoration: 'none' }}>← Marketplace</a>
