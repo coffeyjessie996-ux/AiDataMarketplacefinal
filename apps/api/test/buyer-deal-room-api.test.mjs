@@ -78,3 +78,11 @@ test('Agreement evidence migration stores both document and exact legal-terms ha
   assert.ok(!agreementMigration.includes(' AND "legalTextHash" ~ \'^[0-9a-f]{64}),'));
   assert.ok(agreementMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public."BuyerDealRoomAgreement"'));
 });
+
+test('Buyer Deal Room returns the immutable legal-terms snapshot alongside agreement evidence', () => {
+  assert.match(route, /legalTextVersion: true, legalTextHash: true/);
+  assert.match(route, /agreements: room\.agreements/);
+  const buyerRoomPage = readFileSync(new URL('../../web/app/buyer-deal-room/[roomId]/page.tsx', import.meta.url), 'utf8');
+  assert.match(buyerRoomPage, /Recorded agreement evidence/);
+  assert.match(buyerRoomPage, /Terms SHA-256/);
+});
