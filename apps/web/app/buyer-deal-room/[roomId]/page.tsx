@@ -57,13 +57,13 @@ export default function BuyerDealRoomPage() {
   }, [roomId]);
 
   const brandColor = room?.branding.brandColor || '#1F2937';
-  async function performRoomAction(path, body) {
+  async function performRoomAction(path: string, body: Record<string, unknown>) {
     setActionBusy(true); setActionMessage('');
     try {
       const token = localStorage.getItem('auth_token');
       if (!token) throw new Error('Sign in to continue.');
       const response = await fetch(`${API}/buyer-deal-rooms/${encodeURIComponent(roomId)}${path}`, {
-        method: path.includes('/accept') ? 'POST' : 'PUT',
+        method: path.includes('/agreements/') ? 'POST' : 'PUT',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
