@@ -296,9 +296,11 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         return res.status(502).json({ error: 'Unable to prepare a secure logo upload.' });
       }
       const data = await response.json() as { url?: string; token?: string };
-      if (!data.url || !data.token) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
+      if (!data.url) return res.status(502).json({ error: 'Storage did not return a signed upload URL.' });
       const signedUrl = new URL(/^https:\/\//i.test(data.url) ? data.url : data.url.startsWith('/storage/v1/') ? `${base}${data.url}` : `${base}/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`);
-      signedUrl.searchParams.set('token', data.token);
+      const uploadToken = data.token ?? signedUrl.searchParams.get('token');
+      if (!uploadToken) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
+      signedUrl.searchParams.set('token', uploadToken);
       return res.json({ ok: true, objectKey, signedUrl: signedUrl.toString(), contentType: parsed.data.contentType, maxBytes: 1048576 });
     } catch (error) {
       console.error('Vendor logo upload URL failed', error);
