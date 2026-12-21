@@ -2,7 +2,7 @@
 
 ## Status
 
-Implementation plan on `feature/buyer-deal-room-payment-gate`. This document does not claim that the feature is implemented or deployed.
+Implemented on `feature/buyer-deal-room-payment-gate` and verified by the latest API tests, API/web builds, Node 20/22 build matrix, and CodeQL checks. The pull request remains draft and is not deployed to production. Database migrations remain unapplied. Authenticated storage runtime tests and disposable-database migration validation remain rollout prerequisites.
 
 ## Existing architecture discovered
 
