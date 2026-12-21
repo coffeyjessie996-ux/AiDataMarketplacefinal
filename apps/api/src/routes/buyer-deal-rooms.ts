@@ -63,7 +63,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         ok: true,
         room: {
           id: room.id, status: room.status, buyerId: room.buyerId, vendorId: room.vendorId,
-          viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId },
+          viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId, isAdmin: user.role === 'admin' },
           dataset: room.dataset, order: room.order,
           branding: { brandColor: branding?.brandColor ?? '#1F2937', legalText: branding?.legalText ?? '', legalTextVersion: branding?.legalTextVersion ?? 1, logoConfigured: Boolean(branding?.logoObjectKey) },
           payer: { status: room.payerStatus, name: room.payerName, company: room.payerCompany, email: room.payerEmail },
@@ -338,7 +338,9 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         where: { datasetId: room.datasetId, sellerId: room.vendorId },
         orderBy: { reviewedAt: 'desc' },
       });
-      if (!rightsEvidence) return res.status(409).json({ error: 'A seller-linked dataset rights review record is required before preview approval.' });
+      if (!rightsEvidence || !rightsEvidence.source.trim() || !rightsEvidence.termsUrl.trim() || !rightsEvidence.evidenceNote.trim()) {
+        return res.status(409).json({ error: 'A complete seller-linked rights review with source, terms URL, and evidence note is required before preview approval.' });
+      }
       await prisma.$transaction([
         prisma.buyerDealRoom.update({ where: { id: room.id }, data: {
           previewStatus: 'APPROVED', previewApprovedByUserId: user.id, previewApprovedAt: new Date(),

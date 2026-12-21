@@ -108,3 +108,11 @@ test('Preview review data is visible to administrators only while buyer preview 
   assert.match(buyerRoomPage, /Approve preview for buyer display/);
   assert.match(route, /Preview cells must contain only scalar text, number, boolean, or null values/);
 });
+
+
+test('Administrator preview review is exposed to admins and requires complete rights evidence', () => {
+  assert.match(route, /isAdmin: user\.role === 'admin'/);
+  assert.match(route, /rightsEvidence\.source\.trim\(\)/);
+  assert.match(route, /rightsEvidence\.termsUrl\.trim\(\)/);
+  assert.match(route, /rightsEvidence\.evidenceNote\.trim\(\)/);
+});
