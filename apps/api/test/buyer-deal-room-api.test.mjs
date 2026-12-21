@@ -10,6 +10,7 @@ test('Buyer Deal Room route requires authentication and limits room lookup to it
   assert.match(route, /OR: \[\{ buyerId: user\.id \}, \{ vendorId: user\.id \}\]/);
   assert.match(route, /room\.dataset\.sellerId !== room\.vendorId/);
   assert.match(route, /room\.order\.buyerId !== room\.buyerId/);
+  assert.match(route, /order: \{ select: \{ id: true, buyerId: true,/);
 });
 
 test('Buyer Deal Room returns all five commercial checks and does not unlock when any check fails', () => {
