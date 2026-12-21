@@ -1,7 +1,7 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 
 type AuthReq = express.Request & { user?: User };
@@ -304,7 +304,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       const version = (room.previewVersion ?? 0) + 1;
       await prisma.$transaction([
         prisma.buyerDealRoom.update({ where: { id: room.id }, data: {
-          previewSchema: parsed.data.schema, previewRows: parsed.data.rows,
+          previewSchema: parsed.data.schema as Prisma.InputJsonValue, previewRows: parsed.data.rows as Prisma.InputJsonValue,
           previewSourceEvidence: parsed.data.sourceEvidence, previewPiiReview: parsed.data.piiReview,
           previewVersion: version, previewStatus: 'PENDING_REVIEW',
           previewApprovedByUserId: null, previewApprovedAt: null,
