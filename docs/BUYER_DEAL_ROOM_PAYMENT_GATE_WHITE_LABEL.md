@@ -184,7 +184,7 @@ For paid checkout events, the transaction stores the Stripe PaymentIntent refere
 
 Signed `charge.refunded` events are mapped to orders through the stored PaymentIntent reference. A refund with a positive refunded amount changes the order to REFUNDED, changes an existing room payment status to REVERSED, and records PAYMENT_REVERSED. This deliberately revokes delivery after any partial or full refund; any partial-refund exception policy would need an explicit product decision and implementation.
 
-The Order PaymentIntent field is introduced by a separate additive migration. Both the original Buyer Deal Room migration and this new migration remain unapplied. Existing payments made before this field is populated cannot be mapped to refund events by this new handler. The admin override endpoint and authorization/audit workflow remain outstanding.
+The Order PaymentIntent field is introduced by a separate additive migration. Both the original Buyer Deal Room migration and this new migration remain unapplied. Existing payments made before this field is populated cannot be mapped to refund events by this new handler. The admin override endpoint and authorization/audit workflow are implemented on this feature branch; they are not deployed.
 
 
 ## Administrator override progress — December 20, 2026
@@ -205,9 +205,9 @@ The branch now adds `apps/api/src/routes/buyer-deal-rooms.ts`, mounted at `/buye
 - Buyer UI: `apps/web/app/buyer-deal-room/[roomId]/page.tsx` displays the five checks, commercial record, current vendor terms, preview availability, and audit events.
 - Vendor UI: `apps/web/app/vendor/branding/page.tsx` allows the seller to update brand color and legal/NDA text.
 
-The buyer room deliberately reports that no preview is available until an approved, sanitized preview asset exists. It does not fabricate rows or expose the full dataset. Logo upload/storage and signed image delivery are not implemented; the UI makes that limitation explicit. The legal text is displayed for review only; electronic signature and affirmative acceptance capture are not implemented.
+The buyer room deliberately reports that no preview is available until an approved, sanitized preview asset exists. It does not fabricate rows or expose the full dataset. Logo upload/storage and signed image delivery are not implemented; the UI makes that limitation explicit. The legal text is displayed for review only. Versioned scope and acceptance-criteria confirmations are now recorded separately as explicit buyer/vendor assent; they are not represented as certified e-signatures.
 
-The new static regression test is `apps/api/test/buyer-deal-room-api.test.mjs`. Latest branch head at this documentation update is `4efe0ec8ab528b78b3bd75d5a697312b2aa400a1`; GitHub Actions checks were queued at last inspection. Both SQL migrations remain unapplied. No production deployment or main-branch change has occurred.
+The new static regression test is `apps/api/test/buyer-deal-room-api.test.mjs`. The current feature branch head is tracked in PR #218. Its latest observed GitHub Actions workflows passed: API tests, marketplace build/tests, web build, and CodeQL security analysis. The SQL migrations remain unapplied. No production deployment or main-branch change has occurred.
 
 
 ## Follow-up verification and navigation — December 21, 2026
@@ -241,3 +241,14 @@ No dataset table currently stores an approved preview schema or preview rows. Do
 - The room marks scope `SIGNED` and acceptance criteria `APPROVED` only after both recorded parties accept the same current version. Replacing a proposal creates a new version and requires fresh assent.
 - This is an auditable electronic acceptance record, not a claim that the platform provides a legally certified e-signature service. Legal enforceability and the legal wording require review before production use.
 - These schema changes are a pending migration. They have not been applied to any database, and the production deployment remains unchanged.
+
+
+## Remaining audit and release work — December 21, 2026
+
+- Dataset file release is audited with a `FILE_RELEASED` event after the server-side commercial gate succeeds. API access grants are audited with `API_ACCESS_GRANTED`; room reads are audited with `ROOM_VIEWED`.
+- No certificate generation or certificate-download route currently exists in this repository. Therefore certificate-download audit events are not yet implemented; do not imply that certificates can currently be downloaded.
+- The present download route returns the purchased dataset in CSV, JSON, NDJSON, or TSV formats. The Deal Room does not yet offer a separate certificate artifact.
+- Secure vendor-logo upload and private signed-image delivery remain disabled until the server-side storage integration and bucket ownership controls are configured and tested.
+- A schema/data preview remains unavailable until a seller/admin-approved, rights-cleared, PII-reviewed preview record is implemented. No sample rows are fabricated.
+- The current agreement workflow requires explicit acceptance by both the recorded buyer and vendor for the same document version and content hash. It is an auditable acceptance record, not a legally certified e-signature service.
+- All migrations are still pending. CI success does not substitute for migration testing against a disposable/non-production database, review of legal terms, or production approval.
