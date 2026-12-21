@@ -192,3 +192,19 @@ The Order PaymentIntent field is introduced by a separate additive migration. Bo
 An admin-only endpoint now accepts a payment override only when the caller's authenticated role is `admin`, a reason of at least 20 characters is supplied, and an evidence reference is supplied. It only changes a currently PENDING payment; reversed payments are explicitly not eligible. The room state update and PAYMENT_ADMIN_OVERRIDE audit event are written in one database transaction with actor ID, previous/new status, reason, evidence reference, and linked order/buyer/dataset/vendor IDs.
 
 The shared release gate still independently checks payer identity, signed scope, agreed fee, and approved acceptance criteria. The override does not bypass those conditions. The endpoint is implemented on the feature branch and is not deployed.
+
+
+## Buyer room and vendor branding API/UI progress — December 21, 2026
+
+The branch now adds `apps/api/src/routes/buyer-deal-rooms.ts`, mounted at `/buyer-deal-rooms` behind authentication.
+
+- `GET /buyer-deal-rooms/:roomId` is restricted to the room's recorded buyer or vendor. It checks that the room vendor is the dataset seller and that the order buyer matches the room buyer before returning any room details.
+- The response includes the five commercial check statuses, release eligibility, order and dataset metadata, the vendor's saved brand color and legal-text version, and a logo-configured boolean. It does not expose the private logo object key.
+- Successful room views create a `ROOM_VIEWED` audit event with the authenticated actor and timestamp.
+- `GET /buyer-deal-rooms/vendor/branding` and `PUT /buyer-deal-rooms/vendor/branding` are restricted to seller/admin accounts. Brand colors are six-digit hex values; legal text is capped at 12,000 characters; changes to legal text increment its version.
+- Buyer UI: `apps/web/app/buyer-deal-room/[roomId]/page.tsx` displays the five checks, commercial record, current vendor terms, preview availability, and audit events.
+- Vendor UI: `apps/web/app/vendor/branding/page.tsx` allows the seller to update brand color and legal/NDA text.
+
+The buyer room deliberately reports that no preview is available until an approved, sanitized preview asset exists. It does not fabricate rows or expose the full dataset. Logo upload/storage and signed image delivery are not implemented; the UI makes that limitation explicit. The legal text is displayed for review only; electronic signature and affirmative acceptance capture are not implemented.
+
+The new static regression test is `apps/api/test/buyer-deal-room-api.test.mjs`. Latest branch head at this documentation update is `4efe0ec8ab528b78b3bd75d5a697312b2aa400a1`; GitHub Actions checks were queued at last inspection. Both SQL migrations remain unapplied. No production deployment or main-branch change has occurred.
