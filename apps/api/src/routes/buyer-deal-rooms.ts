@@ -102,6 +102,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           scopeText: parsed.data.scopeText, scopeReference: parsed.data.scopeReference,
           scopeVersion: nextVersion, scopeHash: hash,
           scopeLegalTextVersion: branding?.legalTextVersion ?? 1,
+          scopeLegalTextHash: createHash('sha256').update(branding?.legalText ?? '').digest('hex'),
           scopeStatus: 'PENDING_SIGNATURE',
           signedScopeReference: null, signedScopeVersion: null,
           signedScopeSignerName: null, signedScopeSignedAt: null,
@@ -136,6 +137,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           acceptanceCriteria: parsed.data.acceptanceCriteria,
           acceptanceVersion: nextVersion, acceptanceHash: hash,
           acceptanceLegalTextVersion: branding?.legalTextVersion ?? 1,
+          acceptanceLegalTextHash: createHash('sha256').update(branding?.legalText ?? '').digest('hex'),
           acceptanceStatus: 'PENDING_SIGNATURE',
         } }),
         prisma.buyerDealRoomAuditEvent.create({ data: {
@@ -171,9 +173,10 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       const version = documentType === 'SCOPE' ? room.scopeVersion : room.acceptanceVersion;
       const hash = documentType === 'SCOPE' ? room.scopeHash : room.acceptanceHash;
       const legalTextVersion = documentType === 'SCOPE' ? room.scopeLegalTextVersion : room.acceptanceLegalTextVersion;
+      const legalTextHash = documentType === 'SCOPE' ? room.scopeLegalTextHash : room.acceptanceLegalTextHash;
       const content = documentType === 'SCOPE' ? room.scopeText : room.acceptanceCriteria;
       const reference = documentType === 'SCOPE' ? (room.scopeReference ?? '') : '';
-      if (!version || !hash || !content || !legalTextVersion ||
+      if (!version || !hash || !content || !legalTextVersion || !legalTextHash ||
           hashAgreement(documentType, version, reference, content) !== hash) {
         return res.status(409).json({ error: 'There is no valid current proposal to accept.' });
       }
@@ -182,7 +185,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         prisma.buyerDealRoomAgreement.create({ data: {
           dealRoomId: room.id, documentType, partyRole, actorUserId: user.id,
           signerName: parsed.data.signerName, documentVersion: version,
-          documentHash: hash, legalTextVersion, acceptedAt,
+          documentHash: hash, legalTextVersion, legalTextHash, acceptedAt,
         } }),
         prisma.buyerDealRoomAuditEvent.create({ data: {
           dealRoomId: room.id, actorType: user.role.toUpperCase(), actorId: user.id,

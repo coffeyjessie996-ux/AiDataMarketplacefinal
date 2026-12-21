@@ -1260,9 +1260,11 @@ model BuyerDealRoom {
   scopeVersion               Int      @default(0)
   scopeHash                  String?
   scopeLegalTextVersion      Int?
+  scopeLegalTextHash         String?
   acceptanceVersion          Int      @default(0)
   acceptanceHash             String?
   acceptanceLegalTextVersion Int?
+  acceptanceLegalTextHash    String?
 
   @@index([buyerId, status, updatedAt])
   @@index([vendorId, status, updatedAt])
@@ -1280,6 +1282,7 @@ model BuyerDealRoomAgreement {
   documentVersion  Int
   documentHash     String
   legalTextVersion Int
+  legalTextHash    String
   acceptedAt       DateTime @default(now())
 
   @@unique([dealRoomId, documentType, partyRole, documentVersion])
