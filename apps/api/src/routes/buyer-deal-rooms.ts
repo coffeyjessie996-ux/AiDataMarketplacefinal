@@ -178,36 +178,37 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         return res.status(409).json({ error: 'There is no valid current proposal to accept.' });
       }
       const acceptedAt = new Date();
-      const result = await prisma.$transaction(async tx => {
-        await tx.buyerDealRoomAgreement.create({ data: {
+      await prisma.$transaction([
+        prisma.buyerDealRoomAgreement.create({ data: {
           dealRoomId: room.id, documentType, partyRole, actorUserId: user.id,
           signerName: parsed.data.signerName, documentVersion: version,
           documentHash: hash, legalTextVersion, acceptedAt,
-        } });
-        const agreements = await tx.buyerDealRoomAgreement.findMany({
-          where: { dealRoomId: room.id, documentType, documentVersion: version, documentHash: hash },
-          select: { partyRole: true, signerName: true },
-        });
-        const bothPartiesAccepted = agreements.some(a => a.partyRole === 'BUYER') &&
-          agreements.some(a => a.partyRole === 'VENDOR');
-        if (bothPartiesAccepted && documentType === 'SCOPE') {
-          await tx.buyerDealRoom.update({ where: { id: room.id }, data: {
-            scopeStatus: 'SIGNED', signedScopeReference: room.scopeReference,
-            signedScopeVersion: version,
-            signedScopeSignerName: agreements.map(a => a.partyRole + ': ' + a.signerName).join('; '),
-            signedScopeSignedAt: acceptedAt,
-          } });
-        }
-        if (bothPartiesAccepted && documentType === 'ACCEPTANCE_CRITERIA') {
-          await tx.buyerDealRoom.update({ where: { id: room.id }, data: { acceptanceStatus: 'APPROVED' } });
-        }
-        await tx.buyerDealRoomAuditEvent.create({ data: {
+        } }),
+        prisma.buyerDealRoomAuditEvent.create({ data: {
           dealRoomId: room.id, actorType: user.role.toUpperCase(), actorId: user.id,
           eventType: documentType === 'SCOPE' ? 'SCOPE_ACCEPTED' : 'ACCEPTANCE_CRITERIA_ACCEPTED',
-          outcome: 'SUCCESS', metadata: { documentType, partyRole, version, hash, legalTextVersion, bothPartiesAccepted },
-        } });
-        return { bothPartiesAccepted, agreementCount: agreements.length };
+          outcome: 'SUCCESS', metadata: { documentType, partyRole, version, hash, legalTextVersion },
+        } }),
+      ]);
+      // Read after commit so simultaneous buyer/vendor acceptances cannot miss one another.
+      const agreements = await prisma.buyerDealRoomAgreement.findMany({
+        where: { dealRoomId: room.id, documentType, documentVersion: version, documentHash: hash },
+        select: { partyRole: true, signerName: true },
       });
+      const bothPartiesAccepted = agreements.some(a => a.partyRole === 'BUYER') &&
+        agreements.some(a => a.partyRole === 'VENDOR');
+      if (bothPartiesAccepted && documentType === 'SCOPE') {
+        await prisma.buyerDealRoom.update({ where: { id: room.id }, data: {
+          scopeStatus: 'SIGNED', signedScopeReference: room.scopeReference,
+          signedScopeVersion: version,
+          signedScopeSignerName: agreements.map(a => a.partyRole + ': ' + a.signerName).join('; '),
+          signedScopeSignedAt: acceptedAt,
+        } });
+      }
+      if (bothPartiesAccepted && documentType === 'ACCEPTANCE_CRITERIA') {
+        await prisma.buyerDealRoom.update({ where: { id: room.id }, data: { acceptanceStatus: 'APPROVED' } });
+      }
+      const result = { bothPartiesAccepted, agreementCount: agreements.length };
       return res.status(201).json({
         ok: true, documentType, version, hash, acceptedAt,
         status: result.bothPartiesAccepted ? (documentType === 'SCOPE' ? 'SIGNED' : 'APPROVED') : 'AWAITING_OTHER_PARTY',
