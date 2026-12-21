@@ -70,7 +70,7 @@ test('raw request bytes are captured before the Stripe webhook route is register
 test('webhook verifies Stripe signature before it can mark an order paid', () => {
   assert.match(webhook, /stripe\.webhooks\.constructEvent\(rawBody, signature, webhookSecret\)/);
   const signatureCheckAt = webhook.indexOf('constructEvent(');
-  const paidUpdateAt = webhook.indexOf("data: \{ status: 'PAID' \}");
+  const paidUpdateAt = webhook.indexOf("data: \{ status: 'PAID', stripePaymentIntentId: paymentIntentId \}");
   assert.notEqual(signatureCheckAt, -1);
   assert.notEqual(paidUpdateAt, -1);
   assert.ok(signatureCheckAt < paidUpdateAt, 'signature verification must happen before the paid-state update');
@@ -107,4 +107,66 @@ test('checkout and delivery support only the two approved source-specific produc
   assert.match(download, /CC BY 4\.0/);
   assert.match(download, /sourceTermsUrl/);
   assert.match(download, /nonEndorsementNotice/);
+});
+
+
+const dealRoomGateSource = readFileSync(new URL('../src/services/buyer-deal-room-gate.ts', import.meta.url), 'utf8');
+const apiAccessSource = readFileSync(new URL('../src/routes/api-access.ts', import.meta.url), 'utf8');
+
+test('Buyer Deal Room release gate checks all five commercial conditions and order identity', () => {
+  assert.match(dealRoomGateSource, /room\.buyerId !== order\.buyerId/);
+  assert.match(dealRoomGateSource, /room\.datasetId !== order\.datasetId/);
+  assert.match(dealRoomGateSource, /room\.vendorId !== order\.vendorId/);
+  assert.match(dealRoomGateSource, /payerStatus/);
+  assert.match(dealRoomGateSource, /scopeStatus !== 'SIGNED'/);
+  assert.match(dealRoomGateSource, /room\.agreedFeeCents !== order\.totalCents/);
+  assert.match(dealRoomGateSource, /acceptanceStatus !== 'APPROVED'/);
+  assert.match(dealRoomGateSource, /paymentStatus === 'PAID'/);
+  assert.match(dealRoomGateSource, /paymentStatus === 'OVERRIDDEN'/);
+  assert.match(dealRoomGateSource, /adminOverrideReason/);
+  assert.match(dealRoomGateSource, /adminOverrideEvidenceRef/);
+});
+
+test('Buyer Deal Room checks are enforced before full file delivery', () => {
+  assert.match(download, /checkBuyerDealRoomRelease\(prisma/);
+  assert.match(download, /if \(!dealRoomGate\.allowed\)/);
+  assert.match(download, /Buyer Deal Room release requirements are not satisfied/);
+});
+
+test('Buyer Deal Room checks are enforced when creating and serving API entitlements', () => {
+  assert.match(apiAccessSource, /checkBuyerDealRoomRelease\(prisma/);
+  assert.match(apiAccessSource, /paidOrderForDelivery/);
+  assert.match(apiAccessSource, /if \(!dealRoomGate\.allowed\)/);
+});
+
+test('Legacy paid orders without a deal room retain existing delivery rules', () => {
+  assert.match(dealRoomGateSource, /if \(!room\) return \{ allowed: true, required: false, blockers: \[\] \}/);
+});
+
+
+const webhookSource = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+test('Stripe marketplace payment webhook is idempotent and records room payment confirmation', () => {
+  assert.match(webhookSource, /tx\.stripeWebhookEvent\.create/);
+  assert.match(webhookSource, /stripeEventId: event\.id/);
+  assert.match(webhookSource, /paymentVerificationMethod: 'stripe_webhook'/);
+  assert.match(webhookSource, /eventType: 'PAYMENT_CONFIRMED'/);
+  assert.match(webhookSource, /duplicate: true/);
+});
+test('Stripe refund events reverse room payment and order access', () => {
+  assert.match(webhookSource, /event\.type === 'charge\.refunded'/);
+  assert.match(webhookSource, /stripePaymentIntentId: paymentIntentId/);
+  assert.match(webhookSource, /paymentStatus: 'REVERSED'/);
+  assert.match(webhookSource, /eventType: 'PAYMENT_REVERSED'/);
+});
+
+
+test('Administrator payment override is role-restricted, evidence-backed, and payment-only', () => {
+  const overrideRoute = sectionBetween("app.post('/admin/buyer-deal-rooms/:id/payment-override'", "// A buyer can check the server-side order state");
+  assert.match(overrideRoute, /user\.role !== 'admin'/);
+  assert.match(overrideRoute, /reason: z\.string\(\)\.trim\(\)\.min\(20\)/);
+  assert.match(overrideRoute, /evidenceRef: z\.string\(\)\.trim\(\)\.min\(5\)/);
+  assert.match(overrideRoute, /room\.paymentStatus !== 'PENDING'/);
+  assert.match(overrideRoute, /paymentStatus: 'OVERRIDDEN'/);
+  assert.match(overrideRoute, /eventType: 'PAYMENT_ADMIN_OVERRIDE'/);
+  assert.match(overrideRoute, /remaining four release conditions still apply/);
 });

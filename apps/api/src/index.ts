@@ -27,6 +27,7 @@ import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
 import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
 import { createDatasetProductRouter } from './routes/dataset-products';
 import { createApiAccessRouter } from './routes/api-access';
+import { createBuyerDealRoomsRouter } from './routes/buyer-deal-rooms';
 import { createBillingCatalogRouter } from './routes/billing-catalog';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
@@ -37,6 +38,7 @@ import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
 import { scoreBuyerIntent } from './services/buyer-intent';
+import { checkBuyerDealRoomRelease } from './services/buyer-deal-room-gate';
 
 dotenv.config();
 
@@ -243,6 +245,8 @@ app.use((req, res, next) => {
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
     req.path === '/api-access' ||
+    req.path === '/buyer-deal-rooms' ||
+    req.path.startsWith('/buyer-deal-rooms/') ||
     req.path === '/billing-catalog/available' ||
     req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
@@ -279,6 +283,7 @@ app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
 app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth));
 app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
 app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
+app.use('/buyer-deal-rooms', createBuyerDealRoomsRouter(prisma, requireAuth));
 app.use('/billing-catalog', createBillingCatalogRouter(prisma, requireAuth));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
@@ -1326,6 +1331,32 @@ app.post('/webhooks/stripe', async (req, res) => {
       await processSubscriptionWebhook(prisma, stripe, event);
       return res.json({ received: true });
     }
+    if (event.type === 'charge.refunded') {
+      const charge = event.data.object as Stripe.Charge;
+      const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id ?? null;
+      if (!paymentIntentId || charge.amount_refunded <= 0) return res.json({ received: true, ignored: true });
+      const order = await prisma.order.findFirst({ where: { stripePaymentIntentId: paymentIntentId } });
+      if (!order) return res.json({ received: true, unmatchedRefund: true });
+      await prisma.$transaction(async (tx) => {
+        await tx.stripeWebhookEvent.create({ data: {
+          stripeEventId: event.id, eventType: event.type, orderId: order.id,
+          payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+          processingStatus: 'PROCESSED', outcome: 'PAYMENT_REVERSED', processedAt: new Date(),
+        } });
+        await tx.order.updateMany({ where: { id: order.id, status: { in: ['PAID', 'PENDING'] } }, data: { status: 'REFUNDED' } });
+        const room = await tx.buyerDealRoom.findUnique({ where: { orderId: order.id }, select: { id: true } });
+        if (room) {
+          await tx.buyerDealRoom.update({ where: { id: room.id }, data: {
+            paymentStatus: 'REVERSED', paymentVerificationMethod: 'stripe_refund', paymentVerifiedAt: new Date(),
+          } });
+          await tx.buyerDealRoomAuditEvent.create({ data: {
+            dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_REVERSED', outcome: 'SUCCESS',
+            metadata: { stripeEventId: event.id, amountRefunded: charge.amount_refunded, amount: charge.amount, currency: charge.currency },
+          } });
+        }
+      });
+      return res.json({ received: true });
+    }
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.metadata?.productType === 'companion_factory' && [
       'checkout.session.completed',
@@ -1427,21 +1458,100 @@ app.post('/webhooks/stripe', async (req, res) => {
           console.error('Stripe session does not match stored order', { orderId, eventId: event.id });
           return res.status(400).json({ error: 'Stripe payment does not match the stored order.' });
         }
-        await prisma.order.updateMany({
-          where: { id: orderId, status: 'PENDING' },
-          data: { status: 'PAID' },
+        const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null;
+        await prisma.$transaction(async (tx) => {
+          await tx.stripeWebhookEvent.create({ data: {
+            stripeEventId: event.id, eventType: event.type, orderId,
+            payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+            processingStatus: 'PROCESSED', outcome: 'PAYMENT_CONFIRMED', processedAt: new Date(),
+          } });
+          await tx.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'PAID', stripePaymentIntentId: paymentIntentId } });
+          const room = await tx.buyerDealRoom.findUnique({ where: { orderId }, select: { id: true } });
+          if (room) {
+            await tx.buyerDealRoom.update({ where: { id: room.id }, data: {
+              paymentStatus: 'PAID', paymentVerificationMethod: 'stripe_webhook', paymentVerifiedAt: new Date(),
+            } });
+            await tx.buyerDealRoomAuditEvent.create({ data: {
+              dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_CONFIRMED', outcome: 'SUCCESS',
+              metadata: { stripeEventId: event.id, paymentIntentId, amountCents: session.amount_total, currency: session.currency },
+            } });
+          }
         });
       } else {
-        await prisma.order.updateMany({
-          where: { id: orderId, status: 'PENDING' },
-          data: { status: 'FAILED' },
+        await prisma.$transaction(async (tx) => {
+          await tx.stripeWebhookEvent.create({ data: {
+            stripeEventId: event.id, eventType: event.type, orderId,
+            payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+            processingStatus: 'PROCESSED', outcome: 'PAYMENT_FAILED', processedAt: new Date(),
+          } });
+          await tx.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'FAILED' } });
+          const room = await tx.buyerDealRoom.findUnique({ where: { orderId }, select: { id: true } });
+          if (room) await tx.buyerDealRoomAuditEvent.create({ data: {
+            dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_FAILED', outcome: 'SUCCESS',
+            metadata: { stripeEventId: event.id },
+          } });
         });
       }
     }
     return res.json({ received: true });
   } catch (error) {
+    const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code) : '';
+    if (errorCode === 'P2002') return res.json({ received: true, duplicate: true });
     console.error('Stripe webhook processing failed', error);
     return res.status(500).json({ error: 'Webhook processing failed.' });
+  }
+});
+
+// Payment overrides are admin-only, evidence-backed, and never waive the other four release checks.
+app.post('/admin/buyer-deal-rooms/:id/payment-override', requireAuth, async (req, res) => {
+  const user = (req as express.Request & { user?: User }).user;
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access is required.' });
+  const input = z.object({
+    reason: z.string().trim().min(20).max(1000),
+    evidenceRef: z.string().trim().min(5).max(500),
+  }).safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Provide an override reason and evidence reference.', details: input.error.flatten() });
+  try {
+    const room = await prisma.buyerDealRoom.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, paymentStatus: true, orderId: true, buyerId: true, datasetId: true, vendorId: true },
+    });
+    if (!room) return res.status(404).json({ error: 'Buyer Deal Room not found.' });
+    if (room.paymentStatus !== 'PENDING') {
+      return res.status(409).json({ error: 'Only a pending payment can receive an administrator override. Reversed payments cannot be overridden.' });
+    }
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.buyerDealRoom.updateMany({
+        where: { id: room.id, paymentStatus: 'PENDING' },
+        data: {
+          paymentStatus: 'OVERRIDDEN',
+          paymentVerificationMethod: 'admin_override',
+          paymentVerifiedAt: new Date(),
+          adminOverrideReason: input.data.reason,
+          adminOverrideEvidenceRef: input.data.evidenceRef,
+        },
+      });
+      if (updated.count !== 1) throw new Error('Buyer Deal Room payment state changed; reload before retrying.');
+      await tx.buyerDealRoomAuditEvent.create({
+        data: {
+          dealRoomId: room.id, actorType: 'ADMIN', actorId: user.id,
+          eventType: 'PAYMENT_ADMIN_OVERRIDE', outcome: 'SUCCESS',
+          metadata: {
+            previousPaymentStatus: 'PENDING', newPaymentStatus: 'OVERRIDDEN',
+            reason: input.data.reason, evidenceRef: input.data.evidenceRef,
+            orderId: room.orderId, buyerId: room.buyerId, datasetId: room.datasetId, vendorId: room.vendorId,
+          },
+        },
+      });
+    });
+    return res.json({
+      dealRoomId: room.id, paymentStatus: 'OVERRIDDEN',
+      note: 'The override satisfies only the payment condition. The remaining four release conditions still apply.',
+    });
+  } catch (error) {
+    console.error('Buyer Deal Room payment override failed', error);
+    return res.status(409).json({ error: 'Unable to apply the payment override. Reload the deal room and verify its current state.' });
   }
 });
 
@@ -1495,6 +1605,13 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       include: { dataset: true },
     });
     if (!order) return res.status(404).json({ error: 'A paid order for this account was not found.' });
+    const dealRoomGate = await checkBuyerDealRoomRelease(prisma, {
+      id: order.id, buyerId: order.buyerId, datasetId: order.datasetId,
+      totalCents: order.totalCents, currency: order.currency, vendorId: order.dataset.sellerId,
+    });
+    if (!dealRoomGate.allowed) {
+      return res.status(403).json({ error: 'Buyer Deal Room release requirements are not satisfied.', blockers: dealRoomGate.blockers });
+    }
     const requestedFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'csv';
     if (!['csv', 'json', 'ndjson', 'tsv'].includes(requestedFormat)) {
       return res.status(400).json({ error: 'Choose one of the supported download formats: csv, json, ndjson, or tsv.' });
@@ -1600,6 +1717,15 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
         : text;
     };
 
+    if (dealRoomGate.required && dealRoomGate.dealRoomId) {
+      await prisma.buyerDealRoomAuditEvent.create({
+        data: {
+          dealRoomId: dealRoomGate.dealRoomId, actorType: 'BUYER', actorId: user.id,
+          eventType: 'FILE_RELEASED', outcome: 'SUCCESS',
+          metadata: { orderId: order.id, datasetId: order.datasetId, format: requestedFormat, recordCount: records.length },
+        },
+      });
+    }
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}-${order.id}.${requestedFormat}"`);
     res.setHeader('Cache-Control', 'private, no-store');
     if (requestedFormat === 'json') {
