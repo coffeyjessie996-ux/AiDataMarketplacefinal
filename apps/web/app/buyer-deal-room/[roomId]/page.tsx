@@ -17,7 +17,7 @@ type RoomData = {
   checks: Check[]; releaseEligible: boolean;
   preview: { available: boolean; reason: string };
   auditEvents: Array<{ id: string; eventType: string; outcome: string; createdAt: string }>;
-  agreements: Array<{ id: string; documentType: string; partyRole: string; signerName: string; documentVersion: number; documentHash: string; acceptedAt: string }>;
+  agreements: Array<{ id: string; documentType: string; partyRole: string; signerName: string; documentVersion: number; documentHash: string; legalTextVersion: number; legalTextHash: string; acceptedAt: string }>;
 };
 const panel: React.CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 14 };
 const muted: React.CSSProperties = { color: '#9aabc2', fontSize: 13, lineHeight: 1.55 };
@@ -152,6 +152,16 @@ export default function BuyerDealRoomPage() {
               </div>;
             })}
           </div>
+          {room.agreements.length > 0 && <div style={{ marginTop: 16 }}>
+            <h3 style={{ fontSize: 15 }}>Recorded agreement evidence</h3>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {room.agreements.map(a => <div key={a.id} style={{ border: '1px solid #334155', borderRadius: 8, padding: 10 }}>
+                <strong>{a.documentType.replaceAll('_', ' ')} · {a.partyRole} · v{a.documentVersion}</strong>
+                <p style={muted}>Accepted by {a.signerName} · {new Date(a.acceptedAt).toLocaleString()}</p>
+                <p style={muted}>Document SHA-256: {a.documentHash.slice(0, 16)}… · Vendor terms v{a.legalTextVersion} · Terms SHA-256: {a.legalTextHash.slice(0, 16)}…</p>
+              </div>)}
+            </div>
+          </div>}
           {actionMessage && <p role="status" style={muted}>{actionMessage}</p>}
         </section>
 
