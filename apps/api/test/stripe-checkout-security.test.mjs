@@ -70,7 +70,7 @@ test('raw request bytes are captured before the Stripe webhook route is register
 test('webhook verifies Stripe signature before it can mark an order paid', () => {
   assert.match(webhook, /stripe\.webhooks\.constructEvent\(rawBody, signature, webhookSecret\)/);
   const signatureCheckAt = webhook.indexOf('constructEvent(');
-  const paidUpdateAt = webhook.indexOf("data: \{ status: 'PAID' \}");
+  const paidUpdateAt = webhook.indexOf("data: \{ status: 'PAID', stripePaymentIntentId: paymentIntentId \}");
   assert.notEqual(signatureCheckAt, -1);
   assert.notEqual(paidUpdateAt, -1);
   assert.ok(signatureCheckAt < paidUpdateAt, 'signature verification must happen before the paid-state update');
