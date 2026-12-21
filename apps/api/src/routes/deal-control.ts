@@ -36,7 +36,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     try {
       const deals = await prisma.dealControlRecord.findMany({
         orderBy: { updatedAt: 'desc' }, take: 250,
-        include: { gates: { orderBy: { checkedAt: 'desc' } }, financialEvents: { orderBy: { occurredAt: 'desc' } } },
+        include: { order: { select: { id: true, status: true, totalCents: true, currency: true } }, gates: { orderBy: { checkedAt: 'desc' } }, financialEvents: { orderBy: { occurredAt: 'desc' } } },
       });
       const rows = deals.map(deal => ({ ...deal, latestGates: latestGateMap(deal.gates) }));
       const verifiedPayments = deals.flatMap(d => d.financialEvents).filter(e => e.eventType === 'PAYMENT_RECEIVED' && e.status === 'VERIFIED');
@@ -69,12 +69,12 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     const source = typeof req.body?.source === 'string' ? req.body.source.trim().slice(0, 80) : 'MANUAL';
     const ownerName = typeof req.body?.ownerName === 'string' && req.body.ownerName.trim() ? req.body.ownerName.trim().slice(0, 120) : user.name;
     const orderId = typeof req.body?.orderId === 'string' && req.body.orderId.trim() ? req.body.orderId.trim().slice(0, 120) : null;
-    if (title.length < 4 || buyerName.length < 2) return res.status(400).json({ error: 'Opportunity title and buyer name are required.' });
+    if (title.length < 4 || (!orderId && buyerName.length < 2)) return res.status(400).json({ error: 'Opportunity title and either a linked order or buyer name are required.' });
     if (buyerContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerContactEmail)) return res.status(400).json({ error: 'Enter a valid buyer contact email.' });
     try {
       const linkedOrder = orderId ? await prisma.order.findUnique({ where: { id: orderId }, include: { buyer: { select: { name: true, email: true } } } }) : null;
       if (orderId && !linkedOrder) return res.status(404).json({ error: 'Linked buyer order not found.' });
-      if (linkedOrder && (buyerName.trim().toLowerCase() !== linkedOrder.buyer.name.trim().toLowerCase() || (buyerContactEmail && buyerContactEmail.trim().toLowerCase() !== linkedOrder.buyer.email.trim().toLowerCase()))) return res.status(409).json({ error: 'Deal buyer name and email must match the linked order account.' });
+      if (linkedOrder && ((buyerName && buyerName.trim().toLowerCase() !== linkedOrder.buyer.name.trim().toLowerCase()) || (buyerContactEmail && buyerContactEmail.trim().toLowerCase() !== linkedOrder.buyer.email.trim().toLowerCase()))) return res.status(409).json({ error: 'Deal buyer name and email must match the linked order account.' });
       if (orderId && await prisma.dealControlRecord.findUnique({ where: { orderId }, select: { id: true } })) return res.status(409).json({ error: 'This order is already linked to a Deal Control record.' });
       const deal = await prisma.dealControlRecord.create({
         data: {

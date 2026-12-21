@@ -20,6 +20,12 @@ export default function HomePage() {
             <p style={{ color: '#b7c7d9', lineHeight: 1.6 }}>Create a personal companion, business assistant, learning guide, or specialist AI character.</p>
             <strong style={{ display: 'inline-block', marginTop: 12, color: '#c6c8ff' }}>Explore companions →</strong>
           </a>
+          <a href="/buyer-deal-room" style={{ display: 'block', padding: 24, borderRadius: 18, border: '1px solid #4b5365', background: 'linear-gradient(145deg,#263347,#101a2b)', color: 'inherit', textDecoration: 'none' }}>
+            <span style={{ color: '#f0c37a', fontSize: 12, fontWeight: 800, letterSpacing: 1.5 }}>SECURE COMMERCIAL DELIVERY</span>
+            <h2 style={{ fontSize: 28, margin: '12px 0' }}>Buyer Deal Room</h2>
+            <p style={{ color: '#b7c7d9', lineHeight: 1.6 }}>Manage buyer orders, evidence the five release checks, and authorize file or API delivery only after payment clears.</p>
+            <strong style={{ display: 'inline-block', marginTop: 12, color: '#f0d49d' }}>Open Deal Room →</strong>
+          </a>
         </div>
         <p style={{ color: '#7389a3', fontSize: 12, marginTop: 30 }}>Only published, rights-reviewed marketplace products are presented for sale. Product availability and delivery formats vary by source approval.</p>
       </div>
