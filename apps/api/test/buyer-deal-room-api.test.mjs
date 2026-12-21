@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const route = readFileSync(new URL('../src/routes/buyer-deal-rooms.ts', import.meta.url), 'utf8');
+const buyerRoomPage = readFileSync(new URL('../../web/app/buyer-deal-room/[roomId]/page.tsx', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
 const agreementMigration = readFileSync(new URL('../prisma/migrations/20261221120000_buyer_deal_room_agreement_evidence/migration.sql', import.meta.url), 'utf8');
 
@@ -97,4 +98,13 @@ test('Preview submission is seller-scoped, limited to five rows, and held pendin
   assert.match(route, /datasetRightsReview\.findFirst/);
   assert.match(route, /previewStatus === 'APPROVED'/);
   assert.match(route, /Potential personal or sensitive fields are not allowed/);
+});
+
+
+test('Preview review data is visible to administrators only while buyer preview remains hidden', () => {
+  assert.match(route, /user\.role === 'admin' && room\.previewStatus === 'PENDING_REVIEW'/);
+  assert.match(route, /sourceEvidence: room\.previewSourceEvidence, piiReview: room\.previewPiiReview/);
+  assert.match(buyerRoomPage, /Administrator preview review/);
+  assert.match(buyerRoomPage, /Approve preview for buyer display/);
+  assert.match(route, /Preview cells must contain only scalar text, number, boolean, or null values/);
 });

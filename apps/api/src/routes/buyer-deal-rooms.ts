@@ -75,7 +75,13 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           releaseEligible: checks.every(check => check.passed),
           preview: room.previewStatus === 'APPROVED' && room.previewSchema && room.previewRows
             ? { available: true, schema: room.previewSchema, rows: room.previewRows, version: room.previewVersion, approvedAt: room.previewApprovedAt }
-            : { available: false, status: room.previewStatus, reason: 'No preview is available until a seller submits sanitized sample data and an administrator approves its source-rights and privacy review.' },
+            : {
+                available: false, status: room.previewStatus,
+                reason: 'No preview is available until a seller submits sanitized sample data and an administrator approves its source-rights and privacy review.',
+                ...(user.role === 'admin' && room.previewStatus === 'PENDING_REVIEW' ? {
+                  review: { schema: room.previewSchema, rows: room.previewRows, sourceEvidence: room.previewSourceEvidence, piiReview: room.previewPiiReview, version: room.previewVersion },
+                } : {}),
+              },
           auditEvents: room.auditEvents, agreements: room.agreements,
           createdAt: room.createdAt, updatedAt: room.updatedAt,
         },
@@ -266,7 +272,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       type: z.string().trim().min(1).max(80),
       description: z.string().trim().max(500).optional(),
     })).min(1).max(80),
-    rows: z.array(z.record(z.unknown())).max(5),
+    rows: z.array(z.record(z.unknown())).min(1).max(5),
     sourceEvidence: z.string().trim().min(20).max(4000),
     piiReview: z.string().trim().min(20).max(4000),
   }).superRefine((value, ctx) => {
@@ -278,6 +284,10 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Potential personal or sensitive fields are not allowed in preview data.' });
     }
     const names = value.schema.map(field => field.name);
+    if (value.rows.some(row => Object.values(row).some(value =>
+      value !== null && !['string', 'number', 'boolean'].includes(typeof value)))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Preview cells must contain only scalar text, number, boolean, or null values.' });
+    }
     if (value.rows.some(row => Object.keys(row).some(key => !names.includes(key)))) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Every preview row key must be declared in the schema.' });
     }

@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Check = { key: string; label: string; passed: boolean; status: string };
 type RoomData = {
-  id: string; status: string; viewer: { id: string; isBuyer: boolean; isVendor: boolean }; dataset: { id: string; title: string; category: string; description: string };
+  id: string; status: string; viewer: { id: string; isBuyer: boolean; isVendor: boolean; isAdmin?: boolean }; dataset: { id: string; title: string; category: string; description: string };
   order: { id: string; totalCents: number; currency: string; status: string };
   branding: { brandColor: string; legalText: string; legalTextVersion: number; logoConfigured: boolean };
   payer: { status: string; name: string | null; company: string | null; email: string | null };
@@ -15,7 +15,7 @@ type RoomData = {
   acceptance: { status: string; criteria: string | null; version?: number; hash?: string | null };
   payment: { status: string; verifiedAt: string | null; method: string | null };
   checks: Check[]; releaseEligible: boolean;
-  preview: { available: boolean; reason?: string; status?: string; schema?: Array<{name:string;type:string;description?:string}>; rows?: Array<Record<string,unknown>>; version?: number; approvedAt?: string | null };
+  preview: { available: boolean; reason?: string; status?: string; schema?: Array<{name:string;type:string;description?:string}>; rows?: Array<Record<string,unknown>>; version?: number; approvedAt?: string | null; review?: {schema: Array<{name:string;type:string;description?:string}>; rows: Array<Record<string,unknown>>; sourceEvidence: string; piiReview: string; version: number} };
   auditEvents: Array<{ id: string; eventType: string; outcome: string; createdAt: string }>;
   agreements: Array<{ id: string; documentType: string; partyRole: string; signerName: string; documentVersion: number; documentHash: string; legalTextVersion: number; legalTextHash: string; acceptedAt: string }>;
 };
@@ -35,6 +35,7 @@ export default function BuyerDealRoomPage() {
   const [signerName, setSignerName] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  const [previewReviewNote, setPreviewReviewNote] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -63,13 +64,13 @@ export default function BuyerDealRoomPage() {
       const token = localStorage.getItem('auth_token');
       if (!token) throw new Error('Sign in to continue.');
       const response = await fetch(`${API}/buyer-deal-rooms/${encodeURIComponent(roomId)}${path}`, {
-        method: path.includes('/agreements/') ? 'POST' : 'PUT',
+        method: path.includes('/agreements/') || path.endsWith('/preview/approve') ? 'POST' : 'PUT',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Action could not be completed.');
-      setActionMessage(data.status === 'AWAITING_OTHER_PARTY' ? 'Your acceptance is recorded. The other party must accept the same version.' : 'Saved. Reloading the deal room…');
+      setActionMessage(data.status === 'AWAITING_OTHER_PARTY' ? 'Your acceptance is recorded. The other party must accept the same version.' : data.status === 'APPROVED' ? 'Preview approved and available to the buyer.' : 'Saved. Reloading the deal room…');
       window.location.reload();
     } catch (e) {
       setActionMessage(e instanceof Error ? e.message : 'Action could not be completed.');
@@ -107,6 +108,17 @@ export default function BuyerDealRoomPage() {
           </> : <p style={muted}>{room.preview.reason || 'No approved preview is available.'}</p>}
         </section>
 
+        {room.viewer.isAdmin && room.preview.review && <section style={panel}>
+          <h2 style={{ marginTop: 0, fontSize: 20 }}>Administrator preview review · version {room.preview.review.version}</h2>
+          <p><strong>Source / rights evidence:</strong> {room.preview.review.sourceEvidence}</p>
+          <p><strong>Privacy / PII review:</strong> {room.preview.review.piiReview}</p>
+          <p><strong>Submitted schema:</strong> {JSON.stringify(room.preview.review.schema)}</p>
+          <p><strong>Submitted sample rows:</strong> {JSON.stringify(room.preview.review.rows)}</p>
+          <label>Independent review note
+            <textarea value={previewReviewNote} onChange={e => setPreviewReviewNote(e.target.value)} rows={3} style={{ display: 'block', width: '100%', marginTop: 6, padding: 10, borderRadius: 8 }} />
+          </label>
+          <button disabled={actionBusy || previewReviewNote.trim().length < 20} onClick={() => performRoomAction('/preview/approve', { reviewerNote: previewReviewNote })} style={{ padding: 10, borderRadius: 8, marginTop: 10 }}>Approve preview for buyer display</button>
+        </section>}
         <section style={panel}>
           <h2 style={{ marginTop: 0, fontSize: 20 }}>Five mandatory release checks</h2>
           <p style={muted}>Every check must pass before the full dataset or API access can be released.</p>
