@@ -1498,6 +1498,59 @@ app.post('/webhooks/stripe', async (req, res) => {
   }
 });
 
+// Payment overrides are admin-only, evidence-backed, and never waive the other four release checks.
+app.post('/admin/buyer-deal-rooms/:id/payment-override', requireAuth, async (req, res) => {
+  const user = (req as express.Request & { user?: User }).user;
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  if (user.role !== 'admin') return res.status(403).json({ error: 'Administrator access is required.' });
+  const input = z.object({
+    reason: z.string().trim().min(20).max(1000),
+    evidenceRef: z.string().trim().min(5).max(500),
+  }).safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Provide an override reason and evidence reference.', details: input.error.flatten() });
+  try {
+    const room = await prisma.buyerDealRoom.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, paymentStatus: true, orderId: true, buyerId: true, datasetId: true, vendorId: true },
+    });
+    if (!room) return res.status(404).json({ error: 'Buyer Deal Room not found.' });
+    if (room.paymentStatus !== 'PENDING') {
+      return res.status(409).json({ error: 'Only a pending payment can receive an administrator override. Reversed payments cannot be overridden.' });
+    }
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.buyerDealRoom.updateMany({
+        where: { id: room.id, paymentStatus: 'PENDING' },
+        data: {
+          paymentStatus: 'OVERRIDDEN',
+          paymentVerificationMethod: 'admin_override',
+          paymentVerifiedAt: new Date(),
+          adminOverrideReason: input.data.reason,
+          adminOverrideEvidenceRef: input.data.evidenceRef,
+        },
+      });
+      if (updated.count !== 1) throw new Error('Buyer Deal Room payment state changed; reload before retrying.');
+      await tx.buyerDealRoomAuditEvent.create({
+        data: {
+          dealRoomId: room.id, actorType: 'ADMIN', actorId: user.id,
+          eventType: 'PAYMENT_ADMIN_OVERRIDE', outcome: 'SUCCESS',
+          metadata: {
+            previousPaymentStatus: 'PENDING', newPaymentStatus: 'OVERRIDDEN',
+            reason: input.data.reason, evidenceRef: input.data.evidenceRef,
+            orderId: room.orderId, buyerId: room.buyerId, datasetId: room.datasetId, vendorId: room.vendorId,
+          },
+        },
+      });
+    });
+    return res.json({
+      dealRoomId: room.id, paymentStatus: 'OVERRIDDEN',
+      note: 'The override satisfies only the payment condition. The remaining four release conditions still apply.',
+    });
+  } catch (error) {
+    console.error('Buyer Deal Room payment override failed', error);
+    return res.status(409).json({ error: 'Unable to apply the payment override. Reload the deal room and verify its current state.' });
+  }
+});
+
 // A buyer can check the server-side order state after Stripe redirects back.
 // This endpoint never marks an order paid; only the signed webhook can do that.
 app.get('/orders/checkout-session/:sessionId', requireAuth, async (req, res) => {

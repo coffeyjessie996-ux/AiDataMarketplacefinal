@@ -158,3 +158,15 @@ test('Stripe refund events reverse room payment and order access', () => {
   assert.match(webhookSource, /paymentStatus: 'REVERSED'/);
   assert.match(webhookSource, /eventType: 'PAYMENT_REVERSED'/);
 });
+
+
+test('Administrator payment override is role-restricted, evidence-backed, and payment-only', () => {
+  const overrideRoute = sectionBetween("app.post('/admin/buyer-deal-rooms/:id/payment-override'", "// A buyer can check the server-side order state");
+  assert.match(overrideRoute, /user\.role !== 'admin'/);
+  assert.match(overrideRoute, /reason: z\.string\(\)\.trim\(\)\.min\(20\)/);
+  assert.match(overrideRoute, /evidenceRef: z\.string\(\)\.trim\(\)\.min\(5\)/);
+  assert.match(overrideRoute, /room\.paymentStatus !== 'PENDING'/);
+  assert.match(overrideRoute, /paymentStatus: 'OVERRIDDEN'/);
+  assert.match(overrideRoute, /eventType: 'PAYMENT_ADMIN_OVERRIDE'/);
+  assert.match(overrideRoute, /remaining four release conditions still apply/);
+});
