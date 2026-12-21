@@ -60,7 +60,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     const user = (req as AuthReq).user!;
     try {
       const room = await prisma.buyerDealRoom.findFirst({
-        where: { id: req.params.roomId, OR: [{ buyerId: user.id }, { vendorId: user.id }] },
+        where: user.role === 'admin' ? { id: req.params.roomId } : { id: req.params.roomId, OR: [{ buyerId: user.id }, { vendorId: user.id }] },
         include: {
           dataset: { select: { id: true, title: true, category: true, description: true, status: true, sellerId: true } },
           order: { select: { id: true, buyerId: true, totalCents: true, currency: true, status: true, createdAt: true } },
