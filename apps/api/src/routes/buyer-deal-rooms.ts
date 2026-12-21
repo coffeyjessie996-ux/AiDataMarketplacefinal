@@ -29,6 +29,29 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
   const router = express.Router();
   router.use(auth);
 
+
+  const storageConfig = () => {
+    const base = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!base || !key) throw new Error('Private logo storage is not configured on this API deployment.');
+    const parsed = new URL(base);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.supabase.co')) throw new Error('Supabase storage URL is invalid.');
+    return { base: parsed.origin, key };
+  };
+  const storageHeaders = (key: string) => ({ apikey: key, Authorization: `Bearer ${key}` });
+  const allowedLogoTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+  async function signLogoRead(objectKey: string) {
+    const { base, key } = storageConfig();
+    const response = await fetch(`${base}/storage/v1/object/sign/vendor-logos/${objectKey.split('/').map(encodeURIComponent).join('/')}`, {
+      method: 'POST', headers: { ...storageHeaders(key), 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }),
+    });
+    if (!response.ok) throw new Error('Unable to create a private logo viewing link.');
+    const data = await response.json() as { signedURL?: string; signedUrl?: string };
+    const signed = data.signedURL ?? data.signedUrl;
+    if (!signed) throw new Error('Storage did not return a signed logo URL.');
+    return new URL(signed, `${base}/storage/v1/`).toString();
+  }
+
   // Only the buyer and vendor recorded on the order may see the room.
   router.get('/:roomId', async (req, res, next) => {
     if (req.params.roomId === 'vendor') return next();
@@ -48,6 +71,10 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         return res.status(409).json({ error: 'Deal room ownership does not match its order and dataset. Access is blocked pending administrator review.' });
       }
       const branding = await prisma.organizationBranding.findUnique({ where: { vendorId: room.vendorId } });
+      let logoUrl: string | null = null;
+      if (branding?.logoObjectKey && branding.logoObjectKey.startsWith(`${room.vendorId}/`)) {
+        try { logoUrl = await signLogoRead(branding.logoObjectKey); } catch (error) { console.error('Buyer room vendor logo signing failed', error); }
+      }
       await prisma.buyerDealRoomAuditEvent.create({
         data: { dealRoomId: room.id, actorType: user.role.toUpperCase(), actorId: user.id, eventType: 'ROOM_VIEWED', outcome: 'SUCCESS' },
       });
@@ -64,7 +91,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           id: room.id, status: room.status, buyerId: room.buyerId, vendorId: room.vendorId,
           viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId, isAdmin: user.role === 'admin' },
           dataset: room.dataset, order: room.order,
-          branding: { brandColor: branding?.brandColor ?? '#1F2937', legalText: branding?.legalText ?? '', legalTextVersion: branding?.legalTextVersion ?? 1, logoConfigured: Boolean(branding?.logoObjectKey) },
+          branding: { brandColor: branding?.brandColor ?? '#1F2937', legalText: branding?.legalText ?? '', legalTextVersion: branding?.legalTextVersion ?? 1, logoConfigured: Boolean(branding?.logoObjectKey), logoUrl },
           payer: { status: room.payerStatus, name: room.payerName, company: room.payerCompany, email: room.payerEmail },
           scope: { status: room.scopeStatus, reference: room.signedScopeReference ?? room.scopeReference, version: room.signedScopeVersion ?? room.scopeVersion, text: room.scopeText, hash: room.scopeHash, signerName: room.signedScopeSignerName, signedAt: room.signedScopeSignedAt },
           fee: { cents: room.agreedFeeCents, currency: room.currency },
@@ -236,10 +263,77 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     if (user.role !== 'seller' && user.role !== 'admin') return res.status(403).json({ error: 'Vendor access required.' });
     try {
       const branding = await prisma.organizationBranding.findUnique({ where: { vendorId: user.id } });
-      return res.json({ ok: true, branding: branding ?? { brandColor: '#1F2937', legalText: '', legalTextVersion: 1, logoObjectKey: null } });
+      let logoUrl: string | null = null;
+      if (branding?.logoObjectKey && branding.logoObjectKey.startsWith(`${user.id}/`)) {
+        try { logoUrl = await signLogoRead(branding.logoObjectKey); } catch (error) { console.error('Private vendor logo signing failed', error); }
+      }
+      return res.json({ ok: true, branding: { ...(branding ?? { brandColor: '#1F2937', legalText: '', legalTextVersion: 1, logoObjectKey: null }), logoUrl } });
     } catch (error) {
       console.error('Vendor branding read failed', error);
       return res.status(500).json({ error: 'Unable to load vendor branding.' });
+    }
+  });
+
+
+  // Issue a one-use, vendor-scoped signed upload URL. The service credential never leaves this API.
+  router.post('/vendor/branding/logo/upload-url', async (req, res) => {
+    const user = (req as AuthReq).user!;
+    if (user.role !== 'seller' && user.role !== 'admin') return res.status(403).json({ error: 'Vendor access required.' });
+    const parsed = z.object({ contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Only PNG, JPEG, or WebP logos are allowed.' });
+    try {
+      const { base, key } = storageConfig();
+      const objectKey = `${user.id}/${crypto.randomUUID()}.${allowedLogoTypes[parsed.data.contentType]}`;
+      const path = objectKey.split('/').map(encodeURIComponent).join('/');
+      const response = await fetch(`${base}/storage/v1/object/upload/sign/vendor-logos/${path}`, {
+        method: 'POST', headers: { ...storageHeaders(key), 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        console.error('Supabase signed upload URL failed', response.status, detail.slice(0, 300));
+        return res.status(502).json({ error: 'Unable to prepare a secure logo upload.' });
+      }
+      const data = await response.json() as { url?: string; token?: string };
+      if (!data.url || !data.token) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
+      const signedUrl = new URL(data.url, `${base}/storage/v1/`);
+      signedUrl.searchParams.set('token', data.token);
+      return res.json({ ok: true, objectKey, signedUrl: signedUrl.toString(), contentType: parsed.data.contentType, maxBytes: 1048576 });
+    } catch (error) {
+      console.error('Vendor logo upload URL failed', error);
+      return res.status(503).json({ error: 'Private logo storage is not configured or unavailable.' });
+    }
+  });
+
+  // Finalize only after checking the uploaded object in private storage and its vendor-owned path.
+  router.post('/vendor/branding/logo/complete', async (req, res) => {
+    const user = (req as AuthReq).user!;
+    if (user.role !== 'seller' && user.role !== 'admin') return res.status(403).json({ error: 'Vendor access required.' });
+    const parsed = z.object({ objectKey: z.string().min(8).max(300) }).safeParse(req.body);
+    if (!parsed.success || !parsed.data.objectKey.startsWith(`${user.id}/`) || parsed.data.objectKey.includes('..')) {
+      return res.status(400).json({ error: 'Invalid vendor logo object path.' });
+    }
+    const extension = parsed.data.objectKey.split('.').pop()?.toLowerCase();
+    const expectedType = extension === 'png' ? 'image/png' : extension === 'jpg' ? 'image/jpeg' : extension === 'webp' ? 'image/webp' : null;
+    if (!expectedType) return res.status(400).json({ error: 'Unsupported logo file type.' });
+    try {
+      const { base, key } = storageConfig();
+      const path = parsed.data.objectKey.split('/').map(encodeURIComponent).join('/');
+      const response = await fetch(`${base}/storage/v1/object/vendor-logos/${path}`, { method: 'HEAD', headers: storageHeaders(key) });
+      if (!response.ok) return res.status(409).json({ error: 'Uploaded logo was not found in private storage.' });
+      const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+      const contentLength = Number(response.headers.get('content-length') ?? 0);
+      if (contentType !== expectedType || !contentLength || contentLength > 1048576) {
+        return res.status(400).json({ error: 'Stored logo type or size does not meet the 1 MB image policy.' });
+      }
+      const branding = await prisma.organizationBranding.upsert({
+        where: { vendorId: user.id },
+        create: { vendorId: user.id, logoObjectKey: parsed.data.objectKey, updatedByUserId: user.id },
+        update: { logoObjectKey: parsed.data.objectKey, updatedByUserId: user.id },
+      });
+      return res.json({ ok: true, logoConfigured: true, branding: { brandColor: branding.brandColor, legalTextVersion: branding.legalTextVersion } });
+    } catch (error) {
+      console.error('Vendor logo completion failed', error);
+      return res.status(503).json({ error: 'Unable to verify and save the uploaded logo.' });
     }
   });
 
