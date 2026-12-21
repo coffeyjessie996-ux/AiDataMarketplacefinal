@@ -49,9 +49,9 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     const data = await response.json() as { signedURL?: string; signedUrl?: string };
     const signed = data.signedURL ?? data.signedUrl;
     if (!signed) throw new Error('Storage did not return a signed logo URL.');
-    if (/^https:\/\//i.test(signed)) return signed;
-    if (signed.startsWith('/storage/v1/')) return `${base}${signed}`;
-    return `${base}/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`;
+    const resolved = /^https:\/\//i.test(signed) ? new URL(signed) : new URL(signed.startsWith('/storage/v1/') ? signed : `/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`, base);
+    if (resolved.protocol !== 'https:' || resolved.origin !== base) throw new Error('Storage returned an unexpected signed URL origin.');
+    return resolved.toString();
   }
 
   // Only the buyer and vendor recorded on the order may see the room.
@@ -297,7 +297,8 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       }
       const data = await response.json() as { url?: string; token?: string };
       if (!data.url) return res.status(502).json({ error: 'Storage did not return a signed upload URL.' });
-      const signedUrl = new URL(/^https:\/\//i.test(data.url) ? data.url : data.url.startsWith('/storage/v1/') ? `${base}${data.url}` : `${base}/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`);
+      const signedUrl = /^https:\/\//i.test(data.url) ? new URL(data.url) : new URL(data.url.startsWith('/storage/v1/') ? data.url : `/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`, base);
+      if (signedUrl.protocol !== 'https:' || signedUrl.origin !== base) return res.status(502).json({ error: 'Storage returned an unexpected signed upload URL origin.' });
       const uploadToken = data.token ?? signedUrl.searchParams.get('token');
       if (!uploadToken) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
       signedUrl.searchParams.set('token', uploadToken);
@@ -322,12 +323,17 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     try {
       const { base, key } = storageConfig();
       const path = parsed.data.objectKey.split('/').map(encodeURIComponent).join('/');
-      const response = await fetch(`${base}/storage/v1/object/vendor-logos/${path}`, { method: 'HEAD', headers: storageHeaders(key) });
+      const response = await fetch(`${base}/storage/v1/object/vendor-logos/${path}`, { method: 'GET', headers: storageHeaders(key) });
       if (!response.ok) return res.status(409).json({ error: 'Uploaded logo was not found in private storage.' });
       const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-      const contentLength = Number(response.headers.get('content-length') ?? 0);
-      if (contentType !== expectedType || !contentLength || contentLength > 1048576) {
-        return res.status(400).json({ error: 'Stored logo type or size does not meet the 1 MB image policy.' });
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const validMagic = expectedType === 'image/png'
+        ? bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        : expectedType === 'image/jpeg'
+          ? bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+          : bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+      if (contentType !== expectedType || !validMagic || bytes.length === 0 || bytes.length > 1048576) {
+        return res.status(400).json({ error: 'Stored logo content, type, or size does not meet the 1 MB image policy.' });
       }
       const branding = await prisma.organizationBranding.upsert({
         where: { vendorId: user.id },
