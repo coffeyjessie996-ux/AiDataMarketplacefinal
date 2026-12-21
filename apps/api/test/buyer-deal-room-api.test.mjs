@@ -47,3 +47,8 @@ test('Vendor branding routes are restricted to seller or administrator accounts 
 test('Buyer Deal Room API is mounted behind its own authentication middleware', () => {
   assert.match(index, /app\.use\('\/buyer-deal-rooms', createBuyerDealRoomsRouter\(prisma, requireAuth\)\)/);
 });
+
+test('Seller and administrator dashboard navigation exposes organization branding settings', () => {
+  const dashboard = readFileSync(new URL('../../web/app/dashboard/page.tsx', import.meta.url), 'utf8');
+  assert.match(dashboard, /href="\/vendor\/branding">🎨 Organization branding<\/a>\}/);
+});
