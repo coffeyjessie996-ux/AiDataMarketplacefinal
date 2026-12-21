@@ -8,7 +8,7 @@ type Check = { key: string; label: string; passed: boolean; status: string };
 type RoomData = {
   id: string; status: string; viewer: { id: string; isBuyer: boolean; isVendor: boolean; isAdmin?: boolean }; dataset: { id: string; title: string; category: string; description: string };
   order: { id: string; totalCents: number; currency: string; status: string };
-  branding: { brandColor: string; legalText: string; legalTextVersion: number; logoConfigured: boolean };
+  branding: { brandColor: string; legalText: string; legalTextVersion: number; logoConfigured: boolean; logoUrl?: string | null };
   payer: { status: string; name: string | null; company: string | null; email: string | null };
   scope: { status: string; reference: string | null; version: number | null; text?: string | null; hash?: string | null; signerName: string | null; signedAt: string | null };
   fee: { cents: number | null; currency: string };
@@ -94,7 +94,7 @@ export default function BuyerDealRoomPage() {
             <span style={{ border: '1px solid #475569', borderRadius: 20, padding: '5px 10px', fontSize: 12 }}>Payment: {room.payment.status}</span>
             <strong style={{ padding: '5px 10px', color: brandColor }}>{money(room.fee.cents, room.fee.currency)}</strong>
           </div>
-          {room.branding.logoConfigured && <p style={muted}>Vendor logo configured. The secure logo delivery link is not yet enabled.</p>}
+          {room.branding.logoUrl && <img src={room.branding.logoUrl} alt="Vendor organization logo" style={{ display: 'block', maxWidth: 220, maxHeight: 100, objectFit: 'contain', marginTop: 12, background: '#fff', borderRadius: 8, padding: 8 }} />}
         </header>
 
 
