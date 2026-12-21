@@ -6,7 +6,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { isApprovedNwsForecastRecord, isCommercialReuseApproved } from '../services/source-rights';
 import { getDatasetProductGate } from '../services/dataset-product-gates';
-import { getOrderBuyerReleaseGate } from '../services/buyer-release-gate';
+import { getDatasetBuyerReleaseGate } from '../services/buyer-release-gate';
 
 type AuthReq = express.Request & { user?: User };
 
@@ -107,7 +107,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
         }),
       ]);
       if (paidOrder) {
-        const releaseGate = await getOrderBuyerReleaseGate(prisma, paidOrder.id);
+        const releaseGate = await getDatasetBuyerReleaseGate(prisma, user.id, dataset.id);
         if (releaseGate && releaseGate.blockedGates.length) return res.status(409).json({ error: 'API access is locked until the linked Buyer Deal Room release gate passes.', blockedGates: releaseGate.blockedGates });
       }
       if (dataset.sellerId !== user.id && !paidOrder && !activeSubscription) {
@@ -206,7 +206,7 @@ export function createApiAccessRouter(prisma: PrismaClient, auth: express.Reques
       if (!gate.allowed) return res.status(409).json({ error: 'API delivery is paused because product requirements are not satisfied.', blockers: gate.reasons });
       const paidOrder = await prisma.order.findFirst({ where: { buyerId: credential.buyerId, datasetId: product.id, status: 'PAID' }, select: { id: true } });
       if (paidOrder) {
-        const releaseGate = await getOrderBuyerReleaseGate(prisma, paidOrder.id);
+        const releaseGate = await getDatasetBuyerReleaseGate(prisma, credential.buyerId, product.id);
         if (releaseGate && releaseGate.blockedGates.length) return res.status(409).json({ error: 'API delivery is locked until the linked Buyer Deal Room release gate passes.', blockedGates: releaseGate.blockedGates });
       }
       const recordIds = product.tags.filter(tag => tag.startsWith('source-record-id:')).map(tag => tag.slice('source-record-id:'.length)).filter(Boolean);
