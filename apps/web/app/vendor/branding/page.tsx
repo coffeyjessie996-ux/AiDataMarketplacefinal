@@ -12,6 +12,8 @@ export default function VendorBrandingPage() {
   const [legalText, setLegalText] = useState('');
   const [version, setVersion] = useState(1);
   const [logoConfigured, setLogoConfigured] = useState(false);
+  const [logoUrl, setLogoUrl] = useState('');
+  const [logoBusy, setLogoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -33,6 +35,7 @@ export default function VendorBrandingPage() {
     setLegalText(data.branding.legalText || '');
     setVersion(data.branding.legalTextVersion || 1);
     setLogoConfigured(Boolean(data.branding.logoObjectKey));
+    setLogoUrl(data.branding.logoUrl || '');
   }
 
   useEffect(() => { void load().catch(e => setError(e instanceof Error ? e.message : 'Unable to load branding.')); }, []);
@@ -55,6 +58,35 @@ export default function VendorBrandingPage() {
     finally { setBusy(false); }
   }
 
+
+  async function uploadLogo(file?: File) {
+    if (!file) return;
+    setLogoBusy(true); setError(''); setNotice('');
+    try {
+      const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+      if (!allowed.includes(file.type)) throw new Error('Choose a PNG, JPEG, or WebP image.');
+      if (file.size < 1 || file.size > 1024 * 1024) throw new Error('Logo must be no larger than 1 MB.');
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Sign in with a vendor account.');
+      const prepare = await fetch(`${API}/buyer-deal-rooms/vendor/branding/logo/upload-url`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentType: file.type }),
+      });
+      const prepared = await prepare.json().catch(() => ({}));
+      if (!prepare.ok) throw new Error(prepared.error || 'Unable to prepare secure upload.');
+      const upload = await fetch(prepared.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+      if (!upload.ok) throw new Error('Private storage rejected the logo upload.');
+      const complete = await fetch(`${API}/buyer-deal-rooms/vendor/branding/logo/complete`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ objectKey: prepared.objectKey }),
+      });
+      const completed = await complete.json().catch(() => ({}));
+      if (!complete.ok) throw new Error(completed.error || 'Unable to verify the uploaded logo.');
+      await load();
+      setNotice('Logo uploaded to private vendor storage. Buyer rooms receive short-lived signed viewing links.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Logo upload failed.'); }
+    finally { setLogoBusy(false); }
+  }
 
   async function submitPreview(event: FormEvent) {
     event.preventDefault(); setPreviewBusy(true); setPreviewNotice('');
@@ -107,8 +139,12 @@ export default function VendorBrandingPage() {
         </section>
         <section style={panel}>
           <h2 style={{ marginTop: 0, fontSize: 19 }}>Company logo</h2>
-          <p style={muted}>{logoConfigured ? 'A logo storage reference is configured.' : 'No logo is configured.'} Secure logo upload and signed image delivery remain disabled because no configured private storage bucket and credentials have been verified. A local file cannot be saved as a public logo until vendor-scoped storage and validation are complete.</p>
-          <button type="button" disabled style={{ padding: '10px 14px', borderRadius: 8, background: '#263449', color: '#9aabc2', border: '1px solid #475569' }}>Logo upload not enabled yet</button>
+          <p style={muted}>{logoConfigured ? 'A private vendor logo is configured.' : 'No logo is configured.'} PNG, JPEG, and WebP only; maximum 1 MB. Uploads use a vendor-scoped, short-lived signed URL and remain in a private bucket.</p>
+          {logoUrl && <img src={logoUrl} alt="Current organization logo" style={{ display: 'block', maxWidth: 220, maxHeight: 100, objectFit: 'contain', marginBottom: 12, background: '#fff', borderRadius: 8, padding: 8 }} />}
+          <label style={{ ...muted, display: 'block' }}>Upload organization logo
+            <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoBusy} onChange={e => { void uploadLogo(e.target.files?.[0]); e.currentTarget.value = ''; }} style={{ ...input }} />
+          </label>
+          {logoBusy && <p role="status" style={muted}>Uploading and verifying private logo…</p>}
         </section>
         <button type="submit" disabled={busy} style={{ padding: '11px 16px', borderRadius: 8, background: brandColor, color: '#fff', border: 0, fontWeight: 800, cursor: 'pointer' }}>{busy ? 'Saving…' : 'Save organization branding'}</button>
       </form>
