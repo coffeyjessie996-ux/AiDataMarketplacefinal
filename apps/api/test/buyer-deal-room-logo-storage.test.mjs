@@ -35,6 +35,10 @@ test('buyer room receives only a short-lived signed URL for its recorded vendor'
   assert.match(vendorUi, /logo\/complete/);
 });
 
+test('authenticated administrators can reach pending preview review without impersonating a party', () => {
+  assert.match(route, /where: user\.role === 'admin' \? \{ id: req\.params\.roomId \}/);
+});
+
 test('certificate download audit is explicitly not claimed without a certificate route', () => {
   assert.doesNotMatch(route, /CERTIFICATE_DOWNLOADED/);
 });
