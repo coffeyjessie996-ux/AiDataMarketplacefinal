@@ -23,8 +23,8 @@ test('Buyer Deal Room returns all five commercial checks and does not unlock whe
 });
 
 test('Buyer Deal Room exposes previews only after explicit administrator approval', () => {
-  assert.match(route, /available: false, status: room\\.previewStatus/);
-  assert.match(route, /room\\.previewStatus === 'APPROVED' && room\\.previewSchema && room\\.previewRows/);
+  assert.match(route, /available: false, status: room[.]previewStatus/);
+  assert.match(route, /room[.]previewStatus === 'APPROVED' && room[.]previewSchema && room[.]previewRows/);
 });
 
 test('Buyer Deal Room records authenticated views in the audit trail', () => {
