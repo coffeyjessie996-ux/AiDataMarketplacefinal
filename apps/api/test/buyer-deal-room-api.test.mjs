@@ -72,10 +72,9 @@ test('Deal room read returns immutable agreement evidence for the current viewer
 });
 
 test('Agreement evidence migration stores both document and exact legal-terms hashes with valid SQL constraints', () => {
-  assert.match(agreementMigration, /"documentHash" ~ '\^\[0-9a-f\]\{64\}\$'/);
-  assert.match(agreementMigration, /"legalTextHash" ~ '\^\[0-9a-f\]\{64\}\$'/);
-  assert.match(agreementMigration, /"scopeLegalTextHash" TEXT/);
-  assert.match(agreementMigration, /"acceptanceLegalTextHash" TEXT/);
-  assert.doesNotMatch(agreementMigration, /\n AND "legalTextHash"/);
-  assert.match(agreementMigration, /REVOKE ALL PRIVILEGES ON TABLE public\."BuyerDealRoomAgreement"/);
+  assert.ok(agreementMigration.includes('"documentHash" ~ \'^[0-9a-f]{64}$\' AND "legalTextHash" ~ \'^[0-9a-f]{64}$\''));
+  assert.ok(agreementMigration.includes('"scopeLegalTextHash" TEXT'));
+  assert.ok(agreementMigration.includes('"acceptanceLegalTextHash" TEXT'));
+  assert.ok(!agreementMigration.includes(' AND "legalTextHash" ~ \'^[0-9a-f]{64}),'));
+  assert.ok(agreementMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public."BuyerDealRoomAgreement"'));
 });
