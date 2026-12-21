@@ -13,6 +13,9 @@ test('vendor logo upload uses server-only credentials and a private bucket', () 
   assert.match(route, /storage\/v1\/object\/upload\/sign/);
   assert.match(route, /startsWith\(\`\$\{user\.id\}\/\`\)/);
   assert.match(route, /1048576/);
+  assert.match(route, /validMagic/);
+  assert.match(route, /resolved\.origin !== base/);
+  assert.match(route, /signedUrl\.origin !== base/);
   assert.match(route, /image\/png/);
   assert.match(route, /image\/jpeg/);
   assert.match(route, /image\/webp/);
