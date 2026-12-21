@@ -114,6 +114,7 @@ model Order {
   totalCents Int
   currency   String @default("USD")
   status     OrderStatus @default(PENDING)
+  stripePaymentIntentId String? @unique
   createdAt  DateTime @default(now())
   buyerDealRoom BuyerDealRoom?
   stripeWebhookEvents StripeWebhookEvent[]

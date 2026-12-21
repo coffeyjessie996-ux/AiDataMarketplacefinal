@@ -1327,6 +1327,32 @@ app.post('/webhooks/stripe', async (req, res) => {
       await processSubscriptionWebhook(prisma, stripe, event);
       return res.json({ received: true });
     }
+    if (event.type === 'charge.refunded') {
+      const charge = event.data.object as Stripe.Charge;
+      const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id ?? null;
+      if (!paymentIntentId || charge.amount_refunded <= 0) return res.json({ received: true, ignored: true });
+      const order = await prisma.order.findFirst({ where: { stripePaymentIntentId: paymentIntentId } });
+      if (!order) return res.json({ received: true, unmatchedRefund: true });
+      await prisma.$transaction(async (tx) => {
+        await tx.stripeWebhookEvent.create({ data: {
+          stripeEventId: event.id, eventType: event.type, orderId: order.id,
+          payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+          processingStatus: 'PROCESSED', outcome: 'PAYMENT_REVERSED', processedAt: new Date(),
+        } });
+        await tx.order.updateMany({ where: { id: order.id, status: { in: ['PAID', 'PENDING'] } }, data: { status: 'REFUNDED' } });
+        const room = await tx.buyerDealRoom.findUnique({ where: { orderId: order.id }, select: { id: true } });
+        if (room) {
+          await tx.buyerDealRoom.update({ where: { id: room.id }, data: {
+            paymentStatus: 'REVERSED', paymentVerificationMethod: 'stripe_refund', paymentVerifiedAt: new Date(),
+          } });
+          await tx.buyerDealRoomAuditEvent.create({ data: {
+            dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_REVERSED', outcome: 'SUCCESS',
+            metadata: { stripeEventId: event.id, amountRefunded: charge.amount_refunded, amount: charge.amount, currency: charge.currency },
+          } });
+        }
+      });
+      return res.json({ received: true });
+    }
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.metadata?.productType === 'companion_factory' && [
       'checkout.session.completed',
@@ -1428,19 +1454,45 @@ app.post('/webhooks/stripe', async (req, res) => {
           console.error('Stripe session does not match stored order', { orderId, eventId: event.id });
           return res.status(400).json({ error: 'Stripe payment does not match the stored order.' });
         }
-        await prisma.order.updateMany({
-          where: { id: orderId, status: 'PENDING' },
-          data: { status: 'PAID' },
+        const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null;
+        await prisma.$transaction(async (tx) => {
+          await tx.stripeWebhookEvent.create({ data: {
+            stripeEventId: event.id, eventType: event.type, orderId,
+            payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+            processingStatus: 'PROCESSED', outcome: 'PAYMENT_CONFIRMED', processedAt: new Date(),
+          } });
+          await tx.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'PAID', stripePaymentIntentId: paymentIntentId } });
+          const room = await tx.buyerDealRoom.findUnique({ where: { orderId }, select: { id: true } });
+          if (room) {
+            await tx.buyerDealRoom.update({ where: { id: room.id }, data: {
+              paymentStatus: 'PAID', paymentVerificationMethod: 'stripe_webhook', paymentVerifiedAt: new Date(),
+            } });
+            await tx.buyerDealRoomAuditEvent.create({ data: {
+              dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_CONFIRMED', outcome: 'SUCCESS',
+              metadata: { stripeEventId: event.id, paymentIntentId, amountCents: session.amount_total, currency: session.currency },
+            } });
+          }
         });
       } else {
-        await prisma.order.updateMany({
-          where: { id: orderId, status: 'PENDING' },
-          data: { status: 'FAILED' },
+        await prisma.$transaction(async (tx) => {
+          await tx.stripeWebhookEvent.create({ data: {
+            stripeEventId: event.id, eventType: event.type, orderId,
+            payloadDigest: createHash('sha256').update(rawBody).digest('hex'),
+            processingStatus: 'PROCESSED', outcome: 'PAYMENT_FAILED', processedAt: new Date(),
+          } });
+          await tx.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'FAILED' } });
+          const room = await tx.buyerDealRoom.findUnique({ where: { orderId }, select: { id: true } });
+          if (room) await tx.buyerDealRoomAuditEvent.create({ data: {
+            dealRoomId: room.id, actorType: 'SYSTEM', actorId: null, eventType: 'PAYMENT_FAILED', outcome: 'SUCCESS',
+            metadata: { stripeEventId: event.id },
+          } });
         });
       }
     }
     return res.json({ received: true });
   } catch (error) {
+    const errorCode = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code) : '';
+    if (errorCode === 'P2002') return res.json({ received: true, duplicate: true });
     console.error('Stripe webhook processing failed', error);
     return res.status(500).json({ error: 'Webhook processing failed.' });
   }
