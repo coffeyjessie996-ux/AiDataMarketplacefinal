@@ -111,6 +111,7 @@ model Order {
   currency   String @default("USD")
   status     OrderStatus @default(PENDING)
   createdAt  DateTime @default(now())
+  dealControlRecord DealControlRecord?
 }
 
 model WalletTransaction {
@@ -1150,6 +1151,8 @@ model DealControlRecord {
   id                    String   @id @default(cuid())
   dealCode              String   @unique
   leadId                String?  @unique
+  orderId               String?  @unique
+  order                 Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
   title                 String
   buyerName             String
   buyerCompany          String?

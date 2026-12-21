@@ -37,6 +37,7 @@ import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
 import { scoreBuyerIntent } from './services/buyer-intent';
+import { getOrderBuyerReleaseGate } from './services/buyer-release-gate';
 
 dotenv.config();
 
@@ -1495,6 +1496,8 @@ app.get('/orders/:id/download', requireAuth, async (req, res) => {
       include: { dataset: true },
     });
     if (!order) return res.status(404).json({ error: 'A paid order for this account was not found.' });
+    const releaseGate = await getOrderBuyerReleaseGate(prisma, order.id);
+    if (releaseGate && releaseGate.blockedGates.length) return res.status(409).json({ error: 'Dataset download is locked until the linked Buyer Deal Room release gate passes.', blockedGates: releaseGate.blockedGates });
     const requestedFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'csv';
     if (!['csv', 'json', 'ndjson', 'tsv'].includes(requestedFormat)) {
       return res.status(400).json({ error: 'Choose one of the supported download formats: csv, json, ndjson, or tsv.' });
