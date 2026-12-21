@@ -27,6 +27,7 @@ import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
 import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
 import { createDatasetProductRouter } from './routes/dataset-products';
 import { createApiAccessRouter } from './routes/api-access';
+import { createBuyerDealRoomsRouter } from './routes/buyer-deal-rooms';
 import { createBillingCatalogRouter } from './routes/billing-catalog';
 import { createAuctionsRouter } from './routes/auctions';
 import { createGmailRouter } from './routes/gmail';
@@ -244,6 +245,8 @@ app.use((req, res, next) => {
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
     req.path === '/api-access' ||
+    req.path === '/buyer-deal-rooms' ||
+    req.path.startsWith('/buyer-deal-rooms/') ||
     req.path === '/billing-catalog/available' ||
     req.path.startsWith('/api-access/') ||
     req.path === '/companion-store' ||
@@ -280,6 +283,7 @@ app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
 app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth));
 app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
 app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
+app.use('/buyer-deal-rooms', createBuyerDealRoomsRouter(prisma, requireAuth));
 app.use('/billing-catalog', createBillingCatalogRouter(prisma, requireAuth));
 app.use('/auctions', createAuctionsRouter(prisma, requireAuth));
 app.use('/gmail', createGmailRouter(prisma, requireAuth));
