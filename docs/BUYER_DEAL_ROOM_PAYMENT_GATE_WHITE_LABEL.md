@@ -174,3 +174,14 @@ The shared service is now called by:
 Successful file releases create a `FILE_RELEASED` audit event. Successful API reads create an `API_ACCESS_GRANTED` event within the same database transaction as the usage/metering update.
 
 This is partial implementation, not a completed commercial release system. Room creation/update/view endpoints, certificate/view audit events, payment webhook event-ledger processing, reversal/dispute handling, administrator override endpoint, buyer UI, allowlisted five-row preview, branding endpoints/UI, and legal acceptance capture remain outstanding. The database migration has not been applied, and the latest commit still requires CI verification.
+
+
+## Stripe event processing progress — December 20, 2026
+
+Marketplace order checkout events now create a unique StripeWebhookEvent row in the same database transaction as the order/deal-room state changes. The Stripe event ID uniqueness constraint makes a replay idempotent; duplicate event inserts return an acknowledged duplicate response. The raw signed payload is represented by a SHA-256 digest, not stored as raw payment payload.
+
+For paid checkout events, the transaction stores the Stripe PaymentIntent reference on the order, marks the order PAID, marks an existing deal room payment PAID with the webhook verification method and timestamp, and writes a PAYMENT_CONFIRMED audit event. Failed/expired checkout events are also recorded and write a PAYMENT_FAILED audit event when a room exists.
+
+Signed `charge.refunded` events are mapped to orders through the stored PaymentIntent reference. A refund with a positive refunded amount changes the order to REFUNDED, changes an existing room payment status to REVERSED, and records PAYMENT_REVERSED. This deliberately revokes delivery after any partial or full refund; any partial-refund exception policy would need an explicit product decision and implementation.
+
+The Order PaymentIntent field is introduced by a separate additive migration. Both the original Buyer Deal Room migration and this new migration remain unapplied. Existing payments made before this field is populated cannot be mapped to refund events by this new handler. The admin override endpoint and authorization/audit workflow remain outstanding.
