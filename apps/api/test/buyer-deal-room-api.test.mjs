@@ -54,12 +54,12 @@ test('Seller and administrator dashboard navigation exposes organization brandin
 });
 
 test('Scope and acceptance proposals require both authenticated deal parties to affirm the same immutable version', () => {
-  assert.match(route, /router\\.put\\('\\/:roomId\\/scope'/);
-  assert.match(route, /router\\.put\\('\\/:roomId\\/acceptance-criteria'/);
-  assert.match(route, /router\\.post\\('\\/:roomId\\/agreements\\/:documentType\\/accept'/);
-  assert.match(route, /accepted: z\\.literal\\(true\\)/);
-  assert.match(route, /hashAgreement\\(documentType, version, reference, content\\) !== hash/);
-  assert.match(route, /bothPartiesAccepted/);
-  assert.match(route, /scopeStatus: 'SIGNED'/);
-  assert.match(route, /acceptanceStatus: 'APPROVED'/);
+  assert.ok(route.includes("router.put('/:roomId/scope'"));
+  assert.ok(route.includes("router.put('/:roomId/acceptance-criteria'"));
+  assert.ok(route.includes("router.post('/:roomId/agreements/:documentType/accept'"));
+  assert.ok(route.includes("accepted: z.literal(true)"));
+  assert.ok(route.includes("hashAgreement(documentType, version, reference, content) !== hash"));
+  assert.ok(route.includes("bothPartiesAccepted"));
+  assert.ok(route.includes("scopeStatus: 'SIGNED'"));
+  assert.ok(route.includes("acceptanceStatus: 'APPROVED'"));
 });
