@@ -62,6 +62,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         ok: true,
         room: {
           id: room.id, status: room.status, buyerId: room.buyerId, vendorId: room.vendorId,
+          viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId },
           dataset: room.dataset, order: room.order,
           branding: { brandColor: branding?.brandColor ?? '#1F2937', legalText: branding?.legalText ?? '', legalTextVersion: branding?.legalTextVersion ?? 1, logoConfigured: Boolean(branding?.logoObjectKey) },
           payer: { status: room.payerStatus, name: room.payerName, company: room.payerCompany, email: room.payerEmail },
@@ -72,7 +73,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           checks,
           releaseEligible: checks.every(check => check.passed),
           preview: { available: false, reason: 'A rights-cleared preview file has not yet been attached to this deal room.' },
-          auditEvents: room.auditEvents,
+          auditEvents: room.auditEvents, agreements: room.agreements,
           createdAt: room.createdAt, updatedAt: room.updatedAt,
         },
       });

@@ -6,17 +6,18 @@ import { useParams } from 'next/navigation';
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 type Check = { key: string; label: string; passed: boolean; status: string };
 type RoomData = {
-  id: string; status: string; dataset: { id: string; title: string; category: string; description: string };
+  id: string; status: string; viewer: { id: string; isBuyer: boolean; isVendor: boolean }; dataset: { id: string; title: string; category: string; description: string };
   order: { id: string; totalCents: number; currency: string; status: string };
   branding: { brandColor: string; legalText: string; legalTextVersion: number; logoConfigured: boolean };
   payer: { status: string; name: string | null; company: string | null; email: string | null };
-  scope: { status: string; reference: string | null; version: number | null; signerName: string | null; signedAt: string | null };
+  scope: { status: string; reference: string | null; version: number | null; text?: string | null; hash?: string | null; signerName: string | null; signedAt: string | null };
   fee: { cents: number | null; currency: string };
-  acceptance: { status: string; criteria: string | null };
+  acceptance: { status: string; criteria: string | null; version?: number; hash?: string | null };
   payment: { status: string; verifiedAt: string | null; method: string | null };
   checks: Check[]; releaseEligible: boolean;
   preview: { available: boolean; reason: string };
   auditEvents: Array<{ id: string; eventType: string; outcome: string; createdAt: string }>;
+  agreements: Array<{ id: string; documentType: string; partyRole: string; signerName: string; documentVersion: number; documentHash: string; acceptedAt: string }>;
 };
 const panel: React.CSSProperties = { background: '#101a2b', border: '1px solid #334155', borderRadius: 12, padding: 18, marginBottom: 14 };
 const muted: React.CSSProperties = { color: '#9aabc2', fontSize: 13, lineHeight: 1.55 };
@@ -28,6 +29,12 @@ export default function BuyerDealRoomPage() {
   const [room, setRoom] = useState<RoomData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [scopeText, setScopeText] = useState('');
+  const [scopeReference, setScopeReference] = useState('');
+  const [criteriaText, setCriteriaText] = useState('');
+  const [signerName, setSignerName] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -50,6 +57,27 @@ export default function BuyerDealRoomPage() {
   }, [roomId]);
 
   const brandColor = room?.branding.brandColor || '#1F2937';
+  async function performRoomAction(path, body) {
+    setActionBusy(true); setActionMessage('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Sign in to continue.');
+      const response = await fetch(`${API}/buyer-deal-rooms/${encodeURIComponent(roomId)}${path}`, {
+        method: path.includes('/accept') ? 'POST' : 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Action could not be completed.');
+      setActionMessage(data.status === 'AWAITING_OTHER_PARTY' ? 'Your acceptance is recorded. The other party must accept the same version.' : 'Saved. Reloading the deal room…');
+      window.location.reload();
+    } catch (e) {
+      setActionMessage(e instanceof Error ? e.message : 'Action could not be completed.');
+    } finally { setActionBusy(false); }
+  }
+  const acceptedByViewer = (type, version) =>
+    Boolean(room?.agreements.some(a => a.documentType === type && a.documentVersion === version &&
+      ((room.viewer.isBuyer && a.partyRole === 'BUYER') || (room.viewer.isVendor && a.partyRole === 'VENDOR'))));
   return <main style={{ minHeight: '100vh', background: '#0b1220', color: '#e5edf8', padding: '24px 16px', fontFamily: 'Arial, sans-serif' }}>
     <div style={{ maxWidth: 980, margin: '0 auto' }}>
       <a href="/marketplace" style={{ color: '#93c5fd', textDecoration: 'none' }}>← Marketplace</a>
@@ -87,6 +115,43 @@ export default function BuyerDealRoomPage() {
           <p><strong>Acceptance:</strong> {room.acceptance.status}</p>
           <p><strong>Payment:</strong> {room.payment.status}{room.payment.verifiedAt ? ` · Verified ${new Date(room.payment.verifiedAt).toLocaleString()}` : ''}</p>
           {room.acceptance.criteria && <><h3 style={{ fontSize: 15 }}>Acceptance criteria</h3><p style={muted}>{room.acceptance.criteria}</p></>}
+        </section>
+
+        <section style={panel}>
+          <h2 style={{ marginTop: 0, fontSize: 20 }}>Scope and acceptance confirmation</h2>
+          <p style={muted}>Both the buyer and vendor must affirm the same version. Each acceptance is timestamped and tied to a SHA-256 content hash and the current vendor terms version. This is an auditable confirmation record, not a certified e-signature service.</p>
+          {room.viewer.isVendor && <div style={{ display: 'grid', gap: 10, marginBottom: 16 }}>
+            <label>Propose scope text
+              <textarea value={scopeText} onChange={e => setScopeText(e.target.value)} rows={5} placeholder="Describe deliverables, exclusions, schedule, responsibilities and delivery format." style={{ display: 'block', width: '100%', marginTop: 6, padding: 10, borderRadius: 8 }} />
+            </label>
+            <label>Scope document/reference
+              <input value={scopeReference} onChange={e => setScopeReference(e.target.value)} placeholder="Document ID or agreed scope reference" style={{ display: 'block', width: '100%', marginTop: 6, padding: 10, borderRadius: 8 }} />
+            </label>
+            <button disabled={actionBusy} onClick={() => performRoomAction('/scope', { scopeText, scopeReference })} style={{ padding: 10, borderRadius: 8 }}>Save new scope version</button>
+            <label>Propose acceptance criteria
+              <textarea value={criteriaText} onChange={e => setCriteriaText(e.target.value)} rows={3} placeholder="Define objective tests for successful delivery." style={{ display: 'block', width: '100%', marginTop: 6, padding: 10, borderRadius: 8 }} />
+            </label>
+            <button disabled={actionBusy} onClick={() => performRoomAction('/acceptance-criteria', { acceptanceCriteria: criteriaText })} style={{ padding: 10, borderRadius: 8 }}>Save acceptance criteria version</button>
+          </div>}
+          <label>Type your account name to confirm
+            <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="Your authenticated account name" style={{ display: 'block', width: '100%', marginTop: 6, padding: 10, borderRadius: 8 }} />
+          </label>
+          <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+            {(['SCOPE', 'ACCEPTANCE_CRITERIA'] as const).map(type => {
+              const isScope = type === 'SCOPE';
+              const version = isScope ? room.scope.version : room.acceptance.version;
+              const status = isScope ? room.scope.status : room.acceptance.status;
+              const pending = status === 'PENDING_SIGNATURE';
+              const alreadyAccepted = acceptedByViewer(type, version);
+              return <div key={type} style={{ border: '1px solid #334155', borderRadius: 8, padding: 10 }}>
+                <strong>{isScope ? 'Scope' : 'Acceptance criteria'} · v{version || '—'}</strong>
+                <p style={muted}>{status.replaceAll('_', ' ')}{alreadyAccepted ? ' · Your acceptance is recorded' : ''}</p>
+                {pending && !alreadyAccepted && (room.viewer.isBuyer || room.viewer.isVendor) &&
+                  <button disabled={actionBusy || signerName.trim().length < 2} onClick={() => performRoomAction('/agreements/' + type + '/accept', { accepted: true, signerName })} style={{ padding: 9, borderRadius: 8 }}>I agree to this exact version</button>}
+              </div>;
+            })}
+          </div>
+          {actionMessage && <p role="status" style={muted}>{actionMessage}</p>}
         </section>
 
         <section style={panel}>
