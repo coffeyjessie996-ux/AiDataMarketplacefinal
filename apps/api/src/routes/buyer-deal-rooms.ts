@@ -41,6 +41,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
           dataset: { select: { id: true, title: true, category: true, description: true, status: true, sellerId: true } },
           order: { select: { id: true, buyerId: true, totalCents: true, currency: true, status: true, createdAt: true } },
           auditEvents: { orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, actorType: true, eventType: true, outcome: true, metadata: true, createdAt: true } },
+          agreements: { orderBy: { acceptedAt: 'desc' }, take: 50, select: { id: true, documentType: true, partyRole: true, signerName: true, documentVersion: true, documentHash: true, acceptedAt: true } },
         },
       });
       if (!room) return res.status(404).json({ error: 'Deal room not found.' });
