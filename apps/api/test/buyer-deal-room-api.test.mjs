@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const route = readFileSync(new URL('../src/routes/buyer-deal-rooms.ts', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+const agreementMigration = readFileSync(new URL('../prisma/migrations/20261221120000_buyer_deal_room_agreement_evidence/migration.sql', import.meta.url), 'utf8');
 
 test('Buyer Deal Room route requires authentication and limits room lookup to its buyer or vendor', () => {
   assert.match(route, /router\.use\(auth\)/);
@@ -68,4 +69,13 @@ test('Deal room read returns immutable agreement evidence for the current viewer
   assert.ok(route.includes("agreements: { orderBy: { acceptedAt: 'desc' }"));
   assert.ok(route.includes("agreements: room.agreements"));
   assert.ok(route.includes("viewer: { id: user.id, isBuyer: user.id === room.buyerId, isVendor: user.id === room.vendorId }"));
+});
+
+test('Agreement evidence migration stores both document and exact legal-terms hashes with valid SQL constraints', () => {
+  assert.match(agreementMigration, /"documentHash" ~ '\^\[0-9a-f\]\{64\}\$'/);
+  assert.match(agreementMigration, /"legalTextHash" ~ '\^\[0-9a-f\]\{64\}\$'/);
+  assert.match(agreementMigration, /"scopeLegalTextHash" TEXT/);
+  assert.match(agreementMigration, /"acceptanceLegalTextHash" TEXT/);
+  assert.doesNotMatch(agreementMigration, /\n AND "legalTextHash"/);
+  assert.match(agreementMigration, /REVOKE ALL PRIVILEGES ON TABLE public\."BuyerDealRoomAgreement"/);
 });
