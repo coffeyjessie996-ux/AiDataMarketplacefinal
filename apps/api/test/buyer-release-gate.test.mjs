@@ -18,9 +18,10 @@ test('Deal Control can be linked one-to-one to an order without changing legacy 
 });
 
 test('the five buyer release checks are explicit and evidence-backed', () => {
+  const quote = String.fromCharCode(39);
   for (const key of ['IDENTIFIED_PAYER', 'SIGNED_SCOPE', 'AGREED_FEE', 'ACCEPTANCE_CRITERIA', 'PAYMENT_STATUS']) {
-    assert.ok(dealControl.includes("'" + key + "''));
-    assert.ok(releaseGate.includes("'" + key + "''));
+    assert.ok(dealControl.includes(quote + key + quote));
+    assert.ok(releaseGate.includes(quote + key + quote));
   }
   assert.ok(dealControl.includes('A Pass requires a meaningful note and an evidence reference'));
   assert.ok(dealControl.includes("releaseDeal.order.status !== 'PAID'"));
