@@ -185,3 +185,10 @@ For paid checkout events, the transaction stores the Stripe PaymentIntent refere
 Signed `charge.refunded` events are mapped to orders through the stored PaymentIntent reference. A refund with a positive refunded amount changes the order to REFUNDED, changes an existing room payment status to REVERSED, and records PAYMENT_REVERSED. This deliberately revokes delivery after any partial or full refund; any partial-refund exception policy would need an explicit product decision and implementation.
 
 The Order PaymentIntent field is introduced by a separate additive migration. Both the original Buyer Deal Room migration and this new migration remain unapplied. Existing payments made before this field is populated cannot be mapped to refund events by this new handler. The admin override endpoint and authorization/audit workflow remain outstanding.
+
+
+## Administrator override progress — December 20, 2026
+
+An admin-only endpoint now accepts a payment override only when the caller's authenticated role is `admin`, a reason of at least 20 characters is supplied, and an evidence reference is supplied. It only changes a currently PENDING payment; reversed payments are explicitly not eligible. The room state update and PAYMENT_ADMIN_OVERRIDE audit event are written in one database transaction with actor ID, previous/new status, reason, evidence reference, and linked order/buyer/dataset/vendor IDs.
+
+The shared release gate still independently checks payer identity, signed scope, agreed fee, and approved acceptance criteria. The override does not bypass those conditions. The endpoint is implemented on the feature branch and is not deployed.
