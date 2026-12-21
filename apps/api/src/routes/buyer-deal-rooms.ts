@@ -49,7 +49,9 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
     const data = await response.json() as { signedURL?: string; signedUrl?: string };
     const signed = data.signedURL ?? data.signedUrl;
     if (!signed) throw new Error('Storage did not return a signed logo URL.');
-    return new URL(signed, `${base}/storage/v1/`).toString();
+    if (/^https:\/\//i.test(signed)) return signed;
+    if (signed.startsWith('/storage/v1/')) return `${base}${signed}`;
+    return `${base}/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`;
   }
 
   // Only the buyer and vendor recorded on the order may see the room.
@@ -295,7 +297,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
       }
       const data = await response.json() as { url?: string; token?: string };
       if (!data.url || !data.token) return res.status(502).json({ error: 'Storage did not return a signed upload token.' });
-      const signedUrl = new URL(`${base}/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`);
+      const signedUrl = new URL(/^https:\/\//i.test(data.url) ? data.url : data.url.startsWith('/storage/v1/') ? `${base}${data.url}` : `${base}/storage/v1${data.url.startsWith('/') ? data.url : `/${data.url}`}`);
       signedUrl.searchParams.set('token', data.token);
       return res.json({ ok: true, objectKey, signedUrl: signedUrl.toString(), contentType: parsed.data.contentType, maxBytes: 1048576 });
     } catch (error) {
