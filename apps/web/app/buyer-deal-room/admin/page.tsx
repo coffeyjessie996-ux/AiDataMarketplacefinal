@@ -188,10 +188,9 @@ export default function BuyerDealRoomPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
                     <button onClick={() => void authorizeDelivery(deal)} disabled={ready || busy === deal.id + ':authorize'} style={{ padding: '10px 14px', borderRadius: 8, border: 0, background: allPassed && deal.order?.status === 'PAID' ? '#67d6cb' : '#34495e', color: '#07131f', fontWeight: 800 }}>{busy === deal.id + ':authorize' ? 'Checking…' : 'Authorize Delivery'}</button>
-                    <button onClick={() => void download(deal)} disabled={!ready || busy === deal.id + ':download'} style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid #42576d', background: ready ? '#183e4a' : '#172334', color: ready ? '#d8fffb' : '#7389a3', fontWeight: 800, cursor: ready ? 'pointer' : 'not-allowed' }}>Download Full Dataset</button>
-                    <a href='/api-access' aria-disabled={!ready} onClick={e => { if (!ready) e.preventDefault(); }} style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid #42576d', background: ready ? '#183e4a' : '#172334', color: ready ? '#d8fffb' : '#7389a3', fontWeight: 800, textDecoration: 'none', pointerEvents: ready ? 'auto' : 'none' }}>Access API</a>
+                    <a href='/buyer-deal-room' style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid #42576d', background: '#183e4a', color: '#d8fffb', fontWeight: 800, textDecoration: 'none' }}>Open Buyer View</a>
                   </div>
-                  <p style={{ color: '#7f95ab', fontSize: 11, marginBottom: 0 }}>A PASS is an administrator attestation backed by the evidence reference entered here. Payment is independently checked against the order status; the release endpoints re-check the gate server-side.</p>
+                  <p style={{ color: '#7f95ab', fontSize: 11, marginBottom: 0 }}>A PASS is an administrator attestation backed by the evidence reference entered here. Payment is independently checked against the order status. The buyer sees download and API controls in their own account after the release gate passes.</p>
                 </article>
               );
             })}
