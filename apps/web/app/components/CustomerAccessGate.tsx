@@ -36,9 +36,10 @@ export default function CustomerAccessGate({ children }: { children: React.React
     let active = true;
     setVerification(null);
 
+    const buyerRoom = pathname === '/buyer-deal-room';
     const token = window.localStorage.getItem('auth_token');
     if (!token) {
-      window.location.replace('/companion-factory');
+      window.location.replace(buyerRoom ? '/login' : '/companion-factory');
       return () => { active = false; };
     }
 
@@ -49,7 +50,7 @@ export default function CustomerAccessGate({ children }: { children: React.React
       .then(async response => {
         if (response.status === 401 || response.status === 403) {
           window.localStorage.removeItem('auth_token');
-          window.location.replace('/companion-factory');
+          window.location.replace(buyerRoom ? '/login' : '/companion-factory');
           throw new Error('Administrator sign-in required.');
         }
         if (!response.ok) throw new Error('Unable to verify administrator access.');
@@ -57,8 +58,9 @@ export default function CustomerAccessGate({ children }: { children: React.React
       })
       .then(data => {
         if (!active) return;
-        if (data.user?.role !== 'admin') {
-          window.location.replace('/companion-factory');
+        const allowedBuyerRoom = buyerRoom && data.user?.role === 'buyer';
+        if (data.user?.role !== 'admin' && !allowedBuyerRoom) {
+          window.location.replace(buyerRoom ? '/login' : '/companion-factory');
           return;
         }
         setVerification({ pathname, status: 'allowed' });
@@ -73,7 +75,7 @@ export default function CustomerAccessGate({ children }: { children: React.React
   if (!publicPath && verification?.pathname !== pathname) {
     return (
       <main role="status" style={{ minHeight: '55vh', display: 'grid', placeItems: 'center', padding: 24, color: '#e2e8f0', background: '#0f172a' }}>
-        <p>Verifying administrator access…</p>
+        <p>Verifying account access…</p>
       </main>
     );
   }
