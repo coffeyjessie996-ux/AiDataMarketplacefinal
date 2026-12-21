@@ -260,3 +260,10 @@ No dataset table currently stores an approved preview schema or preview rows. Do
 - Approval requires a seller-linked DatasetRightsReview record and a substantive reviewer note; the approval actor/time and evidence reference are written to the room audit trail.
 - Buyers see only approved preview content. This is a review gate, not an automated legal determination: an administrator must verify the underlying license and data contents.
 - Logo upload remains disabled until private vendor-scoped Supabase Storage configuration can be verified. Certificate download auditing remains out of scope because the repository has no certificate generation/download route.
+
+
+## December 21 administrator preview-review hardening
+- The Deal Room API now explicitly identifies administrator viewers so the administrator review panel is reachable only for authenticated administrator accounts.
+- Preview approval requires a seller-linked DatasetRightsReview record with non-empty source, terms URL, and evidence note; an empty placeholder record is insufficient.
+- This is still a human review checkpoint, not proof that the underlying source license permits resale or that every row is free of personal/confidential data. The reviewer must inspect the actual source terms and submitted rows before approval.
+- Secure logo storage remains blocked on verified private Supabase Storage provisioning and tested server-side signed upload/download handling. No bucket, credentials, or production storage changes have been made.
