@@ -146,14 +146,14 @@ test('Legacy paid orders without a deal room retain existing delivery rules', ()
 
 const webhookSource = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
 test('Stripe marketplace payment webhook is idempotent and records room payment confirmation', () => {
-  assert.match(webhookSource, /tx\\.stripeWebhookEvent\\.create/);
-  assert.match(webhookSource, /stripeEventId: event\\.id/);
+  assert.match(webhookSource, /tx\.stripeWebhookEvent\.create/);
+  assert.match(webhookSource, /stripeEventId: event\.id/);
   assert.match(webhookSource, /paymentVerificationMethod: 'stripe_webhook'/);
   assert.match(webhookSource, /eventType: 'PAYMENT_CONFIRMED'/);
   assert.match(webhookSource, /duplicate: true/);
 });
 test('Stripe refund events reverse room payment and order access', () => {
-  assert.match(webhookSource, /event\\.type === 'charge\\.refunded'/);
+  assert.match(webhookSource, /event\.type === 'charge\.refunded'/);
   assert.match(webhookSource, /stripePaymentIntentId: paymentIntentId/);
   assert.match(webhookSource, /paymentStatus: 'REVERSED'/);
   assert.match(webhookSource, /eventType: 'PAYMENT_REVERSED'/);
