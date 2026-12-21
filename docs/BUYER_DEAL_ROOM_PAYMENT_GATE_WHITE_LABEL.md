@@ -208,3 +208,26 @@ The branch now adds `apps/api/src/routes/buyer-deal-rooms.ts`, mounted at `/buye
 The buyer room deliberately reports that no preview is available until an approved, sanitized preview asset exists. It does not fabricate rows or expose the full dataset. Logo upload/storage and signed image delivery are not implemented; the UI makes that limitation explicit. The legal text is displayed for review only; electronic signature and affirmative acceptance capture are not implemented.
 
 The new static regression test is `apps/api/test/buyer-deal-room-api.test.mjs`. Latest branch head at this documentation update is `4efe0ec8ab528b78b3bd75d5a697312b2aa400a1`; GitHub Actions checks were queued at last inspection. Both SQL migrations remain unapplied. No production deployment or main-branch change has occurred.
+
+
+## Follow-up verification and navigation — December 21, 2026
+
+- Added the vendor branding workspace link to the seller/admin dashboard navigation so the new settings page is discoverable after sign-in.
+- The Buyer Deal Room UI now renders an explicitly disabled full-dataset/API delivery control. The visual control does not grant access; the existing server-side gate remains authoritative.
+- GitHub Actions for the immediately preceding UI/API head (`c9e41c7179987722294bb8a3cb79bc488f15da67`) completed successfully: API tests/build, web build, Node 20 build, Node 22 build, CodeQL JavaScript/TypeScript analysis, and CodeQL Actions analysis. The dashboard-navigation commit is newer; its own checks must be observed before merge.
+
+### Supabase Storage requirements before enabling logo upload
+
+The repository currently has no configured Storage bucket or server-side upload implementation. Do not make a bucket public and do not put a Supabase service-role key in a `NEXT_PUBLIC_*` variable. Supabase documents that private buckets require authenticated access or time-limited signed URLs; signed upload URLs are valid for two hours. Bucket-level MIME and size restrictions should be enforced.
+
+Recommended implementation prerequisites:
+- Create a private `vendor-logos` bucket with a strict 1 MB maximum and only PNG, JPEG, and WebP MIME types.
+- Configure server-only Supabase URL and service credential in the API runtime, never the browser bundle.
+- Issue a signed upload URL only after seller authentication; restrict object paths to the authenticated seller's own folder and use random object names.
+- Confirm successful upload before persisting the object key; do not accept arbitrary client-supplied keys.
+- Serve buyer-room logos through a short-lived signed read URL after verifying the deal-room buyer/vendor relationship.
+- Add upload size/type checks, ownership tests, expiry/error handling, and audit events before enabling the file picker.
+
+### Dataset preview requirements
+
+No dataset table currently stores an approved preview schema or preview rows. Do not derive a preview from descriptive metadata or expose production source rows directly. The preview feature needs an explicit seller/admin review record containing a sanitized schema and no more than five sample rows, with documented source rights, PII review, and approval timestamp/actor. Until that record exists, the Buyer Deal Room correctly reports preview unavailable.
