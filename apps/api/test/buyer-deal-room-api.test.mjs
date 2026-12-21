@@ -116,3 +116,9 @@ test('Administrator preview review is exposed to admins and requires complete ri
   assert.match(route, /rightsEvidence\.termsUrl\.trim\(\)/);
   assert.match(route, /rightsEvidence\.evidenceNote\.trim\(\)/);
 });
+
+
+test('Vendor branding API does not accept client-supplied private logo object keys', () => {
+  assert.doesNotMatch(route, /logoObjectKey: z\.string\(\)/);
+  assert.match(route, /logoConfigured: Boolean\(branding\?\.logoObjectKey\)/);
+});

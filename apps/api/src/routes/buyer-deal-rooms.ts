@@ -23,7 +23,6 @@ const hashAgreement = (type: string, version: number, reference: string, content
 const brandingInput = z.object({
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   legalText: z.string().max(12000).optional(),
-  logoObjectKey: z.string().min(1).max(500).regex(/^[a-zA-Z0-9/_-]+$/).nullable().optional(),
 }).refine(value => Object.keys(value).length > 0, 'At least one branding field is required.');
 
 export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.RequestHandler) {
