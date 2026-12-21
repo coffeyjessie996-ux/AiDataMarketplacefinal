@@ -24,7 +24,7 @@ export function createBuyerDealRoomsRouter(prisma: PrismaClient, auth: express.R
         where: { id: req.params.roomId, OR: [{ buyerId: user.id }, { vendorId: user.id }] },
         include: {
           dataset: { select: { id: true, title: true, category: true, description: true, status: true, sellerId: true } },
-          order: { select: { id: true, totalCents: true, currency: true, status: true, createdAt: true } },
+          order: { select: { id: true, buyerId: true, totalCents: true, currency: true, status: true, createdAt: true } },
           auditEvents: { orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, actorType: true, eventType: true, outcome: true, metadata: true, createdAt: true } },
         },
       });
