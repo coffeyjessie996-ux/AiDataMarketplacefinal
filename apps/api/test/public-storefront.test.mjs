@@ -11,35 +11,35 @@ const checkoutSuccess = readFileSync(new URL('../../web/app/companion-factory/ch
 const registerPage = readFileSync(new URL('../../web/app/register/page.tsx', import.meta.url), 'utf8');
 
 test('public homepage links to both Project EVERYTHING customer divisions', () => {
-  assert.match(rootPage, /href="\\/marketplace"/);
-  assert.match(rootPage, /href="\\/companion-factory"/);
+  assert.match(rootPage, /href="\/marketplace"/);
+  assert.match(rootPage, /href="\/companion-factory"/);
   assert.match(rootPage, /Project EVERYTHING/);
 });
 
 test('customer storefront contains customer links but no internal workforce navigation', () => {
-  assert.match(companionPage, /href="\\/companion-factory\\/family"/);
+  assert.match(companionPage, /href="\/companion-factory\/family"/);
   assert.match(companionPage, /href="#shop"/);
   assert.match(companionPage, /href="#plans"/);
-  assert.match(companionPage, /href="\\/login"/);
-  assert.match(companionPage, /href="\\/register"/);
-  assert.doesNotMatch(companionPage, /href="\\/(?:agent-factory|agents)"/);
+  assert.match(companionPage, /href="\/login"/);
+  assert.match(companionPage, /href="\/register"/);
+  assert.doesNotMatch(companionPage, /href="\/(?:agent-factory|agents)"/);
 });
 
 test('customer access gate keeps the data marketplace public while protecting internal pages', () => {
-  assert.match(accessGate, /pathname === '\\/marketplace'/);
+  assert.match(accessGate, /pathname === '\/marketplace'/);
   assert.match(accessGate, /localStorage\\.getItem\\('auth_token'\\)/);
-  assert.match(accessGate, /\\/auth\\/me/);
+  assert.match(accessGate, /\/auth\/me/);
   assert.match(accessGate, /data\\.user\\?\\.role !== 'admin'/);
-  assert.match(accessGate, /const buyerRoom = pathname === '\\/buyer-deal-room'/);
-  assert.match(accessGate, /window\\.location\\.replace\\(buyerRoom \\? '\\/login' : '\\/companion-factory'\\)/);
+  assert.match(accessGate, /const buyerRoom = pathname === '\/buyer-deal-room'/);
+  assert.match(accessGate, /window\\.location\\.replace\\(buyerRoom \\? '\/login' : '\/companion-factory'\\)/);
 });
 
 test('API protects internal business endpoints while preserving companion store and explicit public routes', () => {
   assert.match(api, /requireRole\\(\\['admin'\\]\\)\\(req, res, next\\)/);
-  assert.match(api, /req\\.path\\.startsWith\\('\\/companion-store\\/'\\)/);
-  assert.match(api, /req\\.path === '\\/auth\\/register'/);
-  assert.match(api, /req\\.path === '\\/webhooks\\/stripe'/);
-  assert.match(api, /req\\.method === 'POST' && req\\.path === '\\/buyer-inquiries'/);
+  assert.match(api, /req\\.path\\.startsWith\\('\/companion-store\/'\\)/);
+  assert.match(api, /req\\.path === '\/auth\/register'/);
+  assert.match(api, /req\\.path === '\/webhooks\/stripe'/);
+  assert.match(api, /req\\.method === 'POST' && req\\.path === '\/buyer-inquiries'/);
 });
 
 test('new customer registrations are buyer accounts and cannot self-select seller access', () => {
