@@ -24,14 +24,14 @@ const boundaries = [
 
 export default function ForBusinessesPage() {
   return (
-    <main style={{ minHeight: '100vh', background: '#f5f7fb', color: '#14243a', fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
-      <div style={{ background: '#0b1728', color: '#c7d4e4', padding: '9px 22px', textAlign: 'center', fontSize: 12, letterSpacing: '.04em' }}>BUSINESS DOCUMENT & DATA SUPPORT · PROJECT EVERYTHING</div>
+    <main style={{ minHeight: '100vh', background: "linear-gradient(180deg,rgba(5,15,31,.78),rgba(7,20,38,.88)), url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2200&q=90') center/cover fixed", color: '#fff', fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
+      <div style={{ background: 'rgba(4,12,26,.72)', color: '#fff', textShadow: '0 2px 12px rgba(0,0,0,.5)', padding: '9px 22px', textAlign: 'center', fontSize: 12, letterSpacing: '.04em' }}>BUSINESS DOCUMENT & DATA SUPPORT · PROJECT EVERYTHING</div>
       <div style={{ maxWidth: 1120, margin: '0 auto', padding: '0 24px 70px' }}>
         <nav aria-label="Main navigation" style={{ minHeight: 82, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap' }}>
-          <a href="/" style={{ color: '#14243a', textDecoration: 'none', fontWeight: 900, letterSpacing: '.1em' }}>PROJECT EVERYTHING</a>
-          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13 }}><a href="/" style={{ color: '#52637a', textDecoration: 'none' }}>Home</a><a href="/marketplace" style={{ color: '#52637a', textDecoration: 'none' }}>Data marketplace</a></div>
+          <a href="/" style={{ color: '#fff', textDecoration: 'none', fontWeight: 900, textShadow: '0 2px 12px rgba(0,0,0,.65)', letterSpacing: '.1em' }}>PROJECT EVERYTHING</a>
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13 }}><a href="/" style={{ color: '#fff', textDecoration: 'none', fontWeight: 750, textShadow: '0 2px 10px rgba(0,0,0,.7)' }}>Home</a><a href="/marketplace" style={{ color: '#52637a', textDecoration: 'none' }}>Data marketplace</a></div>
         </nav>
-        <section style={{ padding: 'clamp(30px,6vw,68px)', borderRadius: 26, background: 'linear-gradient(120deg,#0b1728,#153454 68%,#12615e)', color: '#fff', boxShadow: '0 24px 65px rgba(13,35,62,.16)' }}>
+        <section style={{ padding: 'clamp(30px,6vw,68px)', borderRadius: 26, background: 'linear-gradient(120deg,rgba(5,17,34,.88),rgba(14,42,72,.78) 68%,rgba(10,70,75,.76))', border: '1px solid rgba(255,255,255,.2)', color: '#fff', boxShadow: '0 24px 65px rgba(0,0,0,.28)', backdropFilter: 'blur(10px)' }}>
           <p style={{ color: '#7be4d5', fontSize: 11, fontWeight: 850, letterSpacing: '.19em' }}>BUSINESS DOCUMENT PROCESSING & DATA CLEANUP</p>
           <h1 style={{ maxWidth: 800, margin: '15px 0', fontSize: 'clamp(2.35rem,6vw,4.6rem)', lineHeight: 1.04, letterSpacing: '-.05em' }}>Bring order to your business information.</h1>
           <p style={{ maxWidth: 740, color: '#d1deeb', fontSize: 17, lineHeight: 1.8 }}>We help organize customer-provided documents, extract agreed information into Excel, and identify missing or inconsistent fields—so your team spends less time sorting and more time moving work forward.</p>
@@ -40,25 +40,25 @@ export default function ForBusinessesPage() {
         </section>
 
         <section style={{ marginTop: 58 }}>
-          <p style={{ color: '#155eef', fontSize: 11, fontWeight: 850, letterSpacing: '.17em' }}>DEFINED DELIVERABLES</p>
+          <p style={{ color: '#8bdfff', fontSize: 11, fontWeight: 850, letterSpacing: '.17em' }}>DEFINED DELIVERABLES</p>
           <h2 style={{ maxWidth: 700, fontSize: 'clamp(1.9rem,4vw,2.8rem)', letterSpacing: '-.04em', margin: '8px 0 24px' }}>Clear outputs. No guesswork.</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 14 }}>
-            {deliverables.map(item => <article key={item.number} style={{ padding: 23, border: '1px solid #e2e8f0', borderRadius: 17, background: '#fff', boxShadow: '0 10px 32px rgba(17,35,61,.04)' }}><span style={{ color: '#155eef', fontSize: 11, fontWeight: 900 }}>{item.number} / OUTPUT</span><h3 style={{ margin: '14px 0 9px', fontSize: 18 }}>{item.title}</h3><p style={{ margin: 0, color: '#6b7b90', lineHeight: 1.7, fontSize: 14 }}>{item.description}</p></article>)}
+            {deliverables.map(item => <article key={item.number} style={{ padding: 23, border: '1px solid rgba(255,255,255,.24)', borderRadius: 17, background: 'rgba(8,22,42,.72)', color: '#fff', boxShadow: '0 10px 32px rgba(0,0,0,.2)', backdropFilter: 'blur(9px)' }}><span style={{ color: '#155eef', fontSize: 11, fontWeight: 900 }}>{item.number} / OUTPUT</span><h3 style={{ margin: '14px 0 9px', fontSize: 18 }}>{item.title}</h3><p style={{ margin: 0, color: '#e0eaf5', lineHeight: 1.7, fontSize: 14 }}>{item.description}</p></article>)}
           </div>
         </section>
 
-        <section id="process" style={{ marginTop: 58, padding: 'clamp(24px,4vw,38px)', borderRadius: 22, background: '#eaf1fc', border: '1px solid #dce6f4' }}>
+        <section id="process" style={{ marginTop: 58, padding: 'clamp(24px,4vw,38px)', borderRadius: 22, background: 'rgba(9,27,49,.76)', border: '1px solid rgba(255,255,255,.22)', color: '#fff', backdropFilter: 'blur(10px)' }}>
           <p style={{ color: '#155eef', fontSize: 11, fontWeight: 850, letterSpacing: '.17em' }}>A CONTROLLED PROCESS</p><h2 style={{ margin: '8px 0 22px', fontSize: 26, letterSpacing: '-.03em' }}>From request to reviewed delivery.</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 16 }}>
-            {[['1. Describe','Tell us the document types, volume, fields, and output you need.'],['2. Review','We review a suitable sample and confirm whether the work fits current capacity.'],['3. Agree','You receive a written scope, quote, and timing for approval.'],['4. Deliver','After approval and payment, we complete the agreed work and provide the workbook and QC summary.']].map(([title, description]) => <article key={title} style={{ padding: 18, borderRadius: 14, background: '#fff' }}><h3 style={{ margin: '0 0 8px', fontSize: 16 }}>{title}</h3><p style={{ margin: 0, color: '#6b7b90', fontSize: 13, lineHeight: 1.7 }}>{description}</p></article>)}
+            {[['1. Describe','Tell us the document types, volume, fields, and output you need.'],['2. Review','We review a suitable sample and confirm whether the work fits current capacity.'],['3. Agree','You receive a written scope, quote, and timing for approval.'],['4. Deliver','After approval and payment, we complete the agreed work and provide the workbook and QC summary.']].map(([title, description]) => <article key={title} style={{ padding: 18, borderRadius: 14, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.16)', color: '#fff' }}><h3 style={{ margin: '0 0 8px', fontSize: 16 }}>{title}</h3><p style={{ margin: 0, color: '#6b7b90', fontSize: 13, lineHeight: 1.7 }}>{description}</p></article>)}
           </div>
         </section>
 
-        <section id="scope" style={{ marginTop: 48, padding: 25, border: '1px solid #f0d9a8', borderRadius: 18, background: '#fffaf0' }}>
-          <h2 style={{ margin: '0 0 13px', fontSize: 20 }}>Scope and important limits</h2><ul style={{ color: '#665b48', lineHeight: 1.85, paddingLeft: 22, margin: 0 }}>{boundaries.map(item => <li key={item}>{item}</li>)}</ul>
+        <section id="scope" style={{ marginTop: 48, padding: 25, border: '1px solid rgba(255,221,157,.35)', borderRadius: 18, background: 'rgba(42,35,22,.78)', border: '1px solid rgba(255,221,157,.35)', color: '#fff', backdropFilter: 'blur(9px)' }}>
+          <h2 style={{ margin: '0 0 13px', fontSize: 20 }}>Scope and important limits</h2><ul style={{ color: '#f5e8ce', lineHeight: 1.85, paddingLeft: 22, margin: 0 }}>{boundaries.map(item => <li key={item}>{item}</li>)}</ul>
         </section>
         <div style={{ marginTop: 54 }}><BuyerInquiryForm /></div>
-        <footer style={{ marginTop: 42, paddingTop: 20, borderTop: '1px solid #e1e7ef', color: '#8290a3', fontSize: 12 }}>Project EVERYTHING · Early-stage business services · All engagements require agreed scope and capacity confirmation.</footer>
+        <footer style={{ marginTop: 42, paddingTop: 20, borderTop: '1px solid rgba(255,255,255,.25)', color: '#e4edf8', textShadow: '0 2px 10px rgba(0,0,0,.65)', fontSize: 12 }}>Project EVERYTHING · Early-stage business services · All engagements require agreed scope and capacity confirmation.</footer>
       </div>
     </main>
   );
