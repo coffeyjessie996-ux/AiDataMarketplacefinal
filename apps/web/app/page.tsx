@@ -26,17 +26,27 @@ export default function HomePage() {
           </div>
         </nav>
 
-        <section style={{ position: 'relative', overflow: 'hidden', marginTop: 22, padding: 'clamp(34px,7vw,82px)', borderRadius: 30, background: 'linear-gradient(120deg,#0b1728 0%,#122a49 58%,#123f55 100%)', color: '#fff', boxShadow: '0 26px 70px rgba(13,35,62,.18)' }}>
-          <div aria-hidden="true" style={{ position: 'absolute', width: 440, height: 440, right: -100, top: -150, borderRadius: '50%', border: '1px solid rgba(116,207,255,.2)', boxShadow: '0 0 0 42px rgba(116,207,255,.035),0 0 0 86px rgba(116,207,255,.025)' }} />
-          <div style={{ position: 'relative', maxWidth: 780 }}>
-            <p style={{ margin: '0 0 18px', color: '#75e2d4', fontSize: 11, fontWeight: 800, letterSpacing: '.2em' }}>FROM INFORMATION OVERLOAD TO BUSINESS CLARITY</p>
-            <h1 style={{ maxWidth: 760, margin: 0, fontSize: 'clamp(2.55rem,6.5vw,5.3rem)', lineHeight: 1.01, letterSpacing: '-.055em', fontWeight: 780 }}>Make your business data work <span style={{ color: '#7be4d5' }}>smarter.</span></h1>
-            <p style={{ maxWidth: 660, margin: '24px 0 30px', color: '#d0dceb', fontSize: 'clamp(1rem,2vw,1.17rem)', lineHeight: 1.8 }}>AI-assisted document organization, spreadsheet extraction, and data quality support—designed to turn scattered business information into structured, usable outputs.</p>
-            <div style={{ display: 'flex', gap: 13, flexWrap: 'wrap' }}>
-              <a href="/for-businesses#buyer-inquiry" style={{ padding: '15px 21px', borderRadius: 11, background: '#70e0d1', color: '#09243a', fontWeight: 800, textDecoration: 'none' }}>Request a project review ↗</a>
-              <a href="#services" style={{ padding: '15px 21px', borderRadius: 11, border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Explore services</a>
+        <section style={{ position: 'relative', overflow: 'hidden', marginTop: 22, minHeight: 530, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,390px),1fr))', alignItems: 'stretch', borderRadius: 28, background: '#0b1b30', color: '#fff', boxShadow: '0 26px 70px rgba(13,35,62,.18)' }}>
+          <div style={{ position: 'relative', zIndex: 2, padding: 'clamp(32px,5.5vw,72px)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+            <p style={{ margin: '0 0 18px', color: '#78dfd0', fontSize: 11, fontWeight: 850, letterSpacing: '.2em' }}>BUSINESS SERVICES · DATA · INTELLIGENCE</p>
+            <h1 style={{ maxWidth: 680, margin: 0, fontSize: 'clamp(2.6rem,5.3vw,4.8rem)', lineHeight: 1.02, letterSpacing: '-.055em', fontWeight: 780 }}>Clarity for business. <span style={{ color: '#78dfd0' }}>Confidence in every detail.</span></h1>
+            <p style={{ maxWidth: 580, margin: '23px 0 28px', color: '#d2deeb', fontSize: 'clamp(1rem,1.8vw,1.14rem)', lineHeight: 1.8 }}>Practical document organization, spreadsheet extraction, and data quality support to help teams turn complex information into structured, useful business outputs.</p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <a href="/for-businesses#buyer-inquiry" style={{ padding: '15px 21px', borderRadius: 10, background: '#76dfd0', color: '#09243a', fontWeight: 850, textDecoration: 'none' }}>Discuss a business project ↗</a>
+              <a href="#services" style={{ padding: '15px 21px', borderRadius: 10, border: '1px solid rgba(255,255,255,.34)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>View our services</a>
             </div>
-            <p style={{ margin: '19px 0 0', color: '#a8bacd', fontSize: 11, lineHeight: 1.6 }}>Every engagement begins with a sample review, confirmed capacity, and an agreed written scope. No payment is taken with an inquiry.</p>
+            <p style={{ margin: '18px 0 0', color: '#a9bbcf', fontSize: 11, lineHeight: 1.6 }}>Every engagement starts with sample review, confirmed capacity, and an agreed written scope.</p>
+          </div>
+          <div style={{ position: 'relative', minHeight: 390, overflow: 'hidden', background: '#dbe5ee' }}>
+            <div role="img" aria-label="Modern glass office towers in a contemporary business district" style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(90deg,rgba(11,27,48,.22),rgba(11,27,48,.02)),url(https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1500&q=85)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            <div style={{ position: 'absolute', left: 22, right: 22, bottom: 22, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ minHeight: 142, borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(255,255,255,.65)', boxShadow: '0 12px 32px rgba(5,20,38,.2)', backgroundImage: 'linear-gradient(0deg,rgba(8,24,42,.25),rgba(8,24,42,.02)),url(https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=700&q=85)', backgroundSize: 'cover', backgroundPosition: 'center' }} role="img" aria-label="Business professionals collaborating around a table" />
+              <div style={{ minHeight: 142, borderRadius: 16, padding: 17, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', background: 'rgba(10,31,52,.91)', color: '#fff', boxShadow: '0 12px 32px rgba(5,20,38,.2)' }}>
+                <span style={{ color: '#78dfd0', fontSize: 10, fontWeight: 850, letterSpacing: '.15em' }}>PROJECT EVERYTHING</span>
+                <strong style={{ marginTop: 8, fontSize: 19, lineHeight: 1.2 }}>Business-minded. Detail-driven.</strong>
+                <span style={{ marginTop: 7, color: '#c4d2e1', fontSize: 11, lineHeight: 1.5 }}>Clear scope. Organized delivery. Human review.</span>
+              </div>
+            </div>
           </div>
         </section>
 
