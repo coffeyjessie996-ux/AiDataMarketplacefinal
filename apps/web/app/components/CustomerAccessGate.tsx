@@ -109,17 +109,19 @@ export default function CustomerAccessGate({ children }: { children: React.React
         >
           <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
             <div>
-              <strong style={{ display: 'block', color: '#f8fafc' }}>AI Companion Factory</strong>
-              <small>Your character. Your companion. Your possibilities.</small>
+              <strong style={{ display: 'block', color: '#f8fafc' }}>Project EVERYTHING</strong>
+              <small>Business document, data preparation, and research support.</small>
             </div>
-            <nav aria-label="Legal and support" style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
-              <a href="/privacy" style={{ color: '#cbd5e1' }}>Privacy Policy</a>
-              <a href="/terms" style={{ color: '#cbd5e1' }}>Terms of Service</a>
+            <nav aria-label="Site navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
+              <a href="/for-businesses" style={{ color: '#cbd5e1' }}>Business services</a>
+              <a href="/marketplace" style={{ color: '#cbd5e1' }}>Data marketplace</a>
+              <a href="/privacy" style={{ color: '#cbd5e1' }}>Privacy</a>
+              <a href="/terms" style={{ color: '#cbd5e1' }}>Terms</a>
               <a href="mailto:coffeyjessie996@gmail.com" style={{ color: '#cbd5e1' }}>Contact</a>
             </nav>
           </div>
           <p style={{ maxWidth: 1180, margin: '14px auto 0', color: '#94a3b8', fontSize: 12 }}>
-            © 2026 AI Companion Factory.
+            © 2026 Project EVERYTHING. Early-stage business services; all engagements require agreed scope and capacity confirmation.
           </p>
         </footer>
       )}
