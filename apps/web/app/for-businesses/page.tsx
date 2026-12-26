@@ -54,7 +54,7 @@ export default function ForBusinessesPage() {
           </div>
         </section>
 
-        <section id="scope" style={{ marginTop: 48, padding: 25, border: '1px solid rgba(255,221,157,.35)', borderRadius: 18, background: 'rgba(42,35,22,.78)', border: '1px solid rgba(255,221,157,.35)', color: '#fff', backdropFilter: 'blur(9px)' }}>
+        <section id="scope" style={{ marginTop: 48, padding: 25, border: '1px solid rgba(255,221,157,.35)', borderRadius: 18, background: 'rgba(42,35,22,.78)', color: '#fff', backdropFilter: 'blur(9px)' }}>
           <h2 style={{ margin: '0 0 13px', fontSize: 20 }}>Scope and important limits</h2><ul style={{ color: '#f5e8ce', lineHeight: 1.85, paddingLeft: 22, margin: 0 }}>{boundaries.map(item => <li key={item}>{item}</li>)}</ul>
         </section>
         <div style={{ marginTop: 54 }}><BuyerInquiryForm /></div>
