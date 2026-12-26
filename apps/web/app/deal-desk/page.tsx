@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 const GATES = [
+  ['IDENTIFIED_PAYER','Identified payer'],
+  ['SIGNED_SCOPE','Customer-approved scope'],
+  ['AGREED_FEE','Agreed fee'],
+  ['ACCEPTANCE_CRITERIA','Acceptance criteria'],
+  ['PAYMENT_STATUS','Payment status'],
   ['OPPORTUNITY_VERIFICATION','Opportunity verification'],
   ['BUYER_DELIVERY_QUALIFICATION','Buyer & delivery qualification'],
   ['COMMERCIAL_APPROVAL','Commercial approval'],
@@ -16,7 +21,7 @@ const GATES = [
 type GateKey = typeof GATES[number][0];
 type Gate = {status:string;ownerName:string;note:string;evidenceReference:string|null;checkedAt:string};
 type FinancialEvent = {id:string;eventType:string;amountCents:number;currency:string;status:string;invoiceNumber:string|null;externalReference:string|null;evidenceReference:string|null;note:string;occurredAt:string;dueAt:string|null};
-type Deal = {id:string;dealCode:string;title:string;buyerName:string;buyerCompany:string|null;buyerContactEmail:string|null;source:string;stage:string;overallStatus:string;deliveryAuthorizedAt:string|null;ownerName:string;createdAt:string;latestGates:Record<string,Gate>;financialEvents:FinancialEvent[]};
+type Deal = {id:string;dealCode:string;title:string;buyerName:string;buyerCompany:string|null;buyerContactEmail:string|null;source:string;stage:string;overallStatus:string;contractValueCents:number|null;currency:string;deliveryAuthorizedAt:string|null;ownerName:string;createdAt:string;latestGates:Record<string,Gate>;financialEvents:FinancialEvent[]};
 type Draft = {status:string;ownerName:string;note:string;evidenceReference:string};
 const money=(cents:number,currency='USD')=>new Intl.NumberFormat(undefined,{style:'currency',currency}).format(cents/100);
 const panel:React.CSSProperties={background:'#111d30',border:'1px solid #2c405a',borderRadius:12,padding:16};
@@ -27,13 +32,13 @@ const headers=()=>{const token=localStorage.getItem('auth_token');if(!token)thro
 
 export default function CommercialDealDesk(){
  const [deals,setDeals]=useState<Deal[]>([]);const [buyerInquiries,setBuyerInquiries]=useState<any[]>([]);const [summary,setSummary]=useState<any>(null);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');
- const [newDeal,setNewDeal]=useState({title:'',buyerName:'',buyerCompany:'',buyerContactEmail:'',source:'MANUAL',ownerName:'',notes:''});
+ const [newDeal,setNewDeal]=useState({title:'Document preparation pilot — $99',buyerName:'',buyerCompany:'',buyerContactEmail:'',source:'SERVICE_PILOT',ownerName:'',notes:'Quote-first service pilot. Confirm exact file/row scope, deliverables, exclusions, timing, and customer acceptance in writing before recording an invoice.' ,quoteAmount:'99.00'});
  const [gateDrafts,setGateDrafts]=useState<Record<string,Draft>>({});
  const [eventDrafts,setEventDrafts]=useState<Record<string,{eventType:string;amount:string;currency:string;invoiceNumber:string;externalReference:string;evidenceReference:string;dueAt:string;note:string}>>({});
  const load=useCallback(async()=>{setLoading(true);setError('');try{const [r,b]=await Promise.all([fetch(API+'/deal-control/deals',{headers:headers(),cache:'no-store'}),fetch(API+'/pipeline/buyer-demand',{headers:headers(),cache:'no-store'})]);const d=await r.json().catch(()=>({}));const bd=await b.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Unable to load deals.');setDeals(d.deals||[]);setSummary(d.summary||null);setBuyerInquiries(b.ok?(bd.inquiries||[]):[]);}catch(e){setError(e instanceof Error?e.message:'Unable to load deals.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
  async function importBuyerLead(leadId:string){setBusy('import-'+leadId);setError('');setNotice('');try{const r=await fetch(API+'/deal-control/deals/import-buyer-lead/'+leadId,{method:'POST',headers:headers(),body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not import buyer lead.');setNotice(d.note);await load();}catch(e){setError(e instanceof Error?e.message:'Could not import buyer lead.');}finally{setBusy('');}}
- async function createDeal(e:React.FormEvent){e.preventDefault();setBusy('new');setError('');setNotice('');try{const r=await fetch(API+'/deal-control/deals',{method:'POST',headers:headers(),body:JSON.stringify(newDeal)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not create deal.');setNewDeal({title:'',buyerName:'',buyerCompany:'',buyerContactEmail:'',source:'MANUAL',ownerName:'',notes:''});setNotice(d.note);await load();}catch(e){setError(e instanceof Error?e.message:'Could not create deal.');}finally{setBusy('');}}
+ async function createDeal(e:React.FormEvent){e.preventDefault();setBusy('new');setError('');setNotice('');try{const r=await fetch(API+'/deal-control/deals',{method:'POST',headers:headers(),body:JSON.stringify({...newDeal,contractValueCents:Math.round(Number(newDeal.quoteAmount)*100)})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Could not create deal.');setNewDeal({title:'Document preparation pilot — $99',buyerName:'',buyerCompany:'',buyerContactEmail:'',source:'SERVICE_PILOT',ownerName:'',notes:'Quote-first service pilot. Confirm exact file/row scope, deliverables, exclusions, timing, and customer acceptance in writing before recording an invoice.',quoteAmount:'99.00'});setNotice(d.note);await load();}catch(e){setError(e instanceof Error?e.message:'Could not create deal.');}finally{setBusy('');}}
  function gateDraft(deal:Deal,key:GateKey):Draft{return gateDrafts[deal.id+'|'+key]||{status:deal.latestGates[key]?.status||'CONDITIONAL',ownerName:deal.latestGates[key]?.ownerName||deal.ownerName,note:'',evidenceReference:''};}
  async function saveGate(deal:Deal,key:GateKey){const d=gateDraft(deal,key);setBusy(deal.id+key);setError('');setNotice('');try{const r=await fetch(API+'/deal-control/deals/'+deal.id+'/gates/'+key,{method:'POST',headers:headers(),body:JSON.stringify(d)});const x=await r.json().catch(()=>({}));if(!r.ok)throw new Error(x.error||'Could not save gate.');setNotice(x.note);await load();}catch(e){setError(e instanceof Error?e.message:'Could not save gate.');}finally{setBusy('');}}
  async function authorize(deal:Deal){setBusy(deal.id+'authorize');setError('');setNotice('');try{const r=await fetch(API+'/deal-control/deals/'+deal.id+'/authorize-delivery',{method:'POST',headers:headers(),body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error((d.error||'Delivery blocked.')+(d.blockedGates?' Missing: '+d.blockedGates.join(', '):''));setNotice(d.note);await load();}catch(e){setError(e instanceof Error?e.message:'Delivery authorization failed.');}finally{setBusy('');}}
@@ -52,6 +57,7 @@ export default function CommercialDealDesk(){
  <label style={muted}>Buyer company<input style={input} value={newDeal.buyerCompany} onChange={e=>setNewDeal({...newDeal,buyerCompany:e.target.value})}/></label>
  <label style={muted}>Buyer email<input type="email" style={input} value={newDeal.buyerContactEmail} onChange={e=>setNewDeal({...newDeal,buyerContactEmail:e.target.value})}/></label>
  <label style={muted}>Source<input style={input} value={newDeal.source} onChange={e=>setNewDeal({...newDeal,source:e.target.value})}/></label>
+ <label style={muted}>Quoted amount (USD)<input required type="number" min="1" step="0.01" style={input} value={newDeal.quoteAmount} onChange={e=>setNewDeal({...newDeal,quoteAmount:e.target.value})}/></label>
  <label style={muted}>Owner<input style={input} placeholder="Assigned owner" value={newDeal.ownerName} onChange={e=>setNewDeal({...newDeal,ownerName:e.target.value})}/></label>
  <label style={{...muted,gridColumn:'1/-1'}}>Notes<textarea style={input} rows={2} value={newDeal.notes} onChange={e=>setNewDeal({...newDeal,notes:e.target.value})}/></label>
  <button style={button} disabled={busy==='new'}>{busy==='new'?'Creating…':'Create deal'}</button></form></section>
