@@ -69,7 +69,9 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     const source = typeof req.body?.source === 'string' ? req.body.source.trim().slice(0, 80) : 'MANUAL';
     const ownerName = typeof req.body?.ownerName === 'string' && req.body.ownerName.trim() ? req.body.ownerName.trim().slice(0, 120) : user.name;
     const orderId = typeof req.body?.orderId === 'string' && req.body.orderId.trim() ? req.body.orderId.trim().slice(0, 120) : null;
+    const contractValueCents = req.body?.contractValueCents == null || req.body.contractValueCents === '' ? null : Number(req.body.contractValueCents);
     if (title.length < 4 || (!orderId && buyerName.length < 2)) return res.status(400).json({ error: 'Opportunity title and either a linked order or buyer name are required.' });
+    if (contractValueCents !== null && (!Number.isSafeInteger(contractValueCents) || contractValueCents < 100)) return res.status(400).json({ error: 'Quote amount must be at least $1.00.' });
     if (buyerContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerContactEmail)) return res.status(400).json({ error: 'Enter a valid buyer contact email.' });
     try {
       const linkedOrder = orderId ? await prisma.order.findUnique({ where: { id: orderId }, include: { buyer: { select: { name: true, email: true } } } }) : null;
@@ -81,7 +83,7 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
           dealCode: 'PE-' + new Date().getUTCFullYear() + '-' + randomUUID().slice(0, 8).toUpperCase(),
           title, buyerName: linkedOrder?.buyer.name ?? buyerName, buyerCompany,
           buyerContactEmail: linkedOrder?.buyer.email ?? buyerContactEmail,
-          orderId, contractValueCents: linkedOrder?.totalCents ?? null, currency: linkedOrder?.currency ?? 'USD',
+          orderId, contractValueCents: linkedOrder?.totalCents ?? contractValueCents, currency: linkedOrder?.currency ?? 'USD',
           source, ownerName,
           createdByUserId: user.id,
           notes: typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 2000) : '',
@@ -160,10 +162,19 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
       if (!deal) return res.status(404).json({ error: 'Deal not found.' });
       if (status === 'PASS' && PRE_DELIVERY_GATES.includes(gateKey as typeof PRE_DELIVERY_GATES[number])) {
         const releaseDeal = await prisma.dealControlRecord.findUnique({ where: { id: dealId }, include: { order: { include: { buyer: { select: { name: true, email: true } } } } } });
-        if (!releaseDeal?.order) return res.status(409).json({ error: 'Link this deal to its buyer order before passing release gates.' });
-        if (gateKey === 'IDENTIFIED_PAYER' && (releaseDeal.buyerName.trim().toLowerCase() !== releaseDeal.order.buyer.name.trim().toLowerCase() || (releaseDeal.buyerContactEmail || '').trim().toLowerCase() !== releaseDeal.order.buyer.email.trim().toLowerCase())) return res.status(409).json({ error: 'Identified payer must match the buyer account attached to the order.' });
-        if (gateKey === 'AGREED_FEE' && (releaseDeal.contractValueCents !== releaseDeal.order.totalCents || releaseDeal.currency.toUpperCase() !== releaseDeal.order.currency.toUpperCase())) return res.status(409).json({ error: 'Agreed fee and currency must exactly match the linked order.' });
-        if (gateKey === 'PAYMENT_STATUS' && releaseDeal.order.status !== 'PAID') return res.status(409).json({ error: 'Payment Status cannot pass until the linked order is confirmed PAID by the payment workflow.' });
+        if (releaseDeal?.source === 'SERVICE_PILOT') {
+          if (gateKey === 'IDENTIFIED_PAYER' && (!releaseDeal.buyerName.trim() || !releaseDeal.buyerContactEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(releaseDeal.buyerContactEmail))) return res.status(409).json({ error: 'Identified payer requires a named buyer and valid business email.' });
+          if (gateKey === 'AGREED_FEE' && (!releaseDeal.contractValueCents || releaseDeal.contractValueCents < 100)) return res.status(409).json({ error: 'Set a valid quote amount before passing the agreed-fee gate.' });
+          if (gateKey === 'PAYMENT_STATUS') {
+            const verified = await prisma.dealControlFinancialEvent.findFirst({ where: { dealId, eventType: 'PAYMENT_RECEIVED', status: 'VERIFIED', amountCents: releaseDeal.contractValueCents ?? -1, currency: releaseDeal.currency } });
+            if (!verified) return res.status(409).json({ error: 'Payment Status cannot pass until a receipt matching the agreed quote is independently verified.' });
+          }
+        } else {
+          if (!releaseDeal?.order) return res.status(409).json({ error: 'Link this deal to its buyer order before passing release gates.' });
+          if (gateKey === 'IDENTIFIED_PAYER' && (releaseDeal.buyerName.trim().toLowerCase() !== releaseDeal.order.buyer.name.trim().toLowerCase() || (releaseDeal.buyerContactEmail || '').trim().toLowerCase() !== releaseDeal.order.buyer.email.trim().toLowerCase())) return res.status(409).json({ error: 'Identified payer must match the buyer account attached to the order.' });
+          if (gateKey === 'AGREED_FEE' && (releaseDeal.contractValueCents !== releaseDeal.order.totalCents || releaseDeal.currency.toUpperCase() !== releaseDeal.order.currency.toUpperCase())) return res.status(409).json({ error: 'Agreed fee and currency must exactly match the linked order.' });
+          if (gateKey === 'PAYMENT_STATUS' && releaseDeal.order.status !== 'PAID') return res.status(409).json({ error: 'Payment Status cannot pass until the linked order is confirmed PAID by the payment workflow.' });
+        }
       }
       const check = await prisma.dealControlGateCheck.create({
         data: { dealId, gateKey, status, ownerName, note, evidenceReference: evidenceReference || null, checkedByUserId: user.id },
@@ -187,7 +198,11 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
       if (!deal) return res.status(404).json({ error: 'Deal not found.' });
       const latest = latestGateMap(deal.gates);
       const missing: string[] = PRE_DELIVERY_GATES.filter(key => latest[key]?.status !== 'PASS' || (latest[key]?.note || '').trim().length < 12 || (latest[key]?.evidenceReference || '').trim().length < 6);
-      if (!deal.order) missing.push('ORDER_LINK_REQUIRED');
+      if (deal.source === 'SERVICE_PILOT') {
+        const verified = await prisma.dealControlFinancialEvent.findFirst({ where: { dealId: deal.id, eventType: 'PAYMENT_RECEIVED', status: 'VERIFIED', amountCents: deal.contractValueCents ?? -1, currency: deal.currency } });
+        if (!deal.contractValueCents || deal.contractValueCents < 100) missing.push('VALID_QUOTE_REQUIRED');
+        if (!verified) missing.push('PAYMENT_NOT_CONFIRMED');
+      } else if (!deal.order) missing.push('ORDER_LINK_REQUIRED');
       else {
         if (deal.order.status !== 'PAID') missing.push('PAYMENT_NOT_CONFIRMED');
         if (deal.contractValueCents !== deal.order.totalCents || deal.currency.toUpperCase() !== deal.order.currency.toUpperCase()) missing.push('ORDER_FEE_MISMATCH');
@@ -216,8 +231,20 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     if (eventType === 'INVOICE_ISSUED' && (!invoiceNumber || !dueAt || Number.isNaN(dueAt.getTime()) || !evidenceReference)) return res.status(400).json({ error: 'An invoice number, due date, and invoice evidence reference are required.' });
     if (eventType === 'PAYMENT_RECEIVED' && (!externalReference || !evidenceReference)) return res.status(400).json({ error: 'Payment reference and evidence are required before payment can be verified.' });
     try {
-      const deal = await prisma.dealControlRecord.findUnique({ where: { id: dealId }, select: { id: true } });
+      const deal = await prisma.dealControlRecord.findUnique({ where: { id: dealId }, include: { gates: true, financialEvents: true } });
       if (!deal) return res.status(404).json({ error: 'Deal not found.' });
+      if (deal.source === 'SERVICE_PILOT') {
+        if (eventType === 'INVOICE_ISSUED') {
+          const latest = latestGateMap(deal.gates);
+          if (latest.SIGNED_SCOPE?.status !== 'PASS' || latest.AGREED_FEE?.status !== 'PASS') return res.status(409).json({ error: 'Record customer-approved scope and agreed fee before recording an invoice.' });
+          if (amountCents !== deal.contractValueCents || currency !== deal.currency.toUpperCase()) return res.status(409).json({ error: 'Invoice amount and currency must match the accepted quote.' });
+        }
+        if (eventType === 'PAYMENT_RECEIVED') {
+          const invoice = deal.financialEvents.find(e => e.eventType === 'INVOICE_ISSUED');
+          if (!invoice) return res.status(409).json({ error: 'Record the invoice after customer scope and fee acceptance before recording payment.' });
+          if (amountCents !== invoice.amountCents || currency !== invoice.currency.toUpperCase()) return res.status(409).json({ error: 'Payment amount and currency must match the recorded invoice.' });
+        }
+      }
       const event = await prisma.dealControlFinancialEvent.create({
         data: {
           dealId, eventType, amountCents, currency,
