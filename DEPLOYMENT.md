@@ -38,3 +38,16 @@ Use `migrate deploy`, not `migrate dev`, for production.
 - The scraper uses standard `fetch` so the API does not require a browser runtime.
 - Stripe payout functions are still simulated; connect a real payout flow before accepting real money.
 - Replace the seeded demo credentials before production use.
+
+## 5. Cloudflare Workers frontend
+The Next.js frontend is configured for Cloudflare Workers using the OpenNext adapter. The Express/Prisma API remains a separate service; Workers does not run this API as-is.
+
+1. In Cloudflare, create a Worker and connect the GitHub repository `coffeyjessie996-ux/AiDataMarketplacefinal`.
+2. Set the repository root as the build root and use `pnpm --filter @ai-data-marketplace/web deploy:cloudflare` as the build/deploy command. Install dependencies from the repository root with `pnpm install --frozen-lockfile`.
+3. Configure `NEXT_PUBLIC_API_URL` as a build environment variable with the public URL of the separately deployed API (for example, `https://api.example.com`). This value is embedded in the frontend bundle.
+4. On the API host, set `FRONTEND_URL` to the Cloudflare Worker URL so the API permits browser requests from the frontend.
+5. Add any other required frontend environment variables in the Cloudflare Worker settings before deployment. Keep secrets in Cloudflare's secret settings, not in this repository.
+
+The Cloudflare build command skips the Next.js build-time lint step; run `pnpm --filter @ai-data-marketplace/web lint` separately.
+
+For local production-preview testing, run `pnpm --filter @ai-data-marketplace/web preview:cloudflare` from the repository root.

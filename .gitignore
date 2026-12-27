@@ -2,6 +2,9 @@
 
 node_modules
 .next
+.open-next
+.wrangler
+worker-configuration.d.ts
 .env
 .env.local
 .env.development.local
