@@ -13,7 +13,8 @@ CREATE TABLE "BlockchainNodeObservation" (
   CONSTRAINT "BlockchainNodeObservation_pkey" PRIMARY KEY ("id")
 );
 CREATE INDEX "BlockchainNodeObservation_chain_provider_observedAt_idx"
-  ON "BlockchainNodeObservation"("chain", "provider", "observedAt");
+  ON public."BlockchainNodeObservation"("chain", "provider", "observedAt");
 CREATE INDEX "BlockchainNodeObservation_eventType_observedAt_idx"
-  ON "BlockchainNodeObservation"("eventType", "observedAt");
+  ON public."BlockchainNodeObservation"("eventType", "observedAt");
+ALTER TABLE public."BlockchainNodeObservation" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public."BlockchainNodeObservation" FROM PUBLIC, anon, authenticated;
