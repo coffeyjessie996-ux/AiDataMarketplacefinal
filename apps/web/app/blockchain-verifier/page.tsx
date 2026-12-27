@@ -156,7 +156,7 @@ export default function BlockchainVerifierPage() {
             <h2 className="text-xl font-bold">Verification evidence history</h2>
             <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{history.length} recent records</span>
           </div>
-          {history.length === 0 ? <p className="mt-3 text-sm text-slate-500">No saved verifications in this session's loaded history. Run a verification to create the first record.</p> : <div className="mt-4 space-y-3">{history.map(record => <div key={record.id} className="rounded-xl border border-slate-200 p-3">
+          {history.length === 0 ? <p className="mt-3 text-sm text-slate-500">No saved verifications in the current account&apos;s saved history. Run a verification to create the first record.</p> : <div className="mt-4 space-y-3">{history.map(record => <div key={record.id} className="rounded-xl border border-slate-200 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold capitalize">{record.chain} · {record.state.replaceAll('_', ' ')}</p><p className="text-xs text-slate-500">{new Date(record.createdAt).toLocaleString()}</p></div>
             <p className="mt-1 break-all font-mono text-xs text-slate-600">{record.transactionHash}</p>
             <p className="mt-2 break-all font-mono text-[11px] text-slate-500">SHA-256: {record.evidenceDigest}</p>
