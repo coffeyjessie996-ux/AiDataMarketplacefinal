@@ -71,8 +71,8 @@ async function verifyBitcoin(txid: string) {
   ];
   const observations = await Promise.allSettled(providers.map(async provider => {
     const [tx, status, tip] = await Promise.all([
-      readJson(new URL('/tx/' + encodeURIComponent(txid), provider.base).toString()),
-      readJson(new URL('/tx/' + encodeURIComponent(txid) + '/status', provider.base).toString()),
+      readJson(new URL('tx/' + encodeURIComponent(txid) + '/', provider.base).toString()),
+      readJson(new URL('tx/' + encodeURIComponent(txid) + '/status', provider.base).toString()),
       readJson(provider.base + '/blocks/tip/height'),
     ]);
     const confirmed = status.confirmed === true && Number.isInteger(status.block_height);
