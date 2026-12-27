@@ -44,7 +44,7 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Validate evidence migration on isolated PostgreSQL
+      - name: Validate evidence migrations on isolated PostgreSQL
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/verifier_test
         run: |
@@ -69,8 +69,14 @@ jobs:
                   AND indexname <> 'BlockchainVerification_pkey') <> 3 THEN
               RAISE EXCEPTION 'Expected exactly three BlockchainVerification indexes';
             END IF;
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainVerification"'::regclass)
+               OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainNodeObservation"'::regclass) THEN
+              RAISE EXCEPTION 'RLS must be enabled on both evidence tables';
+            END IF;
             IF has_table_privilege('anon', '"public"."BlockchainVerification"', 'SELECT')
-               OR has_table_privilege('authenticated', '"public"."BlockchainVerification"', 'SELECT') THEN
+               OR has_table_privilege('authenticated', '"public"."BlockchainVerification"', 'SELECT')
+               OR has_table_privilege('anon', '"public"."BlockchainNodeObservation"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainNodeObservation"', 'SELECT') THEN
               RAISE EXCEPTION 'Public roles unexpectedly have SELECT access';
             END IF;
           END $$;
