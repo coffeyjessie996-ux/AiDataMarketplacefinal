@@ -8,8 +8,8 @@ const migration = readFileSync(new URL('../prisma/migrations/20261226190000_bloc
 const page = readFileSync(new URL('../../web/app/blockchain-verifier/page.tsx', import.meta.url), 'utf8');
 
 test('blockchain verification is authenticated and persists append-only evidence', () => {
-  assert.match(route, /router\.post\('\\/verify', auth/);
-  assert.match(route, /router\.get\('\\/history', auth/);
+  assert.ok(route.includes("router.post('/verify', auth"));
+  assert.ok(route.includes("router.get('/history', auth"));
   assert.match(route, /prisma\.blockchainVerification\.create/);
   assert.match(route, /prisma\.blockchainVerification\.findMany/);
   assert.match(schema, /model BlockchainVerification/);
