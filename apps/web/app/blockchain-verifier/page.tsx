@@ -72,7 +72,7 @@ export default function BlockchainVerifierPage() {
           {[
             ['Network Observer', 'Fetches transaction and block data'],
             ['Independent Check', 'Reserved for a second RPC source'],
-            ['Evidence Recorder', 'Creates a SHA-256 evidence fingerprint'],
+            ['Evidence Fingerprint', 'Creates a SHA-256 response fingerprint'],
           ].map(([name, detail]) => <div key={name} className={panel}><p className="font-bold">{name}</p><p className="mt-1 text-sm text-slate-500">{detail}</p><span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{name === 'Independent Check' ? 'Not yet configured' : 'Available'}</span></div>)}
         </div>
 
@@ -118,13 +118,13 @@ export default function BlockchainVerifierPage() {
             <h3 className="mt-5 font-bold">Risk and verification limitations</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{result.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>
             <p className="mt-4 text-sm font-semibold text-rose-700">Payment release: disabled. This verifier never authorizes or executes a transfer.</p>
-            <p className="mt-4 text-xs text-slate-500">Evidence fingerprint (SHA-256)</p>
+            <p className="mt-4 text-xs text-slate-500">Response fingerprint (SHA-256)</p>
             <p className="mt-1 break-all font-mono text-xs text-slate-700">{result.evidenceDigest}</p>
             <p className="mt-4 text-xs leading-5 text-slate-500">{result.disclaimer}</p>
           </div>
         </section>}
 
-        <p className="mt-6 text-xs leading-5 text-slate-500">Important: this initial release uses one public data provider per network. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
+        <p className="mt-6 text-xs leading-5 text-slate-500">Important: this initial release uses one public data provider per network. Evidence is displayed in this session and is not yet saved to the database. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
       </div>
     </main>
   );
