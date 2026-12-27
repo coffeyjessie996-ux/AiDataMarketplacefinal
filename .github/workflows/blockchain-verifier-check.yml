@@ -1,0 +1,38 @@
+name: Blockchain verifier branch checks
+
+on:
+  push:
+    branches:
+      - feature/blockchain-transaction-verifier
+    paths:
+      - "apps/api/**"
+      - "apps/web/app/blockchain-verifier/**"
+      - ".github/workflows/blockchain-verifier-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verifier-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run API tests
+        run: pnpm --filter @ai-data-marketplace/api test
+      - name: Build API
+        run: pnpm --filter @ai-data-marketplace/api build
+      - name: Build web application
+        run: pnpm --filter @ai-data-marketplace/web build
