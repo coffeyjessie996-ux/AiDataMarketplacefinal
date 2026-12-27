@@ -21,7 +21,11 @@ type Verification = {
   observedAt: string;
   evidenceDigest: string;
   disclaimer: string;
+  evidenceRecordId: string;
+  evidenceRecordedAt: string;
 };
+
+type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -29,6 +33,7 @@ export default function BlockchainVerifierPage() {
   const [result, setResult] = useState<Verification | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState<HistoryRecord[]>([]);
 
   async function verify() {
     setLoading(true);
@@ -45,6 +50,11 @@ export default function BlockchainVerifierPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Verification failed.');
       setResult(data);
+      const historyResponse = await fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+      if (historyResponse.ok) {
+        const historyData = await historyResponse.json();
+        setHistory(Array.isArray(historyData.records) ? historyData.records : []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
@@ -118,11 +128,25 @@ export default function BlockchainVerifierPage() {
             <h3 className="mt-5 font-bold">Risk and verification limitations</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{result.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>
             <p className="mt-4 text-sm font-semibold text-rose-700">Payment release: disabled. This verifier never authorizes or executes a transfer.</p>
+            <p className="mt-4 text-xs text-slate-500">Permanent evidence record · {result.evidenceRecordId} · saved {new Date(result.evidenceRecordedAt).toLocaleString()}</p>
             <p className="mt-4 text-xs text-slate-500">Response fingerprint (SHA-256)</p>
             <p className="mt-1 break-all font-mono text-xs text-slate-700">{result.evidenceDigest}</p>
             <p className="mt-4 text-xs leading-5 text-slate-500">{result.disclaimer}</p>
           </div>
         </section>}
+
+        <section className={panel + ' mt-5'}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">Verification evidence history</h2>
+            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{history.length} recent records</span>
+          </div>
+          {history.length === 0 ? <p className="mt-3 text-sm text-slate-500">No saved verifications in this session's loaded history. Run a verification to create the first record.</p> : <div className="mt-4 space-y-3">{history.map(record => <div key={record.id} className="rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold capitalize">{record.chain} · {record.state.replaceAll('_', ' ')}</p><p className="text-xs text-slate-500">{new Date(record.createdAt).toLocaleString()}</p></div>
+            <p className="mt-1 break-all font-mono text-xs text-slate-600">{record.transactionHash}</p>
+            <p className="mt-2 break-all font-mono text-[11px] text-slate-500">SHA-256: {record.evidenceDigest}</p>
+          </div>)}</div>}
+          <p className="mt-3 text-xs text-slate-500">History is scoped to the signed-in account. Records are append-only through this feature; no edit or delete route is exposed.</p>
+        </section>
 
         <p className="mt-6 text-xs leading-5 text-slate-500">Important: this initial release uses one public data provider per network. Evidence is displayed in this session and is not yet saved to the database. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
       </div>
