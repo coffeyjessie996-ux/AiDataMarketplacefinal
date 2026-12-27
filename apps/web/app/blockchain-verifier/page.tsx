@@ -27,7 +27,7 @@ type Verification = {
 };
 
 type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
-type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
+type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };\ntype MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; blockHeight?: string; blockHash?: string; eventType?: string };\ntype NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; limitations: string; paymentReleaseEligible: false };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -37,7 +37,7 @@ export default function BlockchainVerifierPage() {
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [nodes, setNodes] = useState<NodeStatus[]>([]);
-  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);
+  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);\n  const [networkMonitor, setNetworkMonitor] = useState<NetworkMonitor | null>(null);\n  const [monitorLoading, setMonitorLoading] = useState(false);\n  const [monitorError, setMonitorError] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -46,13 +46,13 @@ export default function BlockchainVerifierPage() {
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.nodes)) { setNodes(data.nodes); setNodeSummary(data.summary); } })
       .catch(() => undefined);
-    void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+    void refreshNetworkMonitor(token);\n    void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.records)) setHistory(data.records); })
       .catch(() => undefined);
   }, []);
 
-  async function verify() {
+  async function refreshNetworkMonitor(existingToken?: string) {\n    setMonitorLoading(true);\n    setMonitorError('');\n    try {\n      const token = existingToken || localStorage.getItem('auth_token');\n      if (!token) throw new Error('Please sign in first.');\n      const response = await fetch(API + '/blockchain/network/monitor', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });\n      const data = await response.json().catch(() => ({}));\n      if (!response.ok) throw new Error(data.error || 'Network monitor is temporarily unavailable.');\n      setNetworkMonitor(data);\n    } catch (err) {\n      setMonitorError(err instanceof Error ? err.message : 'Network monitor failed.');\n    } finally {\n      setMonitorLoading(false);\n    }\n  }\n\n  async function verify() {
     setLoading(true);
     setError('');
     setResult(null);
@@ -114,6 +114,19 @@ export default function BlockchainVerifierPage() {
           </div>)}</div>}
           {nodeSummary?.missingChains?.length ? <p className="mt-3 text-xs text-amber-800">No managed endpoint configured for: {nodeSummary.missingChains.join(', ')}.</p> : null}
           <p className="mt-3 text-xs text-slate-500">Reachability is not proof of node ownership or independent consensus. A true Ethereum self-hosted setup needs execution and consensus clients; Bitcoin Core and Solana validator RPC require separately operated infrastructure.</p>
+        </section>
+        <section className={panel + " mb-5"}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-xl font-bold">Network tip monitor</h2><p className="mt-1 text-sm text-slate-500">Compare current block and slot observations across available providers.</p></div>
+            <button onClick={() => void refreshNetworkMonitor()} disabled={monitorLoading} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{monitorLoading ? "Checking…" : "Refresh network tips"}</button>
+          </div>
+          {monitorError && <p role="alert" className="mt-3 text-sm text-rose-700">{monitorError}</p>}
+          {networkMonitor ? <>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">{networkMonitor.chains.map(item => <div key={item.chain} className="rounded-xl border border-slate-200 p-3"><p className="font-bold uppercase">{item.chain}</p><p className="mt-1 text-sm capitalize text-slate-600">{item.status.replaceAll("_", " ")}</p><p className="mt-1 text-xs text-slate-500">{item.providerCount} provider(s) responded</p></div>)}</div>
+            <div className="mt-4 space-y-2">{networkMonitor.observations.map(item => <div key={item.chain + item.provider} className="rounded-lg bg-slate-50 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{item.provider} · {item.chain.toUpperCase()}</p><span className="text-xs font-semibold capitalize">{item.status === "observed" ? (item.eventType || "tip observed").replaceAll("_", " ").toLowerCase() : "unavailable"}</span></div>{item.blockHeight && <p className="mt-1 text-xs text-slate-600">Height / slot {item.blockHeight} · {item.blockHash?.slice(0, 20)}…</p>}</div>)}</div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">{networkMonitor.limitations} Payment release remains disabled.</p>
+            <p className="mt-2 text-xs text-slate-400">Last checked {new Date(networkMonitor.observedAt).toLocaleString()}</p>
+          </> : !monitorLoading && <p className="mt-3 text-sm text-slate-500">Sign in and refresh to compare current chain tips.</p>}
         </section>
         <section className={panel}>
           <h2 className="text-xl font-bold">Verify a transaction</h2>
