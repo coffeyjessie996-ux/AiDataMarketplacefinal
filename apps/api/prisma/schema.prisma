@@ -1241,3 +1241,21 @@ model BlockchainVerification {
   @@index([actorUserId, createdAt])
   @@index([state, createdAt])
 }
+
+
+model BlockchainNodeObservation {
+  id                   String   @id @default(cuid())
+  chain                String
+  provider             String
+  endpointHost         String
+  blockHeight          BigInt
+  blockHash            String
+  parentHash           String?
+  eventType            String   @default("TIP_OBSERVED")
+  previousBlockHeight  BigInt?
+  previousBlockHash    String?
+  observedAt           DateTime @default(now())
+
+  @@index([chain, provider, observedAt])
+  @@index([eventType, observedAt])
+}
