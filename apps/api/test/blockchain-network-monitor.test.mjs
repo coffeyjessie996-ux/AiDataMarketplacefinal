@@ -102,3 +102,53 @@ test('network monitor flags a same-height block replacement', async t => {
   assert.equal(inserted.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
   assert.equal(data.recentEvents.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
 });
+
+
+test('network monitor reports database history outages separately from live provider availability', async t => {
+  delete process.env.ETHEREUM_RPC_URL;
+  delete process.env.ETHEREUM_RPC_URL_SECONDARY;
+  delete process.env.SOLANA_RPC_URL;
+  delete process.env.SOLANA_RPC_URL_SECONDARY;
+  const prisma = {
+    blockchainNodeObservation: {
+      findFirst: async () => { throw new Error('database unavailable'); },
+      findMany: async () => { throw new Error('database unavailable'); },
+      create: async () => { throw new Error('database unavailable'); },
+    },
+  };
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url.startsWith('http://127.0.0.1:')) return originalFetch(input, init);
+    if (url.endsWith('/blocks/tip/height')) return response('900');
+    if (url.includes('/block-height/')) return response('a'.repeat(64));
+    const body = JSON.parse(init.body);
+    if (body.method === 'eth_getBlockByNumber') return response(JSON.stringify({ result: { number: '0x64', hash: '0x' + 'c'.repeat(64), parentHash: '0x' + 'd'.repeat(64) } }));
+    if (body.method === 'getSlot') return response(JSON.stringify({ result: 123 }));
+    if (body.method === 'getBlock') return response(JSON.stringify({ result: { blockhash: 'sol-finalized-hash' } }));
+    throw new Error('Unexpected RPC method');
+  };
+  const app = express();
+  const auth = (req, _res, next) => { req.user = { id: 'admin-1' }; next(); };
+  app.use('/blockchain', createBlockchainNodeManagerRouter(auth, prisma));
+  const server = createServer(app);
+  server.listen(0);
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+    Object.assign(process.env, savedEnv);
+    server.close();
+    await once(server, 'close').catch(() => {});
+  });
+  const res = await fetch(base + '/blockchain/network/monitor');
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.chains.find(c => c.chain === 'bitcoin').status, 'single_provider_observation');
+  assert.equal(data.observations.find(o => o.provider === 'mempool.space').status, 'observed');
+  assert.equal(data.observations.find(o => o.provider === 'mempool.space').persistenceStatus, 'unavailable');
+  assert.equal(data.historyStatus, 'unavailable');
+  assert.equal(data.evidencePersistence, 'degraded');
+  assert.deepEqual(data.recentEvents, []);
+  assert.equal(data.paymentReleaseEligible, false);
+});
