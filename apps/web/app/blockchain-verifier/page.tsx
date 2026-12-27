@@ -28,9 +28,9 @@ type Verification = {
 
 type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
 type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
-type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; blockHeight?: string; blockHash?: string; eventType?: string };
+type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; persistenceStatus?: 'saved' | 'unavailable' | 'not_attempted'; blockHeight?: string; blockHash?: string; eventType?: string };
 type MonitorEvent = { id: string; chain: string; provider: string; endpointHost: string; blockHeight: string; blockHash: string; parentHash: string | null; eventType: string; previousBlockHeight: string | null; previousBlockHash: string | null; observedAt: string };
-type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; recentEvents: MonitorEvent[]; limitations: string; paymentReleaseEligible: false };
+type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; historyStatus: 'available' | 'unavailable'; evidencePersistence: 'available' | 'degraded'; recentEvents: MonitorEvent[]; limitations: string; paymentReleaseEligible: false };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -153,6 +153,8 @@ export default function BlockchainVerifierPage() {
               <p className="mt-1 text-xs text-slate-500">Latest 40 successful provider observations saved by the monitor. Possible tip replacements are signals for review, not confirmed reorg determinations.</p>
               {networkMonitor.recentEvents.length === 0 ? <p className="mt-3 text-sm text-slate-500">No saved network observations yet.</p> : <div className="mt-3 max-h-80 space-y-2 overflow-y-auto">{networkMonitor.recentEvents.map(event => <div key={event.id} className="rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{event.chain.toUpperCase()} · {event.provider}</p><span className={"text-xs font-semibold " + (event.eventType === "TIP_OBSERVED" ? "text-slate-500" : "text-amber-700")}>{event.eventType.replaceAll("_", " ").toLowerCase()}</span></div><p className="mt-1 text-xs text-slate-600">Height / slot {event.blockHeight} · {event.blockHash.slice(0, 20)}…</p><p className="mt-1 text-xs text-slate-400">{new Date(event.observedAt).toLocaleString()} · {event.endpointHost}</p></div>)}</div>}
             </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold"><span className={"rounded-full px-2.5 py-1 " + (networkMonitor.evidencePersistence === "available" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800")}>Evidence storage: {networkMonitor.evidencePersistence}</span><span className={"rounded-full px-2.5 py-1 " + (networkMonitor.historyStatus === "available" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800")}>History: {networkMonitor.historyStatus}</span></div>
+            {networkMonitor.observations.some(item => item.status === "observed" && item.persistenceStatus !== "saved") && <p role="status" className="mt-2 text-sm text-amber-800">One or more live provider results could not be saved. Treat these as temporary observations, not durable evidence.</p>}
             <p className="mt-3 text-xs leading-5 text-slate-500">{networkMonitor.limitations} Payment release remains disabled.</p>
             <p className="mt-2 text-xs text-slate-400">Last checked {new Date(networkMonitor.observedAt).toLocaleString()}</p>
           </> : !monitorLoading && <p className="mt-3 text-sm text-slate-500">Sign in and refresh to compare current chain tips.</p>}
