@@ -45,7 +45,7 @@ async function readJson(rawUrl: string, init?: RequestInit) {
   // Only fixed public providers or explicitly configured server-side RPC endpoints
   // may be contacted. User transaction IDs are encoded as path segments below.
   const url = trustedProviderUrl(rawUrl);
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+  const response = await fetch(url.toString(), { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
   if (!response.ok) throw new Error('The network data provider returned HTTP ' + response.status + '.');
   return response.json() as Promise<any>;
 }
