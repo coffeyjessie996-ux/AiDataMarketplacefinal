@@ -61,7 +61,8 @@ jobs:
             END IF;
             IF (SELECT count(*) FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename = 'BlockchainVerification'\n                  AND indexname <> 'BlockchainVerification_pkey') <> 3 THEN
+                  AND tablename = 'BlockchainVerification'
+                  AND indexname <> 'BlockchainVerification_pkey') <> 3 THEN
               RAISE EXCEPTION 'Expected exactly three BlockchainVerification indexes';
             END IF;
             IF has_table_privilege('anon', '"public"."BlockchainVerification"', 'SELECT')
