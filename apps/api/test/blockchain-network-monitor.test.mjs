@@ -18,6 +18,7 @@ test('network monitor records independent tips and flags provider disagreement',
   const prisma = {
     blockchainNodeObservation: {
       findFirst: async () => null,
+      findMany: async () => inserted.map((item, index) => ({ id: String(index), ...item, observedAt: new Date() })),
       create: async ({ data }) => { inserted.push(data); return data; },
     },
   };
@@ -54,6 +55,7 @@ test('network monitor records independent tips and flags provider disagreement',
   assert.equal(data.chains.find(c => c.chain === 'ethereum').status, 'single_provider_observation');
   assert.equal(data.chains.find(c => c.chain === 'solana').status, 'single_provider_observation');
   assert.equal(inserted.length, 4);
+  assert.equal(data.recentEvents.length, 4);
   assert.equal(inserted.find(item => item.provider === 'mempool.space').chain, 'bitcoin');
 });
 
@@ -66,6 +68,7 @@ test('network monitor flags a same-height block replacement', async t => {
   const prisma = {
     blockchainNodeObservation: {
       findFirst: async ({ where }) => where.provider === 'mempool.space' ? { blockHeight: BigInt(900), blockHash: 'f'.repeat(64) } : null,
+      findMany: async () => inserted.map((item, index) => ({ id: String(index), ...item, observedAt: new Date() })),
       create: async ({ data }) => { inserted.push(data); return data; },
     },
   };
@@ -97,4 +100,5 @@ test('network monitor flags a same-height block replacement', async t => {
   const data = await (await fetch(base + '/blockchain/network/monitor')).json();
   assert.equal(data.observations.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
   assert.equal(inserted.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
+  assert.equal(data.recentEvents.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
 });
