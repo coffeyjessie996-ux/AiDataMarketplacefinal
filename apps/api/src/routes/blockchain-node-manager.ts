@@ -147,30 +147,44 @@ export function createBlockchainNodeManagerRouter(auth: express.RequestHandler, 
             blockHeight = BigInt(Number(slot)); blockHash = String(block.blockhash);
           }
         }
-        const previous = await prisma.blockchainNodeObservation.findFirst({ where: { chain: provider.chain, provider: provider.name }, orderBy: { observedAt: 'desc' }, select: { blockHeight: true, blockHash: true } });
         let eventType = 'TIP_OBSERVED';
-        if (previous && (blockHeight < previous.blockHeight || (blockHeight === previous.blockHeight && blockHash !== previous.blockHash))) eventType = 'POSSIBLE_TIP_REPLACEMENT';
-        else if (previous && blockHeight === previous.blockHeight + BigInt(1) && parentHash && parentHash !== previous.blockHash) eventType = 'POSSIBLE_CHAIN_REORGANIZATION';
-        await prisma.blockchainNodeObservation.create({ data: { chain: provider.chain, provider: provider.name, endpointHost: provider.host, blockHeight, blockHash, parentHash, eventType, previousBlockHeight: previous?.blockHeight ?? null, previousBlockHash: previous?.blockHash ?? null } });
-        return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'observed', blockHeight: blockHeight.toString(), blockHash, eventType, previousBlockHeight: previous?.blockHeight?.toString() ?? null, previousBlockHash: previous?.blockHash ?? null };
-      } catch { return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'unavailable' }; }
+        let previous: { blockHeight: bigint; blockHash: string } | null = null;
+        let persistenceStatus: 'saved' | 'unavailable' = 'unavailable';
+        try {
+          previous = await prisma.blockchainNodeObservation.findFirst({ where: { chain: provider.chain, provider: provider.name }, orderBy: { observedAt: 'desc' }, select: { blockHeight: true, blockHash: true } });
+          if (previous && (blockHeight < previous.blockHeight || (blockHeight === previous.blockHeight && blockHash !== previous.blockHash))) eventType = 'POSSIBLE_TIP_REPLACEMENT';
+          else if (previous && blockHeight === previous.blockHeight + BigInt(1) && parentHash && parentHash !== previous.blockHash) eventType = 'POSSIBLE_CHAIN_REORGANIZATION';
+          await prisma.blockchainNodeObservation.create({ data: { chain: provider.chain, provider: provider.name, endpointHost: provider.host, blockHeight, blockHash, parentHash, eventType, previousBlockHeight: previous?.blockHeight ?? null, previousBlockHash: previous?.blockHash ?? null } });
+          persistenceStatus = 'saved';
+        } catch {
+          // Preserve the live chain observation even when the evidence database is unavailable.
+        }
+        return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'observed', persistenceStatus, blockHeight: blockHeight.toString(), blockHash, eventType, previousBlockHeight: previous?.blockHeight?.toString() ?? null, previousBlockHash: previous?.blockHash ?? null };
+      } catch { return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'unavailable', persistenceStatus: 'not_attempted' }; }
     }));
     const chains = (['bitcoin', 'ethereum', 'solana'] as const).map(chain => {
       const entries = observations.filter(item => item.chain === chain && item.status === 'observed');
       const heights = new Set(entries.map(item => item.blockHeight)); const hashes = new Set(entries.map(item => item.blockHash));
       return { chain, providerCount: entries.length, status: entries.length === 0 ? 'unavailable' : heights.size > 1 || hashes.size > 1 ? 'provider_disagreement' : entries.length === 1 ? 'single_provider_observation' : 'providers_agree_on_tip' };
     });
-    const recentEvents = await prisma.blockchainNodeObservation.findMany({
-      orderBy: { observedAt: 'desc' },
-      take: 40,
-      select: { id: true, chain: true, provider: true, endpointHost: true, blockHeight: true, blockHash: true, parentHash: true, eventType: true, previousBlockHeight: true, previousBlockHash: true, observedAt: true },
-    });
-    const eventHistory = recentEvents.map(event => ({
-      ...event,
-      blockHeight: event.blockHeight.toString(),
-      previousBlockHeight: event.previousBlockHeight?.toString() ?? null,
-    }));
-    return res.json({ observedAt: new Date().toISOString(), chains, observations, recentEvents: eventHistory, paymentReleaseEligible: false, limitations: 'Point-in-time RPC/explorer comparison, not a full-node consensus audit. Reorganization flags detect tip replacement or a parent-hash break at the immediately previous height; deep reorgs need continuous block-by-block monitoring. Providers may share infrastructure.' });
+    let eventHistory: Array<Record<string, unknown>> = [];
+    let historyStatus: 'available' | 'unavailable' = 'available';
+    try {
+      const recentEvents = await prisma.blockchainNodeObservation.findMany({
+        orderBy: { observedAt: 'desc' },
+        take: 40,
+        select: { id: true, chain: true, provider: true, endpointHost: true, blockHeight: true, blockHash: true, parentHash: true, eventType: true, previousBlockHeight: true, previousBlockHash: true, observedAt: true },
+      });
+      eventHistory = recentEvents.map(event => ({
+        ...event,
+        blockHeight: event.blockHeight.toString(),
+        previousBlockHeight: event.previousBlockHeight?.toString() ?? null,
+      }));
+    } catch {
+      historyStatus = 'unavailable';
+    }
+    const evidencePersistence = observations.some(item => item.status === 'observed' && item.persistenceStatus !== 'saved') ? 'degraded' : 'available';
+    return res.json({ observedAt: new Date().toISOString(), chains, observations, historyStatus, evidencePersistence, recentEvents: eventHistory, paymentReleaseEligible: false, limitations: 'Point-in-time RPC/explorer comparison, not a full-node consensus audit. Reorganization flags detect tip replacement or a parent-hash break at the immediately previous height; deep reorgs need continuous block-by-block monitoring. Providers may share infrastructure. If evidence persistence or history is unavailable, live provider observations may still be shown but are not durably recorded.' });
   });
   router.get('/nodes', auth, async (req, res) => {
     if (!(req as AuthReq).user?.id) return res.status(401).json({ error: 'Authentication required.' });
