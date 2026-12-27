@@ -156,7 +156,17 @@ export function createBlockchainNodeManagerRouter(auth: express.RequestHandler, 
       const heights = new Set(entries.map(item => item.blockHeight)); const hashes = new Set(entries.map(item => item.blockHash));
       return { chain, providerCount: entries.length, status: entries.length === 0 ? 'unavailable' : heights.size > 1 || hashes.size > 1 ? 'provider_disagreement' : entries.length === 1 ? 'single_provider_observation' : 'providers_agree_on_tip' };
     });
-    return res.json({ observedAt: new Date().toISOString(), chains, observations, paymentReleaseEligible: false, limitations: 'Point-in-time RPC/explorer comparison, not a full-node consensus audit. Reorganization flags detect tip replacement or a parent-hash break at the immediately previous height; deep reorgs need continuous block-by-block monitoring. Providers may share infrastructure.' });
+    const recentEvents = await prisma.blockchainNodeObservation.findMany({
+      orderBy: { observedAt: 'desc' },
+      take: 40,
+      select: { id: true, chain: true, provider: true, endpointHost: true, blockHeight: true, blockHash: true, parentHash: true, eventType: true, previousBlockHeight: true, previousBlockHash: true, observedAt: true },
+    });
+    const eventHistory = recentEvents.map(event => ({
+      ...event,
+      blockHeight: event.blockHeight.toString(),
+      previousBlockHeight: event.previousBlockHeight?.toString() ?? null,
+    }));
+    return res.json({ observedAt: new Date().toISOString(), chains, observations, recentEvents: eventHistory, paymentReleaseEligible: false, limitations: 'Point-in-time RPC/explorer comparison, not a full-node consensus audit. Reorganization flags detect tip replacement or a parent-hash break at the immediately previous height; deep reorgs need continuous block-by-block monitoring. Providers may share infrastructure.' });
   });
   router.get('/nodes', auth, async (req, res) => {
     if (!(req as AuthReq).user?.id) return res.status(401).json({ error: 'Authentication required.' });
