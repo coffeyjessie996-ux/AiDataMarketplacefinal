@@ -126,6 +126,7 @@ export function createBlockchainVerifierRouter() {
       mode: 'read_only',
       supportedChains: ['bitcoin', 'ethereum', 'solana'],
       paymentReleaseEnabled: false,
+      evidenceStorage: 'not_persisted',
       providers: {
         bitcoin: 'mempool.space public API',
         ethereum: process.env.ETHEREUM_RPC_URL ? 'configured Ethereum RPC' : 'ethereum-rpc.publicnode.com',
@@ -154,7 +155,7 @@ export function createBlockchainVerifierRouter() {
         ...evidence,
         evidenceDigest: evidenceDigest(evidence),
         evidenceDigestAlgorithm: 'SHA-256',
-        disclaimer: 'This is a read-only observation from one public RPC/API provider, not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
+        disclaimer: 'This is a read-only observation from one public RPC/API provider. The response is not durably stored. It is not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to verify this transaction right now.';
