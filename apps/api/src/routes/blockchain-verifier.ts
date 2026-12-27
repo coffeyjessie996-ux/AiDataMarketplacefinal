@@ -1,5 +1,9 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
+import type { User } from '../types';
+
+type AuthReq = express.Request & { user?: User };
 
 type Chain = 'bitcoin' | 'ethereum' | 'solana';
 
@@ -117,7 +121,7 @@ const inputSchema = {
   solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/,
 };
 
-export function createBlockchainVerifierRouter() {
+export function createBlockchainVerifierRouter(prisma: PrismaClient, auth: express.RequestHandler) {
   const router = express.Router();
 
   router.get('/status', (_req, res) => {
@@ -126,17 +130,39 @@ export function createBlockchainVerifierRouter() {
       mode: 'read_only',
       supportedChains: ['bitcoin', 'ethereum', 'solana'],
       paymentReleaseEnabled: false,
-      evidenceStorage: 'not_persisted',
+      evidenceStorage: 'append_only_database_ledger',
       providers: {
         bitcoin: 'mempool.space public API',
         ethereum: process.env.ETHEREUM_RPC_URL ? 'configured Ethereum RPC' : 'ethereum-rpc.publicnode.com',
         solana: process.env.SOLANA_RPC_URL ? 'configured Solana RPC' : 'api.mainnet-beta.solana.com',
       },
-      note: 'Single-provider observations only. Configure independent providers before relying on multi-node corroboration.',
+      note: 'Each successful verification is stored in an append-only application ledger. This initial version still observes one provider per network; configure independent providers before relying on multi-node corroboration.',
     });
   });
 
-  router.post('/verify', async (req, res) => {
+  router.get('/history', auth, async (req, res) => {
+    const actorUserId = (req as AuthReq).user?.id;
+    if (!actorUserId) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const records = await prisma.blockchainVerification.findMany({
+        where: { actorUserId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true, chain: true, transactionHash: true, state: true,
+          confirmationCount: true, blockHeight: true, blockHash: true,
+          provider: true, providerCount: true, verificationLevel: true,
+          evidenceDigest: true, observedAt: true, createdAt: true,
+        },
+      });
+      return res.json({ records, limit: 50, retention: 'records remain until managed retention policy is configured' });
+    } catch (error) {
+      console.error('Blockchain verification history failed', error);
+      return res.status(503).json({ error: 'Verification history is temporarily unavailable.' });
+    }
+  });
+
+  router.post('/verify', auth, async (req, res) => {
     const chain = String(req.body?.chain || '').toLowerCase() as Chain;
     const transactionHash = typeof req.body?.transactionHash === 'string' ? req.body.transactionHash.trim() : '';
     if (!Object.prototype.hasOwnProperty.call(inputSchema, chain) || !inputSchema[chain].test(transactionHash)) {
@@ -151,11 +177,34 @@ export function createBlockchainVerifierRouter() {
           ? await verifyEthereum(transactionHash)
           : await verifySolana(transactionHash);
       const evidence = { ...verification, observedAt };
+      const digest = evidenceDigest(evidence);
+      const actorUserId = (req as AuthReq).user?.id;
+      if (!actorUserId) return res.status(401).json({ error: 'Authentication required.' });
+      const record = await prisma.blockchainVerification.create({
+        data: {
+          actorUserId,
+          chain: evidence.chain,
+          transactionHash: evidence.transactionHash,
+          state: evidence.state,
+          confirmationCount: evidence.confirmationCount,
+          blockHeight: evidence.blockHeight,
+          blockHash: evidence.blockHash,
+          provider: evidence.provider,
+          providerCount: evidence.providerCount,
+          verificationLevel: evidence.verificationLevel,
+          evidenceDigest: digest,
+          evidencePayload: evidence as any,
+          observedAt: new Date(observedAt),
+        },
+        select: { id: true, createdAt: true },
+      });
       return res.json({
         ...evidence,
-        evidenceDigest: evidenceDigest(evidence),
+        evidenceDigest: digest,
         evidenceDigestAlgorithm: 'SHA-256',
-        disclaimer: 'This is a read-only observation from one public RPC/API provider. The response is not durably stored. It is not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
+        evidenceRecordId: record.id,
+        evidenceRecordedAt: record.createdAt.toISOString(),
+        disclaimer: 'This is a read-only observation from one public RPC/API provider and is now stored in the application evidence ledger. It is not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to verify this transaction right now.';
