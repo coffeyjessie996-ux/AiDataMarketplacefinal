@@ -42,6 +42,7 @@ model User {
   companionProfiles CompanionProfile[]
   companionConversations CompanionConversation[]
   companionSkillRuns CompanionSkillRun[]
+  blockchainVerifications BlockchainVerification[]
 }
 
 model WalletAccount {
@@ -1215,4 +1216,46 @@ model DealControlFinancialEvent {
 
   @@index([dealId, occurredAt])
   @@index([eventType, status])
+}
+
+
+model BlockchainVerification {
+  id                 String   @id @default(cuid())
+  actorUserId        String
+  actor              User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  chain              String
+  transactionHash    String
+  state              String
+  confirmationCount  Int?
+  blockHeight        Int?
+  blockHash          String?
+  provider            String
+  providerCount       Int      @default(1)
+  verificationLevel   String
+  evidenceDigest      String
+  evidencePayload     Json
+  observedAt          DateTime
+  createdAt           DateTime @default(now())
+
+  @@index([chain, transactionHash, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([state, createdAt])
+}
+
+
+model BlockchainNodeObservation {
+  id                   String   @id @default(cuid())
+  chain                String
+  provider             String
+  endpointHost         String
+  blockHeight          BigInt
+  blockHash            String
+  parentHash           String?
+  eventType            String   @default("TIP_OBSERVED")
+  previousBlockHeight  BigInt?
+  previousBlockHash    String?
+  observedAt           DateTime @default(now())
+
+  @@index([chain, provider, observedAt])
+  @@index([eventType, observedAt])
 }
