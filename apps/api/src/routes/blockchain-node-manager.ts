@@ -102,13 +102,17 @@ export function createBlockchainNodeManagerRouter(auth: express.RequestHandler, 
   const router = express.Router();
   router.get('/network/monitor', auth, async (req, res) => {
     if (!(req as AuthReq).user?.id) return res.status(401).json({ error: 'Authentication required.' });
+    const ethereumPrimary = safeEndpoint(process.env.ETHEREUM_RPC_URL) ?? new URL('https://ethereum-rpc.publicnode.com');
+    const ethereumSecondary = safeEndpoint(process.env.ETHEREUM_RPC_URL_SECONDARY);
+    const solanaPrimary = safeEndpoint(process.env.SOLANA_RPC_URL) ?? new URL('https://api.mainnet-beta.solana.com');
+    const solanaSecondary = safeEndpoint(process.env.SOLANA_RPC_URL_SECONDARY);
     const providers = [
       { chain: 'bitcoin', name: 'mempool.space', endpoint: 'https://mempool.space/api', host: 'mempool.space' },
       { chain: 'bitcoin', name: 'Blockstream Esplora', endpoint: 'https://blockstream.info/api', host: 'blockstream.info' },
-      { chain: 'ethereum', name: 'Ethereum primary RPC', endpoint: process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com', host: new URL(process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com').host },
-      ...(process.env.ETHEREUM_RPC_URL_SECONDARY ? [{ chain: 'ethereum', name: 'Ethereum secondary RPC', endpoint: process.env.ETHEREUM_RPC_URL_SECONDARY, host: new URL(process.env.ETHEREUM_RPC_URL_SECONDARY).host }] : []),
-      { chain: 'solana', name: 'Solana primary RPC', endpoint: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', host: new URL(process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com').host },
-      ...(process.env.SOLANA_RPC_URL_SECONDARY ? [{ chain: 'solana', name: 'Solana secondary RPC', endpoint: process.env.SOLANA_RPC_URL_SECONDARY, host: new URL(process.env.SOLANA_RPC_URL_SECONDARY).host }] : []),
+      { chain: 'ethereum', name: 'Ethereum primary RPC', endpoint: ethereumPrimary.toString(), host: ethereumPrimary.host },
+      ...(ethereumSecondary ? [{ chain: 'ethereum', name: 'Ethereum secondary RPC', endpoint: ethereumSecondary.toString(), host: ethereumSecondary.host }] : []),
+      { chain: 'solana', name: 'Solana primary RPC', endpoint: solanaPrimary.toString(), host: solanaPrimary.host },
+      ...(solanaSecondary ? [{ chain: 'solana', name: 'Solana secondary RPC', endpoint: solanaSecondary.toString(), host: solanaSecondary.host }] : []),
     ];
     const observations = await Promise.all(providers.map(async (provider: any) => {
       try {
