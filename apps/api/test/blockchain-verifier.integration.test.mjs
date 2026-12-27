@@ -81,6 +81,7 @@ test('Bitcoin verification compares both explorers and persists retrievable evid
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'bitcoin', transactionHash: txid }) });
   assert.equal(response.status, 200);
   const result = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'included');
   assert.equal(result.providerCount, 2);
   assert.equal(result.verificationLevel, 'two_provider_agreement');
@@ -102,7 +103,7 @@ test('Bitcoin provider disagreement is flagged and never releases payment', asyn
   };
   const { base } = await withApi(t, mock);
   const result = await (await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'bitcoin', transactionHash: txid }) })).json();
-  assert.equal(result.state, 'provider_mismatch');
+  assert.equal(result.state, 'provider_mismatch', JSON.stringify(result));
   assert.equal(result.verificationLevel, 'provider_mismatch');
   assert.equal(result.paymentReleaseEligible, false);
 });
@@ -122,7 +123,7 @@ test('Ethereum RPC observations are normalized and saved', async t => {
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'ethereum', transactionHash: ethHash }) });
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.state, 'included_success');
+  assert.equal(result.state, 'included_success', JSON.stringify(result));
   assert.equal(result.confirmationCount, 11);
   assert.equal(records[0].chain, 'ethereum');
 });
@@ -139,7 +140,7 @@ test('Solana signature status is normalized and saved', async t => {
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'solana', transactionHash: solSignature }) });
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.state, 'finalized');
+  assert.equal(result.state, 'finalized', JSON.stringify(result));
   assert.equal(result.blockHeight, 123);
   assert.equal(records[0].chain, 'solana');
 });
