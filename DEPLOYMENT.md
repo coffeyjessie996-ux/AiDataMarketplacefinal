@@ -44,7 +44,7 @@ The Next.js frontend is configured for Cloudflare Workers using the OpenNext ada
 
 1. In Cloudflare, create a Worker and connect the GitHub repository `coffeyjessie996-ux/AiDataMarketplacefinal`.
 2. Set the repository root as the build root and use `pnpm --filter @ai-data-marketplace/web deploy:cloudflare` as the build/deploy command. Install dependencies from the repository root with `pnpm install --frozen-lockfile`.
-3. Configure `NEXT_PUBLIC_API_URL` as a build environment variable with the public URL of the separately deployed API (for example, `https://api.example.com`). This value is embedded in the frontend bundle.
+3. The frontend defaults `NEXT_PUBLIC_API_URL` to `https://aidatamarketplacefinal.vercel.app/api`. Override it as a build environment variable if the API is hosted at a different public URL. This value is embedded in the frontend bundle.
 4. On the API host, set `FRONTEND_URL` to the Cloudflare Worker URL so the API permits browser requests from the frontend.
 5. Add any other required frontend environment variables in the Cloudflare Worker settings before deployment. Keep secrets in Cloudflare's secret settings, not in this repository.
 
