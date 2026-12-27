@@ -144,7 +144,8 @@ test('network monitor reports database history outages separately from live prov
   const res = await fetch(base + '/blockchain/network/monitor');
   const data = await res.json();
   assert.equal(res.status, 200);
-  assert.equal(data.chains.find(c => c.chain === 'bitcoin').status, 'single_provider_observation');
+  assert.equal(data.chains.find(c => c.chain === 'bitcoin').status, 'providers_agree_on_tip');
+  assert.equal(data.observations.find(o => o.provider === 'Blockstream Esplora').status, 'observed');
   assert.equal(data.observations.find(o => o.provider === 'mempool.space').status, 'observed');
   assert.equal(data.observations.find(o => o.provider === 'mempool.space').persistenceStatus, 'unavailable');
   assert.equal(data.historyStatus, 'unavailable');
