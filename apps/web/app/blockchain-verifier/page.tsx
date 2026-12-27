@@ -27,7 +27,9 @@ type Verification = {
 };
 
 type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
-type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };\ntype MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; blockHeight?: string; blockHash?: string; eventType?: string };\ntype NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; limitations: string; paymentReleaseEligible: false };
+type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
+type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; blockHeight?: string; blockHash?: string; eventType?: string };
+type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; limitations: string; paymentReleaseEligible: false };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -37,7 +39,10 @@ export default function BlockchainVerifierPage() {
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [nodes, setNodes] = useState<NodeStatus[]>([]);
-  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);\n  const [networkMonitor, setNetworkMonitor] = useState<NetworkMonitor | null>(null);\n  const [monitorLoading, setMonitorLoading] = useState(false);\n  const [monitorError, setMonitorError] = useState('');
+  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);
+  const [networkMonitor, setNetworkMonitor] = useState<NetworkMonitor | null>(null);
+  const [monitorLoading, setMonitorLoading] = useState(false);
+  const [monitorError, setMonitorError] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -46,13 +51,31 @@ export default function BlockchainVerifierPage() {
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.nodes)) { setNodes(data.nodes); setNodeSummary(data.summary); } })
       .catch(() => undefined);
-    void refreshNetworkMonitor(token);\n    void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+    void refreshNetworkMonitor(token);
+    void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.records)) setHistory(data.records); })
       .catch(() => undefined);
   }, []);
 
-  async function refreshNetworkMonitor(existingToken?: string) {\n    setMonitorLoading(true);\n    setMonitorError('');\n    try {\n      const token = existingToken || localStorage.getItem('auth_token');\n      if (!token) throw new Error('Please sign in first.');\n      const response = await fetch(API + '/blockchain/network/monitor', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });\n      const data = await response.json().catch(() => ({}));\n      if (!response.ok) throw new Error(data.error || 'Network monitor is temporarily unavailable.');\n      setNetworkMonitor(data);\n    } catch (err) {\n      setMonitorError(err instanceof Error ? err.message : 'Network monitor failed.');\n    } finally {\n      setMonitorLoading(false);\n    }\n  }\n\n  async function verify() {
+  async function refreshNetworkMonitor(existingToken?: string) {
+    setMonitorLoading(true);
+    setMonitorError('');
+    try {
+      const token = existingToken || localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/network/monitor', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Network monitor is temporarily unavailable.');
+      setNetworkMonitor(data);
+    } catch (err) {
+      setMonitorError(err instanceof Error ? err.message : 'Network monitor failed.');
+    } finally {
+      setMonitorLoading(false);
+    }
+  }
+
+  async function verify() {
     setLoading(true);
     setError('');
     setResult(null);
