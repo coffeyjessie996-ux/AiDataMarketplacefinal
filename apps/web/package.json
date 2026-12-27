@@ -7,7 +7,7 @@
     "build": "next build",
     "build:cloudflare": "next build --no-lint && opennextjs-cloudflare build --skipNextBuild",
     "preview:cloudflare": "pnpm run build:cloudflare && opennextjs-cloudflare preview",
-    "deploy:cloudflare": "pnpm run build:cloudflare && opennextjs-cloudflare deploy",
+    "deploy:cloudflare": "opennextjs-cloudflare deploy",
     "start": "next start",
     "lint": "next lint"
   },

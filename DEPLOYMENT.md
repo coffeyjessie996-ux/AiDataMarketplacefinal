@@ -43,10 +43,14 @@ Use `migrate deploy`, not `migrate dev`, for production.
 The Next.js frontend is configured for Cloudflare Workers using the OpenNext adapter. The Express/Prisma API remains a separate service; Workers does not run this API as-is.
 
 1. In Cloudflare, create a Worker and connect the GitHub repository `coffeyjessie996-ux/AiDataMarketplacefinal`.
-2. Set the repository root as the build root and use `pnpm --filter @ai-data-marketplace/web deploy:cloudflare` as the build/deploy command. Install dependencies from the repository root with `pnpm install --frozen-lockfile`.
-3. The frontend defaults `NEXT_PUBLIC_API_URL` to `https://aidatamarketplacefinal.vercel.app/api`. Override it as a build environment variable if the API is hosted at a different public URL. This value is embedded in the frontend bundle.
-4. On the API host, set `FRONTEND_URL` to the Cloudflare Worker URL so the API permits browser requests from the frontend.
-5. Add any other required frontend environment variables in the Cloudflare Worker settings before deployment. Keep secrets in Cloudflare's secret settings, not in this repository.
+2. Set the repository root as the build root and install command to `pnpm install --frozen-lockfile`.
+3. Configure the separate Workers Builds commands:
+   - Build command: `pnpm --filter @ai-data-marketplace/web build:cloudflare`
+   - Deploy command: `pnpm --filter @ai-data-marketplace/web deploy:cloudflare`
+   The build command generates the Next.js app and OpenNext Worker bundle; the deploy command publishes that bundle. Set the Worker name to `ai-data-marketplace-web` to match `apps/web/wrangler.jsonc`.
+4. The frontend defaults `NEXT_PUBLIC_API_URL` to `https://aidatamarketplacefinal.vercel.app/api`. Override it as a build environment variable if the API is hosted at a different public URL. This value is embedded in the frontend bundle.
+5. On the API host, set `FRONTEND_URL` to the Cloudflare Worker URL so the API permits browser requests from the frontend.
+6. Add any other required frontend environment variables in the Cloudflare Worker settings before deployment. Keep secrets in Cloudflare's secret settings, not in this repository.
 
 The Cloudflare build command skips the Next.js build-time lint step; run `pnpm --filter @ai-data-marketplace/web lint` separately.
 
