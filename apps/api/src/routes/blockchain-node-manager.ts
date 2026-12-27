@@ -1,4 +1,5 @@
 import express from 'express';
+import type { PrismaClient } from '@prisma/client';
 
 type AuthReq = express.Request & { user?: { id?: string } };
 
@@ -97,8 +98,66 @@ async function probeNode(node: NodeConfig) {
   }
 }
 
-export function createBlockchainNodeManagerRouter(auth: express.RequestHandler) {
+export function createBlockchainNodeManagerRouter(auth: express.RequestHandler, prisma: PrismaClient) {
   const router = express.Router();
+  router.get('/network/monitor', auth, async (req, res) => {
+    if (!(req as AuthReq).user?.id) return res.status(401).json({ error: 'Authentication required.' });
+    const providers = [
+      { chain: 'bitcoin', name: 'mempool.space', endpoint: 'https://mempool.space/api', host: 'mempool.space' },
+      { chain: 'bitcoin', name: 'Blockstream Esplora', endpoint: 'https://blockstream.info/api', host: 'blockstream.info' },
+      { chain: 'ethereum', name: 'Ethereum primary RPC', endpoint: process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com', host: new URL(process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com').host },
+      ...(process.env.ETHEREUM_RPC_URL_SECONDARY ? [{ chain: 'ethereum', name: 'Ethereum secondary RPC', endpoint: process.env.ETHEREUM_RPC_URL_SECONDARY, host: new URL(process.env.ETHEREUM_RPC_URL_SECONDARY).host }] : []),
+      { chain: 'solana', name: 'Solana primary RPC', endpoint: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', host: new URL(process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com').host },
+      ...(process.env.SOLANA_RPC_URL_SECONDARY ? [{ chain: 'solana', name: 'Solana secondary RPC', endpoint: process.env.SOLANA_RPC_URL_SECONDARY, host: new URL(process.env.SOLANA_RPC_URL_SECONDARY).host }] : []),
+    ];
+    const observations = await Promise.all(providers.map(async (provider: any) => {
+      try {
+        let blockHeight: bigint; let blockHash: string; let parentHash: string | null = null;
+        if (provider.chain === 'bitcoin') {
+          const h = await fetch(provider.endpoint + '/blocks/tip/height', { signal: AbortSignal.timeout(10000) });
+          if (!h.ok) throw new Error('height_unavailable');
+          const height = Number(await h.text());
+          if (!Number.isSafeInteger(height) || height < 0) throw new Error('invalid_height');
+          const b = await fetch(provider.endpoint + '/block-height/' + height, { signal: AbortSignal.timeout(10000) });
+          if (!b.ok) throw new Error('hash_unavailable');
+          blockHash = (await b.text()).trim().toLowerCase();
+          if (!/^[0-9a-f]{64}$/.test(blockHash)) throw new Error('invalid_hash');
+          blockHeight = BigInt(height);
+        } else {
+          const call = async (method: string, params: unknown[]) => {
+            const response = await fetch(provider.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(10000) });
+            if (!response.ok) throw new Error('rpc_http_error');
+            const payload = await response.json() as any;
+            if (payload.error || payload.result == null) throw new Error('rpc_unavailable');
+            return payload.result;
+          };
+          if (provider.chain === 'ethereum') {
+            const block = await call('eth_getBlockByNumber', ['latest', false]);
+            const height = Number.parseInt(block.number, 16);
+            if (!Number.isSafeInteger(height) || !block.hash) throw new Error('invalid_block');
+            blockHeight = BigInt(height); blockHash = String(block.hash).toLowerCase(); parentHash = block.parentHash ? String(block.parentHash).toLowerCase() : null;
+          } else {
+            const slot = await call('getSlot', [{ commitment: 'finalized' }]);
+            const block = await call('getBlock', [slot, { commitment: 'finalized', transactionDetails: 'none', rewards: false }]);
+            if (!block?.blockhash || !Number.isSafeInteger(Number(slot))) throw new Error('finalized_block_unavailable');
+            blockHeight = BigInt(Number(slot)); blockHash = String(block.blockhash);
+          }
+        }
+        const previous = await prisma.blockchainNodeObservation.findFirst({ where: { chain: provider.chain, provider: provider.name }, orderBy: { observedAt: 'desc' }, select: { blockHeight: true, blockHash: true } });
+        let eventType = 'TIP_OBSERVED';
+        if (previous && (blockHeight < previous.blockHeight || (blockHeight === previous.blockHeight && blockHash !== previous.blockHash))) eventType = 'POSSIBLE_TIP_REPLACEMENT';
+        else if (previous && blockHeight === previous.blockHeight + BigInt(1) && parentHash && parentHash !== previous.blockHash) eventType = 'POSSIBLE_CHAIN_REORGANIZATION';
+        await prisma.blockchainNodeObservation.create({ data: { chain: provider.chain, provider: provider.name, endpointHost: provider.host, blockHeight, blockHash, parentHash, eventType, previousBlockHeight: previous?.blockHeight ?? null, previousBlockHash: previous?.blockHash ?? null } });
+        return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'observed', blockHeight: blockHeight.toString(), blockHash, eventType, previousBlockHeight: previous?.blockHeight?.toString() ?? null, previousBlockHash: previous?.blockHash ?? null };
+      } catch { return { chain: provider.chain, provider: provider.name, endpointHost: provider.host, status: 'unavailable' }; }
+    }));
+    const chains = (['bitcoin', 'ethereum', 'solana'] as const).map(chain => {
+      const entries = observations.filter(item => item.chain === chain && item.status === 'observed');
+      const heights = new Set(entries.map(item => item.blockHeight)); const hashes = new Set(entries.map(item => item.blockHash));
+      return { chain, providerCount: entries.length, status: entries.length === 0 ? 'unavailable' : heights.size > 1 || hashes.size > 1 ? 'provider_disagreement' : entries.length === 1 ? 'single_provider_observation' : 'providers_agree_on_tip' };
+    });
+    return res.json({ observedAt: new Date().toISOString(), chains, observations, paymentReleaseEligible: false, limitations: 'Point-in-time RPC/explorer comparison, not a full-node consensus audit. Reorganization flags detect tip replacement or a parent-hash break at the immediately previous height; deep reorgs need continuous block-by-block monitoring. Providers may share infrastructure.' });
+  });
   router.get('/nodes', auth, async (req, res) => {
     if (!(req as AuthReq).user?.id) return res.status(401).json({ error: 'Authentication required.' });
     const nodes = configuredNodes();
