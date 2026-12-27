@@ -72,6 +72,7 @@ async function withApi(t, fetchMock) {
 
 test('Bitcoin verification compares both explorers and persists retrievable evidence', async t => {
   const mock = async url => {
+    assert.match(String(url), /^https:\/\/(mempool\.space|blockstream\.info)\/api\//);
     const isBlockstream = String(url).includes('blockstream.info');
     if (String(url).endsWith('/blocks/tip/height')) return json(900);
     if (String(url).endsWith('/status')) return json({ confirmed: true, block_height: 890, block_hash: 'c'.repeat(64), block_time: 1798400000 });
@@ -96,6 +97,7 @@ test('Bitcoin verification compares both explorers and persists retrievable evid
 
 test('Bitcoin provider disagreement is flagged and never releases payment', async t => {
   const mock = async url => {
+    assert.match(String(url), /^https:\/\/(mempool\.space|blockstream\.info)\/api\//);
     const blockstream = String(url).includes('blockstream.info');
     if (String(url).endsWith('/blocks/tip/height')) return json(900);
     if (String(url).endsWith('/status')) return json({ confirmed: true, block_height: blockstream ? 889 : 890, block_hash: (blockstream ? 'd' : 'c').repeat(64) });
