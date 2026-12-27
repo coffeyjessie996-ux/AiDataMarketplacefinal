@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { createBlockchainNodeManagerRouter } from '../src/routes/blockchain-node-manager.ts';
+
+const originalFetch = globalThis.fetch;
+const savedEnv = { ...process.env };
+const response = (body, status = 200) => new Response(body, { status });
+
+test('network monitor records independent tips and flags provider disagreement', async t => {
+  delete process.env.ETHEREUM_RPC_URL;
+  delete process.env.ETHEREUM_RPC_URL_SECONDARY;
+  delete process.env.SOLANA_RPC_URL;
+  delete process.env.SOLANA_RPC_URL_SECONDARY;
+  const inserted = [];
+  const prisma = {
+    blockchainNodeObservation: {
+      findFirst: async () => null,
+      create: async ({ data }) => { inserted.push(data); return data; },
+    },
+  };
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url.startsWith('http://127.0.0.1:')) return originalFetch(input, init);
+    if (url.endsWith('/blocks/tip/height')) return response(url.includes('mempool.space') ? '900' : '901');
+    if (url.includes('/block-height/')) return response((url.includes('mempool.space') ? 'a' : 'b').repeat(64));
+    const body = JSON.parse(init.body);
+    if (body.method === 'eth_getBlockByNumber') return response(JSON.stringify({ result: { number: '0x64', hash: '0x' + 'c'.repeat(64), parentHash: '0x' + 'd'.repeat(64) } }));
+    if (body.method === 'getSlot') return response(JSON.stringify({ result: 123 }));
+    if (body.method === 'getBlock') return response(JSON.stringify({ result: { blockhash: 'sol-finalized-hash' } }));
+    throw new Error('Unexpected RPC method');
+  };
+  const app = express();
+  const auth = (req, _res, next) => { req.user = { id: 'admin-1' }; next(); };
+  app.use('/blockchain', createBlockchainNodeManagerRouter(auth, prisma));
+  const server = createServer(app);
+  server.listen(0);
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+    Object.assign(process.env, savedEnv);
+    server.close();
+    await once(server, 'close').catch(() => {});
+  });
+  const res = await fetch(base + '/blockchain/network/monitor');
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.paymentReleaseEligible, false);
+  assert.equal(data.chains.find(c => c.chain === 'bitcoin').status, 'provider_disagreement');
+  assert.equal(data.chains.find(c => c.chain === 'ethereum').status, 'single_provider_observation');
+  assert.equal(data.chains.find(c => c.chain === 'solana').status, 'single_provider_observation');
+  assert.equal(inserted.length, 4);
+  assert.equal(inserted[0].chain, 'bitcoin');
+});
+
+test('network monitor flags a same-height block replacement', async t => {
+  delete process.env.ETHEREUM_RPC_URL;
+  delete process.env.ETHEREUM_RPC_URL_SECONDARY;
+  delete process.env.SOLANA_RPC_URL;
+  delete process.env.SOLANA_RPC_URL_SECONDARY;
+  const inserted = [];
+  const prisma = {
+    blockchainNodeObservation: {
+      findFirst: async ({ where }) => where.provider === 'mempool.space' ? { blockHeight: BigInt(900), blockHash: 'f'.repeat(64) } : null,
+      create: async ({ data }) => { inserted.push(data); return data; },
+    },
+  };
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url.startsWith('http://127.0.0.1:')) return originalFetch(input, init);
+    if (url.endsWith('/blocks/tip/height')) return response('900');
+    if (url.includes('/block-height/')) return response('a'.repeat(64));
+    const body = JSON.parse(init.body);
+    if (body.method === 'eth_getBlockByNumber') return response(JSON.stringify({ result: { number: '0x64', hash: '0x' + 'c'.repeat(64), parentHash: '0x' + 'd'.repeat(64) } }));
+    if (body.method === 'getSlot') return response(JSON.stringify({ result: 123 }));
+    if (body.method === 'getBlock') return response(JSON.stringify({ result: { blockhash: 'sol-finalized-hash' } }));
+    throw new Error('Unexpected RPC method');
+  };
+  const app = express();
+  const auth = (req, _res, next) => { req.user = { id: 'admin-1' }; next(); };
+  app.use('/blockchain', createBlockchainNodeManagerRouter(auth, prisma));
+  const server = createServer(app);
+  server.listen(0);
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+    Object.assign(process.env, savedEnv);
+    server.close();
+    await once(server, 'close').catch(() => {});
+  });
+  const data = await (await fetch(base + '/blockchain/network/monitor')).json();
+  assert.equal(data.observations.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
+  assert.equal(inserted.find(o => o.provider === 'mempool.space').eventType, 'POSSIBLE_TIP_REPLACEMENT');
+});
