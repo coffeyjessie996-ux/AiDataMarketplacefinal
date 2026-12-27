@@ -53,11 +53,15 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE "User" ("id" TEXT PRIMARY KEY);'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261226190000_blockchain_verification_evidence/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261227100000_blockchain_node_observations/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF to_regclass('"public"."BlockchainVerification"') IS NULL THEN
               RAISE EXCEPTION 'BlockchainVerification table was not created';
+            END IF;
+            IF to_regclass('"public"."BlockchainNodeObservation"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainNodeObservation table was not created';
             END IF;
             IF (SELECT count(*) FROM pg_indexes
                 WHERE schemaname = 'public'
