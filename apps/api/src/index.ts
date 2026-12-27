@@ -34,6 +34,7 @@ import { createSubscriptionsRouter, processSubscriptionWebhook } from './routes/
 import { createCompanionStoreRouter } from './routes/companion-store';
 import { createDropshippingRouter } from './routes/dropshipping';
 import { createBlockchainVerifierRouter } from './routes/blockchain-verifier';
+import { createBlockchainNodeManagerRouter } from './routes/blockchain-node-manager';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
@@ -274,6 +275,7 @@ app.use('/agents', createAgentsRouter(prisma, requireAuth));
 app.use('/operations', createOperationsRouter(prisma, requireAuth));
 app.use('/dropshipping', createDropshippingRouter(prisma, requireAuth));
 app.use('/blockchain', createBlockchainVerifierRouter(prisma, requireAuth));
+app.use('/blockchain', createBlockchainNodeManagerRouter(requireAuth));
 app.use('/partner-revenue', createPartnerRevenueRouter(prisma, requireAuth));
 app.use('/labeling', createLabelingRouter(prisma, requireAuth));
 app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
