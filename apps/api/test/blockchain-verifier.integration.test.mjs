@@ -152,3 +152,23 @@ test('invalid transaction identifiers are rejected before provider access', asyn
   assert.equal(response.status, 400);
   assert.equal(calls, 0);
 });
+
+
+test('verification endpoint rate limits repeated requests per client', async t => {
+  const { base } = await withApi(t, async () => {
+    throw new Error('invalid identifiers must not reach providers');
+  });
+  const sendInvalid = () => fetch(base + '/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chain: 'bitcoin', transactionHash: 'invalid' }),
+  });
+  for (let index = 0; index < 10; index++) {
+    const response = await sendInvalid();
+    assert.equal(response.status, 400);
+  }
+  const limited = await sendInvalid();
+  assert.equal(limited.status, 429);
+  const body = await limited.json();
+  assert.match(body.error, /Too many verification requests/);
+});
