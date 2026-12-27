@@ -53,9 +53,23 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE "User" ("id" TEXT PRIMARY KEY);'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261226190000_blockchain_verification_evidence/migration.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public."BlockchainVerification"') IS NOT NULL AS table_created;"
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT count(*) = 3 AS indexes_created FROM pg_indexes WHERE schemaname='public' AND tablename='BlockchainVerification';"
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT has_table_privilege('anon', 'public."BlockchainVerification"', 'SELECT') = false AND has_table_privilege('authenticated', 'public."BlockchainVerification"', 'SELECT') = false AS public_roles_blocked;"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('"public"."BlockchainVerification"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainVerification table was not created';
+            END IF;
+            IF (SELECT count(*) FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND tablename = 'BlockchainVerification') <> 3 THEN
+              RAISE EXCEPTION 'Expected exactly three BlockchainVerification indexes';
+            END IF;
+            IF has_table_privilege('anon', '"public"."BlockchainVerification"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainVerification"', 'SELECT') THEN
+              RAISE EXCEPTION 'Public roles unexpectedly have SELECT access';
+            END IF;
+          END $$;
+          SQL
       - name: Run API tests
         run: pnpm --filter @ai-data-marketplace/api test
       - name: Build API
