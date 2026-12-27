@@ -27,5 +27,6 @@ CREATE INDEX "BlockchainVerification_actorUserId_createdAt_idx"
 CREATE INDEX "BlockchainVerification_state_createdAt_idx"
   ON "BlockchainVerification"("state", "createdAt");
 
--- Evidence is accessed only through the authenticated server-side application.
+-- Defense in depth: only the trusted server-side database role accesses evidence.
+ALTER TABLE public."BlockchainVerification" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public."BlockchainVerification" FROM PUBLIC, anon, authenticated;
