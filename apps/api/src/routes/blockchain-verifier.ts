@@ -1,4 +1,5 @@
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
@@ -8,8 +9,42 @@ type AuthReq = express.Request & { user?: User };
 type Chain = 'bitcoin' | 'ethereum' | 'solana';
 
 const RPC_TIMEOUT_MS = 12000;
+const STATIC_PROVIDER_HOSTS = new Set([
+  'mempool.space',
+  'blockstream.info',
+  'ethereum-rpc.publicnode.com',
+  'api.mainnet-beta.solana.com',
+]);
 
-async function readJson(url: string, init?: RequestInit) {
+function trustedProviderUrl(rawUrl: string) {
+  const url = new URL(rawUrl);
+  const localHttp = url.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+  const secureTransport = url.protocol === 'https:' || localHttp;
+  const configuredEndpoints = [
+    process.env.ETHEREUM_RPC_URL,
+    process.env.ETHEREUM_RPC_URL_SECONDARY,
+    process.env.SOLANA_RPC_URL,
+    process.env.SOLANA_RPC_URL_SECONDARY,
+  ].filter((value): value is string => Boolean(value));
+  const isConfiguredEndpoint = configuredEndpoints.some(value => {
+    try {
+      return new URL(value).origin === url.origin;
+    } catch {
+      return false;
+    }
+  });
+
+  if (!secureTransport || url.username || url.password ||
+      (!STATIC_PROVIDER_HOSTS.has(url.hostname) && !isConfiguredEndpoint)) {
+    throw new Error('The configured blockchain provider URL is not permitted.');
+  }
+  return url;
+}
+
+async function readJson(rawUrl: string, init?: RequestInit) {
+  // Only fixed public providers or explicitly configured server-side RPC endpoints
+  // may be contacted. User transaction IDs are encoded as path segments below.
+  const url = trustedProviderUrl(rawUrl);
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
   if (!response.ok) throw new Error('The network data provider returned HTTP ' + response.status + '.');
   return response.json() as Promise<any>;
@@ -36,8 +71,8 @@ async function verifyBitcoin(txid: string) {
   ];
   const observations = await Promise.allSettled(providers.map(async provider => {
     const [tx, status, tip] = await Promise.all([
-      readJson(provider.base + '/tx/' + txid),
-      readJson(provider.base + '/tx/' + txid + '/status'),
+      readJson(new URL('/tx/' + encodeURIComponent(txid), provider.base).toString()),
+      readJson(new URL('/tx/' + encodeURIComponent(txid) + '/status', provider.base).toString()),
       readJson(provider.base + '/blocks/tip/height'),
     ]);
     const confirmed = status.confirmed === true && Number.isInteger(status.block_height);
@@ -205,7 +240,22 @@ export function createBlockchainVerifierRouter(prisma: PrismaClient, auth: expre
     });
   });
 
-  router.get('/history', auth, async (req, res) => {
+  const verificationLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many verification requests. Please wait before trying again.' },
+  });
+  const historyLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many history requests. Please wait before trying again.' },
+  });
+
+  router.get('/history', auth, historyLimiter, async (req, res) => {
     const actorUserId = (req as AuthReq).user?.id;
     if (!actorUserId) return res.status(401).json({ error: 'Authentication required.' });
     try {
@@ -227,7 +277,7 @@ export function createBlockchainVerifierRouter(prisma: PrismaClient, auth: expre
     }
   });
 
-  router.post('/verify', auth, async (req, res) => {
+  router.post('/verify', auth, verificationLimiter, async (req, res) => {
     const chain = String(req.body?.chain || '').toLowerCase() as Chain;
     const transactionHash = typeof req.body?.transactionHash === 'string' ? req.body.transactionHash.trim() : '';
     if (!Object.prototype.hasOwnProperty.call(inputSchema, chain) || !inputSchema[chain].test(transactionHash)) {
