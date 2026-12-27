@@ -80,7 +80,6 @@ test('Bitcoin verification compares both explorers and persists retrievable evid
   };
   const { base, records } = await withApi(t, mock);
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'bitcoin', transactionHash: txid }) });
-  assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'included');
@@ -124,7 +123,7 @@ test('Ethereum RPC observations are normalized and saved', async t => {
   const { base, records } = await withApi(t, mock);
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'ethereum', transactionHash: ethHash }) });
   const result = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'included_success', JSON.stringify(result));
   assert.equal(result.confirmationCount, 11);
   assert.equal(records[0].chain, 'ethereum');
@@ -141,7 +140,7 @@ test('Solana signature status is normalized and saved', async t => {
   const { base, records } = await withApi(t, mock);
   const response = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'solana', transactionHash: solSignature }) });
   const result = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'finalized', JSON.stringify(result));
   assert.equal(result.blockHeight, 123);
   assert.equal(records[0].chain, 'solana');
