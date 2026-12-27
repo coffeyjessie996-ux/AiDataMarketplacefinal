@@ -1,0 +1,131 @@
+'use client';
+
+import { useState } from 'react';
+
+const API = process.env.NEXT_PUBLIC_API_URL || '/api';
+
+type Verification = {
+  chain: string;
+  transactionHash: string;
+  state: string;
+  confirmationCount: number | null;
+  blockHeight: number | null;
+  blockHash: string | null;
+  transactionTime: string | null;
+  transactionFacts: Record<string, unknown>;
+  provider: string;
+  providerCount: number;
+  verificationLevel: string;
+  riskFlags: string[];
+  paymentReleaseEligible: boolean;
+  observedAt: string;
+  evidenceDigest: string;
+  disclaimer: string;
+};
+
+export default function BlockchainVerifierPage() {
+  const [chain, setChain] = useState('ethereum');
+  const [transactionHash, setTransactionHash] = useState('');
+  const [result, setResult] = useState<Verification | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function verify() {
+    setLoading(true);
+    setError('');
+    setResult(null);
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ chain, transactionHash: transactionHash.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Verification failed.');
+      setResult(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
+  const label = 'mb-2 block text-sm font-semibold text-slate-700';
+  const value = 'break-all text-sm font-medium text-slate-900';
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">Project EVERYTHING · Financial controls</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Blockchain transaction verifier</h1>
+            <p className="mt-2 max-w-3xl text-slate-600">Inspect transaction inclusion, execution status, block details and confirmation state across three major networks.</p>
+          </div>
+          <a href="/dashboard" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Back to dashboard</a>
+        </div>
+
+        <div className="mb-5 grid gap-3 sm:grid-cols-3">
+          {[
+            ['Network Observer', 'Fetches transaction and block data'],
+            ['Independent Check', 'Reserved for a second RPC source'],
+            ['Evidence Recorder', 'Creates a SHA-256 evidence fingerprint'],
+          ].map(([name, detail]) => <div key={name} className={panel}><p className="font-bold">{name}</p><p className="mt-1 text-sm text-slate-500">{detail}</p><span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{name === 'Independent Check' ? 'Not yet configured' : 'Available'}</span></div>)}
+        </div>
+
+        <section className={panel}>
+          <h2 className="text-xl font-bold">Verify a transaction</h2>
+          <p className="mt-1 text-sm text-slate-500">Read-only lookup. No wallet connection or private key is required.</p>
+          <div className="mt-5 grid gap-4 sm:grid-cols-[180px_1fr]">
+            <div>
+              <label className={label} htmlFor="chain">Blockchain</label>
+              <select id="chain" value={chain} onChange={event => setChain(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3">
+                <option value="bitcoin">Bitcoin</option>
+                <option value="ethereum">Ethereum</option>
+                <option value="solana">Solana</option>
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="txid">Transaction ID / signature</label>
+              <input id="txid" value={transactionHash} onChange={event => setTransactionHash(event.target.value)} placeholder={chain === 'ethereum' ? '0x…' : chain === 'bitcoin' ? '64-character transaction ID' : 'Solana transaction signature'} className="w-full rounded-lg border border-slate-300 px-3 py-3 font-mono text-sm" />
+            </div>
+          </div>
+          <button onClick={verify} disabled={loading || !transactionHash.trim()} className="mt-4 rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{loading ? 'Checking network…' : 'Verify transaction'}</button>
+          {error && <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+        </section>
+
+        {result && <section className="mt-5 space-y-4">
+          <div className={panel}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><p className="text-sm text-slate-500">Network result</p><h2 className="text-2xl font-bold capitalize">{result.state.replaceAll('_', ' ')}</h2></div>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Single provider · observed</span>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div><p className={label}>Transaction</p><p className={value}>{result.transactionHash}</p></div>
+              <div><p className={label}>Provider</p><p className={value}>{result.provider}</p></div>
+              <div><p className={label}>Block / slot</p><p className={value}>{result.blockHeight ?? 'Not yet included'}</p></div>
+              <div><p className={label}>Confirmations</p><p className={value}>{result.confirmationCount ?? 'Provider did not report a count'}</p></div>
+              <div><p className={label}>Block hash</p><p className={value}>{result.blockHash || 'Not available'}</p></div>
+              <div><p className={label}>Observed at</p><p className={value}>{new Date(result.observedAt).toLocaleString()}</p></div>
+            </div>
+          </div>
+          <div className={panel}>
+            <h3 className="font-bold">Transaction facts</h3>
+            <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-emerald-200">{JSON.stringify(result.transactionFacts, null, 2)}</pre>
+            <h3 className="mt-5 font-bold">Risk and verification limitations</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{result.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>
+            <p className="mt-4 text-sm font-semibold text-rose-700">Payment release: disabled. This verifier never authorizes or executes a transfer.</p>
+            <p className="mt-4 text-xs text-slate-500">Evidence fingerprint (SHA-256)</p>
+            <p className="mt-1 break-all font-mono text-xs text-slate-700">{result.evidenceDigest}</p>
+            <p className="mt-4 text-xs leading-5 text-slate-500">{result.disclaimer}</p>
+          </div>
+        </section>}
+
+        <p className="mt-6 text-xs leading-5 text-slate-500">Important: this initial release uses one public data provider per network. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
+      </div>
+    </main>
+  );
+}
