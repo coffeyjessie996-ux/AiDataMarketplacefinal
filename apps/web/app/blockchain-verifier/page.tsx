@@ -144,7 +144,7 @@ export default function BlockchainVerifierPage() {
             <h3 className="mt-5 font-bold">Risk and verification limitations</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{result.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>
             <p className="mt-4 text-sm font-semibold text-rose-700">Payment release: disabled. This verifier never authorizes or executes a transfer.</p>
-            <p className="mt-4 text-xs text-slate-500">Permanent evidence record · {result.evidenceRecordId} · saved {new Date(result.evidenceRecordedAt).toLocaleString()}</p>
+            <p className="mt-4 text-xs text-slate-500">Saved evidence record · {result.evidenceRecordId} · saved {new Date(result.evidenceRecordedAt).toLocaleString()}</p>
             <p className="mt-4 text-xs text-slate-500">Response fingerprint (SHA-256)</p>
             <p className="mt-1 break-all font-mono text-xs text-slate-700">{result.evidenceDigest}</p>
             <p className="mt-4 text-xs leading-5 text-slate-500">{result.disclaimer}</p>
@@ -161,7 +161,7 @@ export default function BlockchainVerifierPage() {
             <p className="mt-1 break-all font-mono text-xs text-slate-600">{record.transactionHash}</p>
             <p className="mt-2 break-all font-mono text-[11px] text-slate-500">SHA-256: {record.evidenceDigest}</p>
           </div>)}</div>}
-          <p className="mt-3 text-xs text-slate-500">History is scoped to the signed-in account. Records are append-only through this feature; no edit or delete route is exposed.</p>
+          <p className="mt-3 text-xs text-slate-500">History is scoped to the signed-in account. The feature exposes no edit or delete route. Database administrators with direct database access can still alter records; the SHA-256 fingerprint helps detect changes only when compared with a separately retained trusted copy.</p>
         </section>
 
         <p className="mt-6 text-xs leading-5 text-slate-500">Important: Bitcoin is checked against two public explorers. Ethereum and Solana use a second provider only when the corresponding secondary RPC environment variable is configured. Provider agreement is not a substitute for running and independently validating full nodes. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
