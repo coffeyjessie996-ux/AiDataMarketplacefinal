@@ -15,7 +15,11 @@ function json(data) {
 }
 
 async function withApi(t, fetchMock) {
-  globalThis.fetch = fetchMock;
+  globalThis.fetch = (input, init) => {
+    const target = typeof input === 'string' ? input : input.url;
+    if (target.startsWith('http://127.0.0.1:')) return originalFetch(input, init);
+    return fetchMock(input, init);
+  };
   const savedEnv = { ...process.env };
   delete process.env.ETHEREUM_RPC_URL;
   delete process.env.ETHEREUM_RPC_URL_SECONDARY;
