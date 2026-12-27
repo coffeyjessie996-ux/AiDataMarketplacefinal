@@ -273,7 +273,7 @@ app.use('/data-bank', createDataBankRouter(prisma, requireAuth));
 app.use('/agents', createAgentsRouter(prisma, requireAuth));
 app.use('/operations', createOperationsRouter(prisma, requireAuth));
 app.use('/dropshipping', createDropshippingRouter(prisma, requireAuth));
-app.use('/blockchain', createBlockchainVerifierRouter());
+app.use('/blockchain', createBlockchainVerifierRouter(prisma, requireAuth));
 app.use('/partner-revenue', createPartnerRevenueRouter(prisma, requireAuth));
 app.use('/labeling', createLabelingRouter(prisma, requireAuth));
 app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
