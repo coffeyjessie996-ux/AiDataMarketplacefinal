@@ -16,6 +16,8 @@ type Verification = {
   provider: string;
   providerCount: number;
   verificationLevel: string;
+  corroboration: { status: string; providers: Array<{ name: string; status: string }>; mismatchFields: string[] };
+  verificationLevel: string;
   riskFlags: string[];
   paymentReleaseEligible: boolean;
   observedAt: string;
@@ -111,7 +113,7 @@ export default function BlockchainVerifierPage() {
           <div className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><p className="text-sm text-slate-500">Network result</p><h2 className="text-2xl font-bold capitalize">{result.state.replaceAll('_', ' ')}</h2></div>
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Single provider · observed</span>
+              <span className={'rounded-full px-3 py-1 text-xs font-bold ' + (result.corroboration?.status === 'two_provider_agreement' ? 'bg-emerald-50 text-emerald-800' : result.corroboration?.status === 'provider_mismatch' ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-800')}>{result.corroboration?.status?.replaceAll('_', ' ') || 'single provider'}</span>
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div><p className={label}>Transaction</p><p className={value}>{result.transactionHash}</p></div>
@@ -121,6 +123,12 @@ export default function BlockchainVerifierPage() {
               <div><p className={label}>Block hash</p><p className={value}>{result.blockHash || 'Not available'}</p></div>
               <div><p className={label}>Observed at</p><p className={value}>{new Date(result.observedAt).toLocaleString()}</p></div>
             </div>
+          </div>
+          <div className={panel}>
+            <h3 className="font-bold">Independent provider checks</h3>
+            <p className="mt-1 text-sm text-slate-500">A two-provider match is corroboration between API endpoints, not proof that we operate independent full nodes.</p>
+            <div className="mt-3 space-y-2">{(result.corroboration?.providers || [{ name: result.provider, status: 'responded' }]).map(provider => <div key={provider.name} className="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm"><span className="font-medium">{provider.name}</span><span className={provider.status === 'responded' ? 'text-emerald-700' : 'text-amber-700'}>{provider.status}</span></div>)}</div>
+            {result.corroboration?.mismatchFields?.length > 0 && <p className="mt-3 text-sm font-semibold text-rose-700">Provider disagreement: {result.corroboration.mismatchFields.join(', ')}. Do not rely on this result.</p>}
           </div>
           <div className={panel}>
             <h3 className="font-bold">Transaction facts</h3>
@@ -148,7 +156,7 @@ export default function BlockchainVerifierPage() {
           <p className="mt-3 text-xs text-slate-500">History is scoped to the signed-in account. Records are append-only through this feature; no edit or delete route is exposed.</p>
         </section>
 
-        <p className="mt-6 text-xs leading-5 text-slate-500">Important: this initial release uses one public data provider per network. Evidence is displayed in this session and is not yet saved to the database. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
+        <p className="mt-6 text-xs leading-5 text-slate-500">Important: Bitcoin is checked against two public explorers. Ethereum and Solana use a second provider only when the corresponding secondary RPC environment variable is configured. Provider agreement is not a substitute for running and independently validating full nodes. It does not run owned validator/full nodes, perform sanctions or wallet-risk screening, or provide legal/financial assurance. Add independent RPC corroboration and durable audit storage before using the output as a settlement control.</p>
       </div>
     </main>
   );
