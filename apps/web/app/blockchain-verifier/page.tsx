@@ -17,7 +17,6 @@ type Verification = {
   providerCount: number;
   verificationLevel: string;
   corroboration: { status: string; providers: Array<{ name: string; status: string }>; mismatchFields: string[] };
-  verificationLevel: string;
   riskFlags: string[];
   paymentReleaseEligible: boolean;
   observedAt: string;
