@@ -54,7 +54,7 @@ test('network monitor records independent tips and flags provider disagreement',
   assert.equal(data.chains.find(c => c.chain === 'ethereum').status, 'single_provider_observation');
   assert.equal(data.chains.find(c => c.chain === 'solana').status, 'single_provider_observation');
   assert.equal(inserted.length, 4);
-  assert.equal(inserted[0].chain, 'bitcoin');
+  assert.equal(inserted.find(item => item.provider === 'mempool.space').chain, 'bitcoin');
 });
 
 test('network monitor flags a same-height block replacement', async t => {
