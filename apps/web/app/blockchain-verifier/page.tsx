@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -36,6 +36,15 @@ export default function BlockchainVerifierPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token');
+    if (!token) return;
+    void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data && Array.isArray(data.records)) setHistory(data.records); })
+      .catch(() => undefined);
+  }, []);
 
   async function verify() {
     setLoading(true);
