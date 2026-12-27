@@ -269,7 +269,7 @@ export function createBlockchainVerifierRouter(prisma: PrismaClient, auth: expre
         evidenceDigestAlgorithm: 'SHA-256',
         evidenceRecordId: record.id,
         evidenceRecordedAt: record.createdAt.toISOString(),
-        disclaimer: 'This is a read-only observation from one public RPC/API provider and is now stored in the application evidence ledger. It is not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
+        disclaimer: 'This is a read-only observation from one or two public RPC/API providers and is now stored in the application evidence ledger. It is not an independent multi-node consensus audit, sanctions clearance, proof of identity, or guarantee of payment. Verify material transactions independently before acting.',
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to verify this transaction right now.';
