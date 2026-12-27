@@ -26,7 +26,8 @@ type Verification = {
   evidenceRecordedAt: string;
 };
 
-type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };\ntype NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
+type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
+type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -34,11 +35,17 @@ export default function BlockchainVerifierPage() {
   const [result, setResult] = useState<Verification | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState<HistoryRecord[]>([]);\n  const [nodes, setNodes] = useState<NodeStatus[]>([]);\n  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);
+  const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [nodes, setNodes] = useState<NodeStatus[]>([]);
+  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
     if (!token) return;
+    void fetch(API + '/blockchain/nodes', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data && Array.isArray(data.nodes)) { setNodes(data.nodes); setNodeSummary(data.summary); } })
+      .catch(() => undefined);
     void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.records)) setHistory(data.records); })
