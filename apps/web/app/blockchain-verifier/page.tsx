@@ -26,7 +26,7 @@ type Verification = {
   evidenceRecordedAt: string;
 };
 
-type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
+type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };\ntype NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -34,7 +34,7 @@ export default function BlockchainVerifierPage() {
   const [result, setResult] = useState<Verification | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [history, setHistory] = useState<HistoryRecord[]>([]);\n  const [nodes, setNodes] = useState<NodeStatus[]>([]);\n  const [nodeSummary, setNodeSummary] = useState<{ configured: number; healthy: number; unhealthy: number; missingChains: string[] } | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -96,6 +96,18 @@ export default function BlockchainVerifierPage() {
           ].map(([name, detail]) => <div key={name} className={panel}><p className="font-bold">{name}</p><p className="mt-1 text-sm text-slate-500">{detail}</p><span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{name === 'Independent Check' ? 'Not yet configured' : 'Available'}</span></div>)}
         </div>
 
+        <section className={panel + ' mb-5'}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 className="text-xl font-bold">Node manager</h2><p className="mt-1 text-sm text-slate-500">Live reachability checks for server-configured node and RPC endpoints. Credentials are never shown.</p></div>
+            {nodeSummary && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{nodeSummary.healthy}/{nodeSummary.configured} healthy</span>}
+          </div>
+          {nodes.length === 0 ? <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No self-managed node endpoints are configured yet. Existing public explorers/RPC fallbacks can still support read-only observations, but they are not Project EVERYTHING-owned nodes.</p> : <div className="mt-4 space-y-2">{nodes.map(node => <div key={node.id} className="rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{node.label}</p><p className="mt-1 text-xs text-slate-500">{node.chain.toUpperCase()} · {node.endpointHost} · {node.role.replaceAll('_', ' ')}</p></div><span className={'rounded-full px-2.5 py-1 text-xs font-bold ' + (node.status === 'healthy' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800')}>{node.status}</span></div>
+            <p className="mt-2 text-xs text-slate-500">Group: {node.independenceGroup} · {node.latencyMs === null ? 'No latency' : String(node.latencyMs) + ' ms'} · {node.detail}</p>
+          </div>)}</div>}
+          {nodeSummary?.missingChains?.length ? <p className="mt-3 text-xs text-amber-800">No managed endpoint configured for: {nodeSummary.missingChains.join(', ')}.</p> : null}
+          <p className="mt-3 text-xs text-slate-500">Reachability is not proof of node ownership or independent consensus. A true Ethereum self-hosted setup needs execution and consensus clients; Bitcoin Core and Solana validator RPC require separately operated infrastructure.</p>
+        </section>
         <section className={panel}>
           <h2 className="text-xl font-bold">Verify a transaction</h2>
           <p className="mt-1 text-sm text-slate-500">Read-only lookup. No wallet connection or private key is required.</p>
