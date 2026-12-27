@@ -29,7 +29,8 @@ type Verification = {
 type HistoryRecord = { id: string; chain: string; transactionHash: string; state: string; confirmationCount: number | null; provider: string; evidenceDigest: string; createdAt: string };
 type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
 type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; blockHeight?: string; blockHash?: string; eventType?: string };
-type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; limitations: string; paymentReleaseEligible: false };
+type MonitorEvent = { id: string; chain: string; provider: string; endpointHost: string; blockHeight: string; blockHash: string; parentHash: string | null; eventType: string; previousBlockHeight: string | null; previousBlockHash: string | null; observedAt: string };
+type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; recentEvents: MonitorEvent[]; limitations: string; paymentReleaseEligible: false };
 
 export default function BlockchainVerifierPage() {
   const [chain, setChain] = useState('ethereum');
@@ -147,6 +148,11 @@ export default function BlockchainVerifierPage() {
           {networkMonitor ? <>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">{networkMonitor.chains.map(item => <div key={item.chain} className="rounded-xl border border-slate-200 p-3"><p className="font-bold uppercase">{item.chain}</p><p className="mt-1 text-sm capitalize text-slate-600">{item.status.replaceAll("_", " ")}</p><p className="mt-1 text-xs text-slate-500">{item.providerCount} provider(s) responded</p></div>)}</div>
             <div className="mt-4 space-y-2">{networkMonitor.observations.map(item => <div key={item.chain + item.provider} className="rounded-lg bg-slate-50 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{item.provider} · {item.chain.toUpperCase()}</p><span className="text-xs font-semibold capitalize">{item.status === "observed" ? (item.eventType || "tip observed").replaceAll("_", " ").toLowerCase() : "unavailable"}</span></div>{item.blockHeight && <p className="mt-1 text-xs text-slate-600">Height / slot {item.blockHeight} · {item.blockHash?.slice(0, 20)}…</p>}</div>)}</div>
+            <div className="mt-5 border-t border-slate-200 pt-4">
+              <h3 className="font-bold">Recent observation and reorganization-signal history</h3>
+              <p className="mt-1 text-xs text-slate-500">Latest 40 successful provider observations saved by the monitor. Possible tip replacements are signals for review, not confirmed reorg determinations.</p>
+              {networkMonitor.recentEvents.length === 0 ? <p className="mt-3 text-sm text-slate-500">No saved network observations yet.</p> : <div className="mt-3 max-h-80 space-y-2 overflow-y-auto">{networkMonitor.recentEvents.map(event => <div key={event.id} className="rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{event.chain.toUpperCase()} · {event.provider}</p><span className={"text-xs font-semibold " + (event.eventType === "TIP_OBSERVED" ? "text-slate-500" : "text-amber-700")}>{event.eventType.replaceAll("_", " ").toLowerCase()}</span></div><p className="mt-1 text-xs text-slate-600">Height / slot {event.blockHeight} · {event.blockHash.slice(0, 20)}…</p><p className="mt-1 text-xs text-slate-400">{new Date(event.observedAt).toLocaleString()} · {event.endpointHost}</p></div>)}</div>}
+            </div>
             <p className="mt-3 text-xs leading-5 text-slate-500">{networkMonitor.limitations} Payment release remains disabled.</p>
             <p className="mt-2 text-xs text-slate-400">Last checked {new Date(networkMonitor.observedAt).toLocaleString()}</p>
           </> : !monitorLoading && <p className="mt-3 text-sm text-slate-500">Sign in and refresh to compare current chain tips.</p>}
