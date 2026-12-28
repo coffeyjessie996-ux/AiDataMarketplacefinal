@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "apps/api/**"
+      - "apps/web/**"
+      - "netlify.toml"
       - "pnpm-lock.yaml"
       - ".github/workflows/netlify-api-functions-check.yml"
 
@@ -15,7 +17,7 @@ permissions:
 jobs:
   bundle-functions:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -32,6 +34,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build API and generate Prisma Client
         run: pnpm --filter @ai-data-marketplace/api build
+      - name: Build Next.js web application
+        run: pnpm --filter @ai-data-marketplace/web build
       - name: Bundle Netlify API and background functions
         working-directory: apps/api
         run: pnpm --package=netlify-cli@27.17.0 dlx netlify functions:build --src netlify/functions
