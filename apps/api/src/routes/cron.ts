@@ -997,6 +997,41 @@ export function createCronRouter(prisma: PrismaClient) {
   });
 
 
+  // Cheap read-only readiness check lets the Netlify scheduler avoid launching an
+  // expensive background invocation when the queue is empty or the daily cap is reached.
+  router.get('/agents/work-orders/ready', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ ready: false, error: 'CRON_SECRET is missing.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ ready: false, error: 'Unauthorized.' });
+    if (process.env.AGENT_WORK_QUEUE_ENABLED !== 'true') {
+      return res.json({ ready: false, skipped: true, reason: 'Agent work queue is paused.' });
+    }
+    const now = new Date();
+    const staleBefore = new Date(now.getTime() - 4 * 60 * 1000);
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    try {
+      const [staleClaim, dailyAttempts, queuedTask] = await Promise.all([
+        prisma.agentTaskRun.findFirst({
+          where: { agentType: 'work_order_queue', status: 'RUNNING', startedAt: { lt: staleBefore } },
+          select: { id: true },
+        }),
+        prisma.agentTaskRun.count({
+          where: { agentType: 'work_order_queue', status: { in: ['RUNNING', 'COMPLETED'] }, startedAt: { gte: dayStart } },
+        }),
+        prisma.agentTaskRun.findFirst({
+          where: { agentType: 'work_order_queue', status: 'QUEUED', taskName: { startsWith: 'work_order:' } },
+          select: { id: true },
+        }),
+      ]);
+      if (staleClaim) return res.json({ ready: true, recoveryRequired: true });
+      if (dailyAttempts >= 1) return res.json({ ready: false, capped: true, dailyLimit: 1 });
+      return res.json({ ready: Boolean(queuedTask), queued: Boolean(queuedTask) });
+    } catch (error) {
+      console.error('Agent work-order readiness check failed', error);
+      return res.status(500).json({ ready: false, error: 'Unable to check the agent work queue.' });
+    }
+  });
+
   // Durable production worker: one atomically claimed, human-approved work order per cron tick.
   // Model inputs are bounded by the approved work order's supplied evidence. No outbound actions.
   router.get('/agents/work-orders/process', async (req, res) => {

@@ -1,0 +1,37 @@
+name: Netlify API function bundle check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/api/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/netlify-api-functions-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bundle-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build API and generate Prisma Client
+        run: pnpm --filter @ai-data-marketplace/api build
+      - name: Bundle Netlify API and background functions
+        working-directory: apps/api
+        run: pnpm --package=netlify-cli@27.17.0 dlx netlify functions:build --src netlify/functions

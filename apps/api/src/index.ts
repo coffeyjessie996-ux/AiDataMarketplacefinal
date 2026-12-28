@@ -84,7 +84,14 @@ app.use((req, res, next) => {
   });
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-change-this-secret';
+const configuredJwtSecret = process.env.JWT_SECRET;
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!configuredJwtSecret || configuredJwtSecret === 'dev-only-change-this-secret')
+) {
+  throw new Error('JWT_SECRET must be configured with the existing production signing secret.');
+}
+const JWT_SECRET = configuredJwtSecret || 'dev-only-change-this-secret';
 
 function makeUserToken(userId: string) {
   return jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: '7d' });
