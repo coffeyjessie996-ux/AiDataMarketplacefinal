@@ -33,7 +33,7 @@ jobs:
             exit 1
           fi
           if [ -z "$API_BASE_URL" ]; then
-            echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Netlify API site's HTTPS origin before merging this migration."
+            echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the active API site's HTTPS origin before enabling scheduled collection."
             exit 1
           fi
 

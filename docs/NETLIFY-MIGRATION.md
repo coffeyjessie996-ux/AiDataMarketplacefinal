@@ -5,7 +5,7 @@ This repository is a pnpm monorepo with two deployable applications. Deploy them
 - Web site package directory: `apps/web`
 - API site package directory: `apps/api`
 
-Keep the base directory at the repository root (`/`) for both sites so pnpm can use the root workspace and lockfile. Use `main` as the production branch. Because the Netlify configuration files are nested, set each site's **Netlify config file** explicitly as listed below. Do not change the existing Vercel production domain or DNS until both Netlify sites have passed the acceptance checks.
+Keep the base directory at the repository root (`/`) for both sites so pnpm can use the root workspace and lockfile. Use `main` as the production branch. Because the Netlify configuration files are nested, set each site's **Package directory** to its app folder (`apps/web` or `apps/api`). Netlify then discovers that app's nested `netlify.toml`. Leave the Base directory at the repository root. Do not rely on a separate config-file picker in the site-creation wizard. Do not change the existing Vercel production domain or DNS until both Netlify sites have passed the acceptance checks.
 
 ## Web site settings
 
@@ -13,7 +13,7 @@ Keep the base directory at the repository root (`/`) for both sites so pnpm can 
 - Production branch: `main`
 - Base directory: `/`
 - Package directory: `apps/web`
-- Netlify config file: `apps/web/netlify.toml`
+- Config file discovered from the Package directory: `apps/web/netlify.toml`
 - Build command: `pnpm --filter @ai-data-marketplace/web build`
 - Publish directory: `apps/web/.next`
 - Environment variable: `API_ORIGIN=https://<API-SITE>.netlify.app`
@@ -26,7 +26,7 @@ Netlify should detect the Next.js framework and apply its supported Next.js runt
 - Production branch: `main`
 - Base directory: `/`
 - Package directory: `apps/api`
-- Netlify config file: `apps/api/netlify.toml`
+- Config file discovered from the Package directory: `apps/api/netlify.toml`
 - Build command: `pnpm --filter @ai-data-marketplace/api build`
 - Publish directory: `apps/api/public`
 - Node.js: `22`
@@ -56,9 +56,9 @@ Set the web site's `API_ORIGIN` to the API site's HTTPS origin. Set the API site
 
 ## Scheduled jobs
 
-The preparation branch changes the supplier-research workflow to use a GitHub Actions repository variable named `API_BASE_URL`, set to the API site's HTTPS origin. It retains `CRON_SECRET` as a GitHub Actions secret. Set `API_BASE_URL` before merging this PR; otherwise the scheduled workflow deliberately fails fast instead of calling the old Vercel URL. The AI enrichment step uses POST and reports successful enqueueing; check Agent Activity for the background job's completion.
+The merged production workflow uses a GitHub Actions repository variable named `API_BASE_URL`, set to the API site's HTTPS origin. It retains `CRON_SECRET` as a GitHub Actions secret. Configure both before relying on scheduled collection; until `API_BASE_URL` and `CRON_SECRET` are present, the workflow deliberately fails fast instead of calling the old Vercel URL. The AI enrichment step uses POST and reports successful enqueueing; check Agent Activity for the background job's completion.
 
-The Vercel cron definitions in `vercel.json` do not run on Netlify. The preparation branch now routes the daily grants, World Bank, general opportunity, buyer-intent, executive, and security-program jobs, plus hourly consented-inquiry qualification, through `.github/workflows/supplier-research-schedule.yml`. USAspending and SAM.gov collectors run three times daily in that workflow, and AI enrichment is queued five times daily through the background function. All scheduled calls use `CRON_SECRET` and `API_BASE_URL`; verify each route's real response and resulting Agent Activity records after the API site is available.
+The Vercel cron definitions in `vercel.json` do not run on Netlify. The merged workflow routes the daily grants, World Bank, general opportunity, buyer-intent, executive, and security-program jobs, plus hourly consented-inquiry qualification, through `.github/workflows/supplier-research-schedule.yml`. USAspending and SAM.gov collectors run three times daily in that workflow, and AI enrichment is queued five times daily through the background function. All scheduled calls use `CRON_SECRET` and `API_BASE_URL`; verify each route's real response and resulting Agent Activity records after the API site is available.
 
 The five-minute `/api/cron/agents/work-orders/process` poll is prepared as a Netlify Scheduled Function (`agent-work-orders-scheduler.mjs`). It first calls a read-only readiness endpoint; idle polls do not start a background invocation. When work or a stale claim is present, it POSTs to `agent-work-orders-background.mjs`, which runs the existing Express worker in Netlify's 15-minute background runtime. The existing `CRON_SECRET` check, one-start-per-UTC-day cap, atomic task claims, retry logic, stale-claim recovery, QA checks, and human-review gate remain in the original worker route. The scheduled poll runs every five minutes in UTC and consumes scheduled-function invocations; monitor Netlify usage after launch. Set `CRON_SECRET` and, preferably, `API_BASE_URL` in the API site's Functions-scoped environment variables. Do not cut over until the scheduler is visible on the published API site and a controlled test proves idle polling, queued dispatch, background completion, retry/recovery, and the human-review gate.
 
@@ -74,6 +74,6 @@ The five-minute `/api/cron/agents/work-orders/process` poll is prepared as a Net
 8. All scheduled research and agent routes are invoked successfully with the existing cron secret.
 9. No DNS, custom domain, or existing Vercel production configuration is changed until all checks pass.
 
-## JWT safeguard added on the preparation branch
+## JWT production safeguard
 
-The preparation branch changes the API to fail at startup in production if `JWT_SECRET` is missing or still equals the public development fallback. Before the first Netlify API deploy, securely copy the existing production JWT secret into the API site's environment. Do not rotate it during migration, or existing user sessions will become invalid. The GitHub build and API tests must pass after this change.
+The migration changes the API to fail at startup in production if `JWT_SECRET` is missing or still equals the public development fallback. Before the first Netlify API deploy, securely copy the existing production JWT secret into the API site's environment. Do not rotate it during migration, or existing user sessions will become invalid. The GitHub build and API tests must pass after this change.
