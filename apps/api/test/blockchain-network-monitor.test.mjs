@@ -52,10 +52,12 @@ test('network monitor records independent tips and flags provider disagreement',
   assert.equal(res.status, 200);
   assert.equal(data.paymentReleaseEligible, false);
   assert.equal(data.chains.find(c => c.chain === 'bitcoin').status, 'provider_disagreement');
-  assert.equal(data.chains.find(c => c.chain === 'ethereum').status, 'single_provider_observation');
-  assert.equal(data.chains.find(c => c.chain === 'solana').status, 'single_provider_observation');
-  assert.equal(inserted.length, 4);
-  assert.equal(data.recentEvents.length, 4);
+  assert.equal(data.chains.find(c => c.chain === 'ethereum').status, 'providers_agree_on_tip');
+  assert.equal(data.chains.find(c => c.chain === 'solana').status, 'providers_agree_on_tip');
+  assert.equal(inserted.length, 6);
+  assert.equal(data.recentEvents.length, 6);
+  assert.ok(data.observations.some(o => o.provider === 'Ethereum secondary RPC'));
+  assert.ok(data.observations.some(o => o.provider === 'Solana secondary RPC'));
   assert.equal(inserted.find(item => item.provider === 'mempool.space').chain, 'bitcoin');
 });
 
