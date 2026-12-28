@@ -64,6 +64,6 @@ The Vercel cron definitions in `vercel.json` do not run on Netlify. Inventory an
 8. All scheduled research and agent routes are invoked successfully with the existing cron secret.
 9. No DNS, custom domain, or existing Vercel production configuration is changed until all checks pass.
 
-## Known security issue to fix before cutover
+## JWT safeguard added on the preparation branch
 
-The API currently falls back to a public development JWT secret when `JWT_SECRET` is missing. This must be changed to fail closed and tested before the Netlify API is exposed. Do not deploy the fallback behavior to a new host.
+The preparation branch changes the API to fail at startup in production if `JWT_SECRET` is missing or still equals the public development fallback. Before the first Netlify API deploy, securely copy the existing production JWT secret into the API site's environment. Do not rotate it during migration, or existing user sessions will become invalid. The GitHub build and API tests must pass after this change.
