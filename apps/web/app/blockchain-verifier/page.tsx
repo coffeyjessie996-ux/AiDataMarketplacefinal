@@ -143,7 +143,7 @@ export default function BlockchainVerifierPage() {
             <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Blockchain transaction verifier</h1>
             <p className="mt-2 max-w-3xl text-slate-600">Inspect transaction inclusion, execution status, block details and confirmation state across three major networks.</p>
           </div>
-          <a href="/dashboard" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Back to dashboard</a>
+          <div className="flex flex-wrap gap-2"><a href="/dashboard" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Back to dashboard</a><a href="/deal-desk" className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-800">Commercial Deal Desk</a></div>
         </div>
 
         <div className="mb-5 grid gap-3 sm:grid-cols-3">
