@@ -43,8 +43,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/research/grants-opportunities"
 
       - name: Run worldbank scheduled job
@@ -53,8 +53,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/research/world-bank-opportunities"
 
       - name: Run opportunity-scout scheduled job
@@ -63,8 +63,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/opportunities/scout"
 
       - name: Run buyer-intent scheduled job
@@ -73,8 +73,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/buyer-intent/research-prospects"
 
       - name: Run executive scheduled job
@@ -83,8 +83,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/executive/daily"
 
       - name: Run security-programs scheduled job
@@ -93,8 +93,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/security/programs/scout"
 
       - name: Run sales-qualification scheduled job
@@ -103,8 +103,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --max-time 180 \\
-            -H "Authorization: Bearer $CRON_SECRET" \\
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/sales/qualify-consented-inquiries"
 
       - name: Run USAspending collector
