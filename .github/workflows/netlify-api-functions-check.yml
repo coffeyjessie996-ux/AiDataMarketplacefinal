@@ -33,4 +33,4 @@ jobs:
       - name: Build API and generate Prisma Client
         run: pnpm --filter @ai-data-marketplace/api build
       - name: Bundle Netlify API and background functions
-        run: pnpm --package=netlify-cli@27.17.0 dlx netlify functions:build --filter apps/api
+        run: pnpm --package=netlify-cli@27.17.0 dlx netlify functions:build --src apps/api/netlify/functions
