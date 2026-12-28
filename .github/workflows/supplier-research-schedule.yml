@@ -56,7 +56,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          curl --fail --silent --show-error --show-error --max-time 180 \
+          curl --fail --silent --show-error --max-time 180 \
             --request POST \
             -H "Authorization: Bearer $CRON_SECRET" \
             "${API_BASE_URL%/}/api/cron/ai/research-enrichment"
