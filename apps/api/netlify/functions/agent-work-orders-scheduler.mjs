@@ -1,7 +1,10 @@
 // Lightweight five-minute poller. It checks queue readiness before starting
 // the 15-minute background worker, so idle polls do not launch background jobs.
 export default async () => {
-  const apiBaseUrl = (process.env.API_BASE_URL || process.env.URL || "").replace(/\\/$/, "");
+  const configuredBaseUrl = process.env.API_BASE_URL || process.env.URL || "";
+  const apiBaseUrl = configuredBaseUrl.endsWith("/")
+    ? configuredBaseUrl.slice(0, -1)
+    : configuredBaseUrl;
   const cronSecret = process.env.CRON_SECRET;
   if (!apiBaseUrl || !cronSecret) {
     throw new Error("Agent work-order scheduler requires API_BASE_URL (or Netlify URL) and CRON_SECRET.");
