@@ -2,14 +2,12 @@
 // Netlify returns 202 to the scheduler immediately; the work continues for up to 15 minutes.
 process.env.VERCEL = "1";
 
-const [{ default: serverless }, { default: app }] = await Promise.all([
-  import("serverless-http"),
-  import("../../dist/index.js"),
-]);
-
-const invokeExpress = serverless(app);
-
 export default async (request) => {
+  const [{ default: serverless }, { default: app }] = await Promise.all([
+    import("serverless-http"),
+    import("../../dist/index.js"),
+  ]);
+  const invokeExpress = serverless(app);
   const url = new URL(request.url);
   const body = await request.text();
   const event = {
