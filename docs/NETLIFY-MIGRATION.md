@@ -1,0 +1,69 @@
+# Netlify migration plan
+
+This repository is a pnpm monorepo with two deployable applications. Deploy them as **two separate Netlify sites** from the same GitHub repository:
+
+- Web site package directory: `apps/web`
+- API site package directory: `apps/api`
+
+Keep the base directory at the repository root (`/`) for both sites so pnpm can use the root workspace and lockfile. Use `main` as the production branch. Do not change the existing Vercel production domain or DNS until both Netlify sites have passed the acceptance checks below.
+
+## Web site settings
+
+- Repository: `coffeyjessie996-ux/AiDataMarketplacefinal`
+- Production branch: `main`
+- Base directory: `/`
+- Package directory: `apps/web`
+- Build command: `pnpm --filter @ai-data-marketplace/web build`
+- Publish directory: `apps/web/.next`
+- Environment variable: `API_ORIGIN=https://<API-SITE>.netlify.app`
+
+Netlify should detect the Next.js framework and apply its supported Next.js runtime integration. Confirm the build log shows that integration before treating the site as deployable.
+
+## API site settings
+
+- Repository: `coffeyjessie996-ux/AiDataMarketplacefinal`
+- Production branch: `main`
+- Base directory: `/`
+- Package directory: `apps/api`
+- Build command: `pnpm --filter @ai-data-marketplace/api build`
+- Publish directory: `apps/api/public`
+- Node.js: `22`
+
+The API site uses the Netlify Functions adapter in `apps/api/netlify/functions/api.mjs`. The function sets `VERCEL=1` before importing the existing Express app so that the app does not start its local HTTP listener inside the function. The `/api/*` rewrite forwards requests to that function.
+
+## Environment variables
+
+Copy the required production environment variables from the existing hosting project into the API site's environment settings using the provider's secure UI. Never commit secrets or paste them into chat.
+
+At minimum, verify the API site's values for:
+
+- `DATABASE_URL` (or the currently supported Supabase/Postgres connection variable)
+- `JWT_SECRET` (use the existing production signing secret; do not rotate it during this migration)
+- `CRON_SECRET`
+- `FRONTEND_URL` (the final web-site origin)
+- Stripe keys and webhook signing secret, if Stripe features are enabled
+- AI provider keys and all other integrations the production API currently uses
+
+Set the web site's `API_ORIGIN` to the API site's HTTPS origin. Set the API site's `FRONTEND_URL` to the web site's HTTPS origin. The API currently allows one configured frontend origin, so do not enable broad wildcard CORS.
+
+## Scheduled jobs
+
+The current scheduled supplier-research workflow hard-codes the Vercel production URL. Before cutover, change it to use a GitHub Actions repository variable named `API_BASE_URL`, set to the API site's HTTPS origin. Keep `CRON_SECRET` as a GitHub Actions secret with the same value configured on the API site.
+
+The Vercel cron definitions in `vercel.json` do not run on Netlify. Inventory and move every required scheduled route to GitHub Actions (or another confirmed scheduler) before retiring Vercel. Do not count a scheduled task as operational merely because the API endpoint responds.
+
+## Acceptance checks before production cutover
+
+1. Both Netlify sites build from `main` with the root pnpm lockfile.
+2. API health endpoint responds successfully and reports database configuration correctly.
+3. Authentication works using the existing production JWT signing secret.
+4. CORS permits the web origin and rejects unrelated origins.
+5. A read-only API request can read expected Supabase data.
+6. Stripe webhook signature verification works at the new API URL; update the Stripe webhook endpoint only after testing and preserve the old endpoint until cutover is confirmed.
+7. Buyer Deal Room payment gating remains locked until Stripe confirms payment.
+8. All scheduled research and agent routes are invoked successfully with the existing cron secret.
+9. No DNS, custom domain, or existing Vercel production configuration is changed until all checks pass.
+
+## Known security issue to fix before cutover
+
+The API currently falls back to a public development JWT secret when `JWT_SECRET` is missing. This must be changed to fail closed and tested before the Netlify API is exposed. Do not deploy the fallback behavior to a new host.
