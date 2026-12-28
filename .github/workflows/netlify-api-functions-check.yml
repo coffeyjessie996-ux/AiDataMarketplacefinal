@@ -10,6 +10,7 @@ on:
       - "netlify.toml"
       - "pnpm-lock.yaml"
       - ".github/workflows/netlify-api-functions-check.yml"
+      - ".github/workflows/supplier-research-schedule.yml"
 
 permissions:
   contents: read
