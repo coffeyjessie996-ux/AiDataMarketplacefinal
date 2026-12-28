@@ -16,9 +16,9 @@ Set secondary URLs only when the operator has checked that they are genuinely in
 
 \`\`\`env
 ETHEREUM_RPC_URL=
-ETHEREUM_RPC_URL_SECONDARY=
+ETHEREUM_RPC_URL_SECONDARY= # optional operator-selected override
 SOLANA_RPC_URL=
-SOLANA_RPC_URL_SECONDARY=
+SOLANA_RPC_URL_SECONDARY= # optional operator-selected override
 \`\`\`
 
 No new paid provider is required for the initial Bitcoin comparison. Public endpoints can rate-limit, change availability, or change terms; do not assume a service-level guarantee.
