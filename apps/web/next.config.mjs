@@ -12,13 +12,11 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: false,
   },
-  // On Vercel, vercel.json routes /api to the api service before Next sees it.
-  // Locally (without `vercel dev`), proxy /api to the Express server instead.
+  // Netlify routes /api/* through netlify.toml to the Express function.
+  // Vercel routes /api/* to the separate API service.
+  // Locally, proxy /api to the Express development server.
   async rewrites() {
-    if (process.env.VERCEL) return [];
-    if (process.env.NETLIFY && !process.env.API_ORIGIN) {
-      throw new Error('API_ORIGIN must be configured for Netlify builds so /api requests never point to localhost.');
-    }
+    if (process.env.VERCEL || process.env.NETLIFY) return [];
     const apiOrigin = process.env.API_ORIGIN || 'http://localhost:4000';
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
   },
