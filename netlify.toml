@@ -1,6 +1,8 @@
 [build]
-command = "pnpm --filter @ai-data-marketplace/api build"
-publish = "apps/api/public"
+# Build the Express API first so its compiled entry point is available to Netlify Functions,
+# then build the Next.js application. Netlify installs the root pnpm workspace from pnpm-lock.yaml.
+command = "pnpm --filter @ai-data-marketplace/api build && pnpm --filter @ai-data-marketplace/web build"
+publish = "apps/web/.next"
 
 [build.environment]
 NODE_VERSION = "22"
@@ -9,7 +11,7 @@ NODE_VERSION = "22"
 directory = "apps/api/netlify/functions"
 node_bundler = "esbuild"
 external_node_modules = ["@prisma/client"]
-# pnpm generates Prisma Client inside the root virtual store; include that runtime payload.
+# Prisma Client is generated into the pnpm virtual store during the API build.
 included_files = [
   "apps/api/node_modules/.prisma/client/**",
   "node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**"
