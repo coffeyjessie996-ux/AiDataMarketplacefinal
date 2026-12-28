@@ -248,7 +248,7 @@ export default function BlockchainVerifierPage() {
             <div><label className={label} htmlFor="deal-id">Deal ID</label><input id="deal-id" value={dealId} onChange={event => setDealId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm" placeholder="Deal record ID" /></div>
             <div><label className={label} htmlFor="payment-event-id">Pending payment event ID</label><input id="payment-event-id" value={paymentEventId} onChange={event => setPaymentEventId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm" placeholder="Financial event ID" /></div>
           </div>
-          <button onClick={() => void attachEvidenceToPayment()} disabled={attachLoading || !dealId.trim() || !paymentEventId.trim()} className="mt-3 rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{attachLoading ? 'Attaching evidence…' : 'Attach evidence for review'}</button>
+          <button onClick={() => void attachEvidenceToPayment()} disabled={attachLoading || !dealId.trim() || !paymentEventId.trim() || !['included', 'included_success', 'finalized'].includes(result.state)} className="mt-3 rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{attachLoading ? 'Attaching evidence…' : 'Attach evidence for review'}</button>
           {attachMessage && <p role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{attachMessage}</p>}
           <p className="mt-3 text-xs text-slate-500">A blockchain transaction is supporting evidence only. Confirm actual settlement with the payment processor or bank before an administrator marks funds verified.</p>
         </section>}
