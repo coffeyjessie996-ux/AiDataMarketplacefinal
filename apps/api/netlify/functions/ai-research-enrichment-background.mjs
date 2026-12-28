@@ -44,6 +44,5 @@ export default async (request) => {
 
 export const config = {
   background: true,
-  path: "/api/cron/ai/research-enrichment",
   method: "POST",
 };
