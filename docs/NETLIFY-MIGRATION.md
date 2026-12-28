@@ -29,7 +29,11 @@ Netlify should detect the Next.js framework and apply its supported Next.js runt
 - Publish directory: `apps/api/public`
 - Node.js: `22`
 
-The API site uses the Netlify Functions adapter in `apps/api/netlify/functions/api.mjs`. The function sets `VERCEL=1` before importing the existing Express app so that the app does not start its local HTTP listener inside the function. The `/api/*` rewrite forwards requests to that function.
+The API site uses a Netlify Functions adapter in `apps/api/netlify/functions/api.mjs`. It sets `VERCEL=1` before importing the existing Express app so that the app does not start its local HTTP listener inside the function. The `/api/*` rewrite forwards requests to that function. The generated Prisma client is included in the function bundle.
+
+The AI research enrichment route is routed ahead of the catch-all API function to `ai-research-enrichment-background.mjs`. This is necessary because the existing job can process up to ten records sequentially and each AI provider request can take up to 20 seconds. The background function returns HTTP 202 when accepted and continues processing for up to 15 minutes. A successful 202 means the job was queued, not that it finished; check the Agent Activity records for its final result.
+
+Other API endpoints use synchronous functions, whose execution limit is 60 seconds. Any endpoint that can exceed that limit must be moved to a background workflow or redesigned before cutover. Do not assume the migration is complete until all scheduled and long-running routes have been tested.
 
 ## Environment variables
 
@@ -50,9 +54,9 @@ Set the web site's `API_ORIGIN` to the API site's HTTPS origin. Set the API site
 
 ## Scheduled jobs
 
-The current scheduled supplier-research workflow hard-codes the Vercel production URL. Before cutover, change it to use a GitHub Actions repository variable named `API_BASE_URL`, set to the API site's HTTPS origin. Keep `CRON_SECRET` as a GitHub Actions secret with the same value configured on the API site.
+The preparation branch changes the supplier-research workflow to use a GitHub Actions repository variable named `API_BASE_URL`, set to the API site's HTTPS origin. It retains `CRON_SECRET` as a GitHub Actions secret. Set `API_BASE_URL` before merging this PR; otherwise the scheduled workflow deliberately fails fast instead of calling the old Vercel URL. The AI enrichment step uses POST and reports successful enqueueing; check Agent Activity for the background job's completion.
 
-The Vercel cron definitions in `vercel.json` do not run on Netlify. Inventory and move every required scheduled route to GitHub Actions (or another confirmed scheduler) before retiring Vercel. Do not count a scheduled task as operational merely because the API endpoint responds.
+The Vercel cron definitions in `vercel.json` do not run on Netlify. Several schedules are not migrated yet, including the five-minute agent work-order processor and the daily executive, buyer-intent, security-program, grants, World Bank, and opportunity scouts. Do not cut over until each required schedule has a confirmed replacement. Avoid replacing a five-minute job with GitHub Actions without reviewing free-minute usage; that would create 288 workflow runs per day.
 
 ## Acceptance checks before production cutover
 
