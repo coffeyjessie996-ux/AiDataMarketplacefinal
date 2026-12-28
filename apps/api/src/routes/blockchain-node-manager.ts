@@ -110,9 +110,9 @@ export function createBlockchainNodeManagerRouter(auth: express.RequestHandler, 
       { chain: 'bitcoin', name: 'mempool.space', endpoint: 'https://mempool.space/api', host: 'mempool.space' },
       { chain: 'bitcoin', name: 'Blockstream Esplora', endpoint: 'https://blockstream.info/api', host: 'blockstream.info' },
       { chain: 'ethereum', name: 'Ethereum primary RPC', endpoint: ethereumPrimary.toString(), host: ethereumPrimary.host },
-      ...(ethereumSecondary ? [{ chain: 'ethereum', name: 'Ethereum secondary RPC', endpoint: ethereumSecondary.toString(), host: ethereumSecondary.host }] : []),
+      { chain: 'ethereum', name: 'Ethereum secondary RPC', endpoint: (ethereumSecondary ?? new URL('https://eth.llamarpc.com')).toString(), host: (ethereumSecondary ?? new URL('https://eth.llamarpc.com')).host },
       { chain: 'solana', name: 'Solana primary RPC', endpoint: solanaPrimary.toString(), host: solanaPrimary.host },
-      ...(solanaSecondary ? [{ chain: 'solana', name: 'Solana secondary RPC', endpoint: solanaSecondary.toString(), host: solanaSecondary.host }] : []),
+      { chain: 'solana', name: 'Solana secondary RPC', endpoint: (solanaSecondary ?? new URL('https://solana-rpc.publicnode.com')).toString(), host: (solanaSecondary ?? new URL('https://solana-rpc.publicnode.com')).host },
     ];
     const observations = await Promise.all(providers.map(async (provider: any) => {
       try {

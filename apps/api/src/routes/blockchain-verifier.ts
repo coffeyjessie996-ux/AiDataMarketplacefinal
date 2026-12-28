@@ -13,7 +13,9 @@ const STATIC_PROVIDER_HOSTS = new Set([
   'mempool.space',
   'blockstream.info',
   'ethereum-rpc.publicnode.com',
+  'eth.llamarpc.com',
   'api.mainnet-beta.solana.com',
+  'solana-rpc.publicnode.com',
 ]);
 
 function trustedProviderUrl(rawUrl: string) {
@@ -120,6 +122,7 @@ async function verifyBitcoin(txid: string) {
 
 async function verifyEthereum(txHash: string) {
   const url = process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com';
+  const secondaryUrl = process.env.ETHEREUM_RPC_URL_SECONDARY || 'https://eth.llamarpc.com';
   const tx = await rpc(url, 'eth_getTransactionByHash', [txHash]);
   if (!tx) throw new Error('Transaction hash was not found by the Ethereum provider.');
   const receipt = await rpc(url, 'eth_getTransactionReceipt', [txHash]);
@@ -132,9 +135,9 @@ async function verifyEthereum(txHash: string) {
   const mismatchFields: string[] = [];
   let providerCount = 1;
   let secondaryStatus = 'not_configured';
-  if (process.env.ETHEREUM_RPC_URL_SECONDARY && process.env.ETHEREUM_RPC_URL_SECONDARY !== url) {
+  if (secondaryUrl !== url) {
     try {
-      const secondary = process.env.ETHEREUM_RPC_URL_SECONDARY;
+      const secondary = secondaryUrl;
       const [tx2, receipt2] = await Promise.all([
         rpc(secondary, 'eth_getTransactionByHash', [txHash]),
         rpc(secondary, 'eth_getTransactionReceipt', [txHash]),
@@ -164,7 +167,7 @@ async function verifyEthereum(txHash: string) {
     provider: new URL(url).host,
     providerCount,
     verificationLevel: corroborationStatus,
-    corroboration: { status: corroborationStatus, providers: [{ name: new URL(url).host, status: 'responded' }, ...(process.env.ETHEREUM_RPC_URL_SECONDARY ? [{ name: new URL(process.env.ETHEREUM_RPC_URL_SECONDARY).host, status: secondaryStatus }] : [])], mismatchFields },
+    corroboration: { status: corroborationStatus, providers: [{ name: new URL(url).host, status: 'responded' }, ...(secondaryUrl !== url ? [{ name: new URL(secondaryUrl).host, status: secondaryStatus }] : [])], mismatchFields },
     riskFlags: ['Address and contract risk screening are not performed by this verifier.', 'A successful receipt is not proof that the underlying commercial purpose is legitimate.', ...(mismatchFields.length ? ['Independent providers disagree. Treat this result as unverified until investigated.'] : [])],
     paymentReleaseEligible: false,
   };
@@ -172,6 +175,7 @@ async function verifyEthereum(txHash: string) {
 
 async function verifySolana(signature: string) {
   const url = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+  const secondaryUrl = process.env.SOLANA_RPC_URL_SECONDARY || 'https://solana-rpc.publicnode.com';
   const statusResponse = await rpc(url, 'getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);
   const status = statusResponse?.value?.[0];
   if (!status) throw new Error('Signature was not found in the Solana provider transaction history.');
@@ -180,9 +184,9 @@ async function verifySolana(signature: string) {
   const mismatchFields: string[] = [];
   let providerCount = 1;
   let secondaryStatus = 'not_configured';
-  if (process.env.SOLANA_RPC_URL_SECONDARY && process.env.SOLANA_RPC_URL_SECONDARY !== url) {
+  if (secondaryUrl !== url) {
     try {
-      const secondary = process.env.SOLANA_RPC_URL_SECONDARY;
+      const secondary = secondaryUrl;
       const secondStatusResponse = await rpc(secondary, 'getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);
       const secondStatus = secondStatusResponse?.value?.[0];
       const secondTx = secondStatus ? await rpc(secondary, 'getTransaction', [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]) : null;
@@ -209,7 +213,7 @@ async function verifySolana(signature: string) {
     provider: new URL(url).host,
     providerCount,
     verificationLevel: corroborationStatus,
-    corroboration: { status: corroborationStatus, providers: [{ name: new URL(url).host, status: 'responded' }, ...(process.env.SOLANA_RPC_URL_SECONDARY ? [{ name: new URL(process.env.SOLANA_RPC_URL_SECONDARY).host, status: secondaryStatus }] : [])], mismatchFields },
+    corroboration: { status: corroborationStatus, providers: [{ name: new URL(url).host, status: 'responded' }, ...(secondaryUrl !== url ? [{ name: new URL(secondaryUrl).host, status: secondaryStatus }] : [])], mismatchFields },
     riskFlags: ['Address and program risk screening are not performed by this verifier.', 'Only finalized status is treated as finalized; processed and confirmed are not final.', ...(mismatchFields.length ? ['Independent providers disagree. Treat this result as unverified until investigated.'] : [])],
     paymentReleaseEligible: false,
   };
@@ -233,8 +237,8 @@ export function createBlockchainVerifierRouter(prisma: PrismaClient, auth: expre
       evidenceStorage: 'append_only_database_ledger',
       providers: {
         bitcoin: ['mempool.space', 'Blockstream Esplora'],
-        ethereum: [process.env.ETHEREUM_RPC_URL ? new URL(process.env.ETHEREUM_RPC_URL).host : 'ethereum-rpc.publicnode.com', process.env.ETHEREUM_RPC_URL_SECONDARY ? new URL(process.env.ETHEREUM_RPC_URL_SECONDARY).host : 'secondary RPC not configured'],
-        solana: [process.env.SOLANA_RPC_URL ? new URL(process.env.SOLANA_RPC_URL).host : 'api.mainnet-beta.solana.com', process.env.SOLANA_RPC_URL_SECONDARY ? new URL(process.env.SOLANA_RPC_URL_SECONDARY).host : 'secondary RPC not configured'],
+        ethereum: [process.env.ETHEREUM_RPC_URL ? new URL(process.env.ETHEREUM_RPC_URL).host : 'ethereum-rpc.publicnode.com', process.env.ETHEREUM_RPC_URL_SECONDARY ? new URL(process.env.ETHEREUM_RPC_URL_SECONDARY).host : 'eth.llamarpc.com (public fallback)'],
+        solana: [process.env.SOLANA_RPC_URL ? new URL(process.env.SOLANA_RPC_URL).host : 'api.mainnet-beta.solana.com', process.env.SOLANA_RPC_URL_SECONDARY ? new URL(process.env.SOLANA_RPC_URL_SECONDARY).host : 'solana-rpc.publicnode.com (public fallback)'],
       },
       note: 'Bitcoin is checked against two public explorers. Ethereum and Solana support optional second RPC endpoints via environment variables. Two API providers are corroboration, not owned full-node consensus.',
     });

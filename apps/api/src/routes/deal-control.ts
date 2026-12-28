@@ -259,6 +259,51 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
     }
   });
 
+  // Attach a previously recorded on-chain observation as supporting evidence only.
+  // This never changes the payment status, clears revenue, or passes the Payment Status gate.
+  router.post('/deals/:dealId/financial-events/:eventId/blockchain-evidence', async (req, res) => {
+    const recordId = typeof req.body?.blockchainEvidenceRecordId === 'string' ? req.body.blockchainEvidenceRecordId.trim() : '';
+    if (!recordId || recordId.length > 128) return res.status(400).json({ error: 'A valid blockchain evidence record ID is required.' });
+    try {
+      const event = await prisma.dealControlFinancialEvent.findFirst({ where: { id: req.params.eventId, dealId: req.params.dealId } });
+      if (!event || event.eventType !== 'PAYMENT_RECEIVED') return res.status(404).json({ error: 'Payment record not found.' });
+      if (event.status !== 'PENDING_VERIFICATION') return res.status(409).json({ error: 'Blockchain evidence can only be attached to a payment that remains pending verification.' });
+      const evidence = await prisma.blockchainVerification.findUnique({ where: { id: recordId } });
+      if (!evidence) return res.status(404).json({ error: 'Blockchain evidence record not found.' });
+      const acceptedStates: Record<string, string[]> = {
+        bitcoin: ['included'],
+        ethereum: ['included_success'],
+        solana: ['finalized'],
+      };
+      const payload = evidence.evidencePayload && typeof evidence.evidencePayload === 'object' ? evidence.evidencePayload as Record<string, any> : {};
+      const corroborationStatus = payload.corroboration?.status ?? evidence.verificationLevel;
+      if (!acceptedStates[evidence.chain]?.includes(evidence.state) || corroborationStatus === 'provider_mismatch') {
+        return res.status(409).json({ error: 'This blockchain observation is pending, failed, or disputed and cannot be attached as a successful inclusion observation.' });
+      }
+      const reference = 'BLOCKCHAIN_EVIDENCE:' + evidence.id + ':SHA256:' + evidence.evidenceDigest;
+      if ((event.evidenceReference || '').includes(reference)) {
+        return res.json({ ok: true, event, attached: true, paymentStatusUnchanged: true, note: 'This blockchain evidence record is already attached. Payment remains pending verification.' });
+      }
+      const combinedEvidence = [event.evidenceReference, reference].filter(Boolean).join(' | ');
+      if (combinedEvidence.length > 1000) return res.status(409).json({ error: 'The payment evidence field is full. Shorten the existing reference before attaching another record.' });
+      const updated = await prisma.dealControlFinancialEvent.update({
+        where: { id: event.id },
+        data: { evidenceReference: combinedEvidence },
+      });
+      return res.json({
+        ok: true,
+        attached: true,
+        event: updated,
+        blockchainEvidence: { id: evidence.id, chain: evidence.chain, transactionHash: evidence.transactionHash, state: evidence.state, providerCount: evidence.providerCount, verificationLevel: evidence.verificationLevel, evidenceDigest: evidence.evidenceDigest, observedAt: evidence.observedAt },
+        paymentStatusUnchanged: true,
+        note: 'On-chain evidence attached for human review only. Payment remains pending verification and is not cleared revenue. Confirm the actual funds were received and settled through the payment provider or bank before marking the payment verified.',
+      });
+    } catch (error) {
+      console.error('Deal Control blockchain evidence attachment failed', error);
+      return res.status(500).json({ error: 'Unable to attach blockchain evidence to this payment.' });
+    }
+  });
+
   router.patch('/deals/:dealId/financial-events/:eventId/verify', async (req, res) => {
     const user = (req as AuthRequest).user!;
     const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 200) : '';
