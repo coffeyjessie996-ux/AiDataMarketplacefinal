@@ -4,7 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
 import { buildAgentMemory, getAgentMemoryContext } from '../services/agent-memory';
 import { getAllWorkSkillProfiles, specialistTeams } from '../services/agent-workforce-skills';
-import { evaluateSpecialistQualification } from '../services/agent-qualification-policy.mjs';
+import { evaluateSpecialistQualification } from '../services/agent-qualification-policy.js';
 
 type AuthReq = express.Request & { user?: User };
 
