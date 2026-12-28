@@ -41,6 +41,21 @@ The history endpoint is authenticated and scoped to the requesting account. The 
 - Solana \`processed\`, \`confirmed\`, \`finalized\`: network commitment states; only \`finalized\` is treated as final by this interface.
 - \`provider_mismatch\`: material provider fields disagree. Treat as unverified and do not use for settlement.
 
+## Deal Control payment evidence handoff
+
+An administrator can attach an existing successful blockchain observation to a pending Deal Control payment event using:
+
+`POST /api/deal-control/deals/:dealId/financial-events/:eventId/blockchain-evidence`
+
+Request body:
+
+```json
+{ "blockchainEvidenceRecordId": "<saved BlockchainVerification.id>" }
+```
+
+The endpoint accepts only a successful inclusion state (Bitcoin `included`, Ethereum `included_success`, or Solana `finalized`) and rejects provider disagreement. It appends the evidence record ID and SHA-256 digest to the payment event's evidence reference. It deliberately leaves the financial event in `PENDING_VERIFICATION`; it does not mark the payment received/settled, count cleared revenue, pass the Payment Status gate, or authorize delivery. A human must independently confirm the actual funds settled through the payment processor or bank before using the existing administrative verification workflow. The evidence attachment is a supporting reference, not proof that the on-chain transaction belongs to the payer or matches the invoice amount.
+
+The verifier UI includes this handoff after a successful lookup. The operator must provide the Deal ID and pending payment event ID. The endpoint is protected by the Deal Control administrator authorization middleware.
 ## Not yet enabled
 
 - Owned Bitcoin full node, Ethereum execution + consensus clients, or Solana validator/RPC node.
