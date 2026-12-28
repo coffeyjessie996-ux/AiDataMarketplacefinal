@@ -1,6 +1,7 @@
 name: Scheduled supplier research agents
 
 on:
+  workflow_dispatch:
   schedule:
     # These collectors are scheduled by GitHub Actions and target the configured API host.
     - cron: '0 6,12,18 * * *'
@@ -26,14 +27,14 @@ jobs:
       - name: Check required secret
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "::error::Repository Actions secret CRON_SECRET is missing."
             exit 1
           fi
           if [ -z "$API_BASE_URL" ]; then
-            echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Netlify API site's HTTPS origin before merging this migration."
+            echo "::error::Repository Actions variable API_BASE_URL is missing. Set the repository variable API_BASE_URL to the deployed Netlify API site's HTTPS origin."
             exit 1
           fi
 
@@ -41,7 +42,7 @@ jobs:
         if: github.event.schedule == '45 0 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -51,7 +52,7 @@ jobs:
         if: github.event.schedule == '30 1 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -61,7 +62,7 @@ jobs:
         if: github.event.schedule == '15 2 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -71,7 +72,7 @@ jobs:
         if: github.event.schedule == '45 2 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -81,7 +82,7 @@ jobs:
         if: github.event.schedule == '0 3 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -91,7 +92,7 @@ jobs:
         if: github.event.schedule == '0 4 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -101,7 +102,7 @@ jobs:
         if: github.event.schedule == '0 * * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -111,7 +112,7 @@ jobs:
         if: github.event.schedule == '0 6,12,18 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -121,7 +122,7 @@ jobs:
         if: github.event.schedule == '15 6,12,18 * * *'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             -H "Authorization: Bearer $CRON_SECRET" \
@@ -131,7 +132,7 @@ jobs:
         if: startsWith(github.event.schedule, '30 ')
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://aidatamarketplacefinal-repo.netlify.app' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
             --request POST \
