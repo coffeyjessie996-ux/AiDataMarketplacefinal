@@ -2,11 +2,14 @@ import { withSentryConfig } from '@sentry/nextjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
   reactStrictMode: true,
+  experimental: {
+    instrumentationHook: true,
+  },
   env: {
-    NEXT_PUBLIC_API_URL:
-      process.env.NEXT_PUBLIC_API_URL || 'https://aidatamarketplacefinal.vercel.app/api',
+    // Set this in the Cloudflare build environment to the public Netlify API origin
+    // (including /api). The relative fallback is for same-origin/local development only.
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || '/api',
   },
   typescript: {
     ignoreBuildErrors: false,
@@ -14,9 +17,10 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: false,
   },
-  // Production uses NEXT_PUBLIC_API_URL; local Next.js development proxies /api.
+  // Cloudflare hosts only the frontend; the API remains on Netlify.
+  // Locally, proxy /api to the Express development server.
   async rewrites() {
-    if (process.env.VERCEL || process.env.NODE_ENV === 'production') return [];
+    if (process.env.CLOUDFLARE_ENV || process.env.NETLIFY || process.env.VERCEL) return [];
     const apiOrigin = process.env.API_ORIGIN || 'http://localhost:4000';
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
   },
