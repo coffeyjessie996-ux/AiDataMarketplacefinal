@@ -12,6 +12,12 @@ external_node_modules = ["@prisma/client"]
 included_files = ["apps/api/node_modules/.prisma/client/**"]
 
 [[redirects]]
+from = "/api/cron/agents/work-orders/process"
+to = "/.netlify/functions/agent-work-orders-background"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/cron/ai/research-enrichment"
 to = "/.netlify/functions/ai-research-enrichment-background"
 status = 200
