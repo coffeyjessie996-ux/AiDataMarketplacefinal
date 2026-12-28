@@ -284,7 +284,8 @@ export function createDealControlRouter(prisma: PrismaClient, auth: express.Requ
       if ((event.evidenceReference || '').includes(reference)) {
         return res.json({ ok: true, event, attached: true, paymentStatusUnchanged: true, note: 'This blockchain evidence record is already attached. Payment remains pending verification.' });
       }
-      const combinedEvidence = [event.evidenceReference, reference].filter(Boolean).join(' | ').slice(0, 1000);
+      const combinedEvidence = [event.evidenceReference, reference].filter(Boolean).join(' | ');
+      if (combinedEvidence.length > 1000) return res.status(409).json({ error: 'The payment evidence field is full. Shorten the existing reference before attaching another record.' });
       const updated = await prisma.dealControlFinancialEvent.update({
         where: { id: event.id },
         data: { evidenceReference: combinedEvidence },
