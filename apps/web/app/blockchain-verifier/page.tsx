@@ -44,6 +44,10 @@ export default function BlockchainVerifierPage() {
   const [networkMonitor, setNetworkMonitor] = useState<NetworkMonitor | null>(null);
   const [monitorLoading, setMonitorLoading] = useState(false);
   const [monitorError, setMonitorError] = useState('');
+  const [dealId, setDealId] = useState('');
+  const [paymentEventId, setPaymentEventId] = useState('');
+  const [attachLoading, setAttachLoading] = useState(false);
+  const [attachMessage, setAttachMessage] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -103,6 +107,29 @@ export default function BlockchainVerifierPage() {
     }
   }
 
+  async function attachEvidenceToPayment() {
+    setAttachLoading(true);
+    setAttachMessage('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      if (!result?.evidenceRecordId) throw new Error('Run a successful verification first.');
+      if (!dealId.trim() || !paymentEventId.trim()) throw new Error('Enter the Deal ID and pending payment event ID.');
+      const response = await fetch(API + '/deal-control/deals/' + encodeURIComponent(dealId.trim()) + '/financial-events/' + encodeURIComponent(paymentEventId.trim()) + '/blockchain-evidence', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ blockchainEvidenceRecordId: result.evidenceRecordId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not attach blockchain evidence.');
+      setAttachMessage(data.note || 'Evidence attached for review. Payment remains pending.');
+    } catch (err) {
+      setAttachMessage(err instanceof Error ? err.message : 'Could not attach blockchain evidence.');
+    } finally {
+      setAttachLoading(false);
+    }
+  }
+
   const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
   const label = 'mb-2 block text-sm font-semibold text-slate-700';
   const value = 'break-all text-sm font-medium text-slate-900';
@@ -122,9 +149,9 @@ export default function BlockchainVerifierPage() {
         <div className="mb-5 grid gap-3 sm:grid-cols-3">
           {[
             ['Network Observer', 'Fetches transaction and block data'],
-            ['Independent Check', 'Reserved for a second RPC source'],
+            ['Provider Corroboration', 'Bitcoin uses two explorers; Ethereum and Solana support optional secondary RPCs'],
             ['Evidence Fingerprint', 'Creates a SHA-256 response fingerprint'],
-          ].map(([name, detail]) => <div key={name} className={panel}><p className="font-bold">{name}</p><p className="mt-1 text-sm text-slate-500">{detail}</p><span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{name === 'Independent Check' ? 'Not yet configured' : 'Available'}</span></div>)}
+          ].map(([name, detail]) => <div key={name} className={panel}><p className="font-bold">{name}</p><p className="mt-1 text-sm text-slate-500">{detail}</p><span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{name === 'Provider Corroboration' ? 'Bitcoin: two sources · ETH/SOL: optional' : 'Available'}</span></div>)}
         </div>
 
         <section className={panel + ' mb-5'}>
@@ -212,6 +239,18 @@ export default function BlockchainVerifierPage() {
             <p className="mt-1 break-all font-mono text-xs text-slate-700">{result.evidenceDigest}</p>
             <p className="mt-4 text-xs leading-5 text-slate-500">{result.disclaimer}</p>
           </div>
+        </section>}
+
+        {result && <section className={panel + ' mt-5'}>
+          <h2 className="text-xl font-bold">Attach evidence to a pending payment</h2>
+          <p className="mt-1 text-sm text-slate-500">Adds this verification record to a Deal Control payment event for review. It does not verify payment, clear revenue, or pass the Payment Status gate.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div><label className={label} htmlFor="deal-id">Deal ID</label><input id="deal-id" value={dealId} onChange={event => setDealId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm" placeholder="Deal record ID" /></div>
+            <div><label className={label} htmlFor="payment-event-id">Pending payment event ID</label><input id="payment-event-id" value={paymentEventId} onChange={event => setPaymentEventId(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm" placeholder="Financial event ID" /></div>
+          </div>
+          <button onClick={() => void attachEvidenceToPayment()} disabled={attachLoading || !dealId.trim() || !paymentEventId.trim()} className="mt-3 rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{attachLoading ? 'Attaching evidence…' : 'Attach evidence for review'}</button>
+          {attachMessage && <p role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{attachMessage}</p>}
+          <p className="mt-3 text-xs text-slate-500">A blockchain transaction is supporting evidence only. Confirm actual settlement with the payment processor or bank before an administrator marks funds verified.</p>
         </section>}
 
         <section className={panel + ' mt-5'}>
