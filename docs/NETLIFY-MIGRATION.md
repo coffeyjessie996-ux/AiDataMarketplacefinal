@@ -40,11 +40,13 @@ At minimum, verify the API site's values for:
 - `DATABASE_URL` (or the currently supported Supabase/Postgres connection variable)
 - `JWT_SECRET` (use the existing production signing secret; do not rotate it during this migration)
 - `CRON_SECRET`
+- `NODE_ENV=production` (ensures production safeguards are active)
+- `VERCEL_ENV=production` (the existing API uses this compatibility flag to enable live Stripe behavior only in production)
 - `FRONTEND_URL` (the final web-site origin)
 - Stripe keys and webhook signing secret, if Stripe features are enabled
 - AI provider keys and all other integrations the production API currently uses
 
-Set the web site's `API_ORIGIN` to the API site's HTTPS origin. Set the API site's `FRONTEND_URL` to the web site's HTTPS origin. The API currently allows one configured frontend origin, so do not enable broad wildcard CORS.
+Set the web site's `API_ORIGIN` to the API site's HTTPS origin. Set the API site's `VERCEL_ENV=production` only in its production environment; do not set it for preview or branch deploys, because existing Stripe code uses it to distinguish live and preview payment modes. Set the API site's `FRONTEND_URL` to the web site's HTTPS origin. The API currently allows one configured frontend origin, so do not enable broad wildcard CORS.
 
 ## Scheduled jobs
 
