@@ -16,6 +16,9 @@ const nextConfig = {
   // Locally (without `vercel dev`), proxy /api to the Express server instead.
   async rewrites() {
     if (process.env.VERCEL) return [];
+    if (process.env.NETLIFY && !process.env.API_ORIGIN) {
+      throw new Error('API_ORIGIN must be configured for Netlify builds so /api requests never point to localhost.');
+    }
     const apiOrigin = process.env.API_ORIGIN || 'http://localhost:4000';
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
   },
