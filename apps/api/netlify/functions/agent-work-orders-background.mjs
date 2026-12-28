@@ -42,6 +42,5 @@ export default async (request) => {
 
 export const config = {
   background: true,
-  path: "/api/cron/agents/work-orders/process",
   method: "POST",
 };
