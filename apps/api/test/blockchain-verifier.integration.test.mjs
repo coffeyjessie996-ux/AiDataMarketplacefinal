@@ -126,6 +126,8 @@ test('Ethereum RPC observations are normalized and saved', async t => {
   assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'included_success', JSON.stringify(result));
   assert.equal(result.confirmationCount, 11);
+  assert.equal(result.providerCount, 2);
+  assert.equal(result.verificationLevel, 'two_provider_agreement');
   assert.equal(records[0].chain, 'ethereum');
 });
 
@@ -143,6 +145,8 @@ test('Solana signature status is normalized and saved', async t => {
   assert.equal(response.status, 200, JSON.stringify(result));
   assert.equal(result.state, 'finalized', JSON.stringify(result));
   assert.equal(result.blockHeight, 123);
+  assert.equal(result.providerCount, 2);
+  assert.equal(result.verificationLevel, 'two_provider_agreement');
   assert.equal(records[0].chain, 'solana');
 });
 
@@ -172,4 +176,38 @@ test('verification endpoint rate limits repeated requests per client', async t =
   assert.equal(limited.status, 429);
   const body = await limited.json();
   assert.match(body.error, /Too many verification requests/);
+});
+
+
+test('Ethereum secondary RPC disagreement is surfaced as unverified', async t => {
+  const mock = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const secondary = String(url).includes('eth.llamarpc.com');
+    const values = {
+      eth_getTransactionByHash: { hash: ethHash, blockNumber: secondary ? '0x65' : '0x64', from: '0xfrom', to: '0xto', value: '0x10' },
+      eth_getTransactionReceipt: { blockNumber: secondary ? '0x65' : '0x64', blockHash: (secondary ? 'f' : 'e').repeat(64), status: '0x1', gasUsed: '0x5208' },
+      eth_blockNumber: '0x70',
+      eth_getBlockByNumber: { timestamp: '0x69500000' },
+    };
+    return json({ jsonrpc: '2.0', id: 1, result: values[body.method] });
+  };
+  const { base } = await withApi(t, mock);
+  const result = await (await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'ethereum', transactionHash: ethHash }) })).json();
+  assert.equal(result.state, 'provider_mismatch');
+  assert.equal(result.paymentReleaseEligible, false);
+});
+
+test('Solana secondary RPC disagreement is surfaced as unverified', async t => {
+  const mock = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const secondary = String(url).includes('solana-rpc.publicnode.com');
+    const result = body.method === 'getSignatureStatuses'
+      ? { value: [{ slot: secondary ? 124 : 123, confirmations: null, confirmationStatus: 'finalized', err: null }] }
+      : { slot: secondary ? 124 : 123, blockTime: 1798400000, blockhash: secondary ? 'other-block' : 'sol-block', meta: { fee: 5000 }, transaction: { message: { accountKeys: ['one', 'two'] } } };
+    return json({ jsonrpc: '2.0', id: 1, result });
+  };
+  const { base } = await withApi(t, mock);
+  const result = await (await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'solana', transactionHash: solSignature }) })).json();
+  assert.equal(result.state, 'provider_mismatch');
+  assert.equal(result.paymentReleaseEligible, false);
 });
