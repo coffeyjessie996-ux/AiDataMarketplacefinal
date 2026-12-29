@@ -1,0 +1,109 @@
+name: Blockchain commercial ledger checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "supabase/migrations/**"
+      - ".github/workflows/blockchain-commercial-check.yml"
+      - ".github/workflows/blockchain-monitor-schedule.yml"
+      - "docs/blockchain-commercial-automation-roadmap.md"
+  push:
+    branches:
+      - feature/automated-chain-monitor-revenue
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/blockchain-commercial-check.yml"
+      - "docs/blockchain-commercial-automation-roadmap.md"
+
+permissions:
+  contents: read
+
+jobs:
+  commercial-ledger:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: blockchain_commercial_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d blockchain_commercial_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate additive fee ledger migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/blockchain_commercial_test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229180000_blockchain_fee_ledger/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229190000_blockchain_watch_registry/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229200000_blockchain_commercial_agreements/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229210000_blockchain_fee_checkout/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229220000_blockchain_agreement_customer_acceptance/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229230000_blockchain_agreement_terms/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('"public"."BlockchainFeeLedger"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainFeeLedger table was not created';
+            END IF;
+            IF to_regclass('"public"."BlockchainWatch"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainWatch table was not created';
+            END IF;
+            IF to_regclass('"public"."BlockchainCommercialAgreement"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainCommercialAgreement table was not created';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='BlockchainFeeLedger' AND column_name='stripeCheckoutSessionId') THEN
+              RAISE EXCEPTION 'Stripe checkout session reference column was not created';
+            END IF;
+            IF (SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='BlockchainCommercialAgreement' AND column_name='acceptedAt') <> 'YES' THEN
+              RAISE EXCEPTION 'Agreement must be able to await customer acceptance';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='BlockchainCommercialAgreement' AND column_name='termsText') THEN
+              RAISE EXCEPTION 'Customer-visible agreement terms column was not created';
+            END IF;
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainFeeLedger"'::regclass)
+               OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainWatch"'::regclass)
+               OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainCommercialAgreement"'::regclass) THEN
+              RAISE EXCEPTION 'RLS must be enabled on both commercial tables';
+            END IF;
+            IF has_table_privilege('anon', '"public"."BlockchainFeeLedger"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainFeeLedger"', 'SELECT')
+               OR has_table_privilege('anon', '"public"."BlockchainWatch"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainWatch"', 'SELECT')
+               OR has_table_privilege('anon', '"public"."BlockchainCommercialAgreement"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainCommercialAgreement"', 'SELECT') THEN
+              RAISE EXCEPTION 'Public roles unexpectedly have SELECT access';
+            END IF;
+          END $$;
+          SQL
+      - name: Run API tests
+        run: pnpm --filter @ai-data-marketplace/api test
+      - name: Build API
+        run: pnpm --filter @ai-data-marketplace/api build
+      - name: Build web application
+        run: pnpm --filter @ai-data-marketplace/web build

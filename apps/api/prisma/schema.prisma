@@ -1259,3 +1259,63 @@ model BlockchainNodeObservation {
   @@index([chain, provider, observedAt])
   @@index([eventType, observedAt])
 }
+
+model BlockchainFeeLedger {
+  id                    String   @id @default(cuid())
+  customerUserId        String
+  verificationId        String?
+  chain                 String
+  transactionHash       String
+  customerFeeCents      Int
+  platformShareBps      Int
+  platformShareCents    Int
+  providerShareCents    Int
+  currency              String   @default("USD")
+  pricingPlanVersion    String
+  status                String   @default("DRAFT")
+  idempotencyKey        String   @unique
+  stripeInvoiceId       String?  @unique
+  stripePaymentIntentId String?  @unique
+  stripeCheckoutSessionId String? @unique
+  paidAt                DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([customerUserId, createdAt])
+  @@index([status, createdAt])
+  @@index([chain, transactionHash])
+}
+model BlockchainWatch {
+  id                   String   @id @default(cuid())
+  ownerUserId          String
+  chain                String
+  transactionHash      String
+  active               Boolean  @default(true)
+  lastState            String?
+  lastVerificationId   String?
+  lastCheckedAt        DateTime?
+  nextCheckAt          DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([ownerUserId, chain, transactionHash])
+  @@index([active, nextCheckAt])
+  @@index([ownerUserId, createdAt])
+}
+model BlockchainCommercialAgreement {
+  id                    String   @id @default(cuid())
+  customerUserId        String
+  customerFeeCents      Int
+  platformShareBps      Int
+  currency              String   @default("USD")
+  pricingPlanVersion    String
+  signedScopeReference  String
+  termsText             String   @default("")
+  acceptedByUserId      String?
+  acceptedAt            DateTime?
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([customerUserId, active, createdAt])
+}

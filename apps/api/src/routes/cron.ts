@@ -9,6 +9,7 @@ import { persistOpportunityScoutScan, type ScoutInput } from '../services/opport
 import { processQueuedAgentWorkOrder, verifyWorkerCredential } from '../services/agent-work-order-worker';
 import { scoreBuyerIntent } from '../services/buyer-intent';
 import { normalizeWorldBankNotices } from '../services/global-opportunity-intelligence';
+import { evidenceDigest, verifyBitcoin, verifyEthereum, verifySolana } from './blockchain-verifier';
 
 const SOURCE_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -1258,6 +1259,84 @@ export function createCronRouter(prisma: PrismaClient) {
       await finishAgentTask(prisma, taskId, 'FAILED', { message: 'Automated buyer-intent research failed.', recordsFailed: 1 });
       return res.status(500).json({ error: 'Automated buyer-intent research failed; no outreach was performed.' });
     }
+  });
+
+
+  // Scheduled opt-in transaction monitor. CRON_SECRET protects this worker.
+  // It performs read-only public-provider checks and only records observations.
+  router.get('/blockchain/monitor', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Scheduled blockchain monitoring is not configured.' });
+    if (!authorized(req.headers.authorization, secret)) return res.status(401).json({ error: 'Unauthorized blockchain monitor request.' });
+
+    const now = new Date();
+    const watches = await prisma.blockchainWatch.findMany({
+      where: { active: true, nextCheckAt: { lte: now } },
+      orderBy: { nextCheckAt: 'asc' },
+      take: 30,
+    });
+    let checked = 0; let failed = 0; let pending = 0; let confirmed = 0;
+    for (const watch of watches) {
+      try {
+        const observation = watch.chain === 'bitcoin'
+          ? await verifyBitcoin(watch.transactionHash)
+          : watch.chain === 'ethereum'
+            ? await verifyEthereum(watch.transactionHash)
+            : watch.chain === 'solana'
+              ? await verifySolana(watch.transactionHash)
+              : null;
+        if (!observation) {
+          failed++;
+          await prisma.blockchainWatch.update({ where: { id: watch.id }, data: { lastCheckedAt: now, nextCheckAt: new Date(now.getTime() + 15 * 60 * 1000) } });
+          continue;
+        }
+        const evidence = { ...observation, observedAt: now.toISOString(), monitoringWatchId: watch.id };
+        const digest = evidenceDigest(evidence);
+        const record = await prisma.blockchainVerification.create({
+          data: {
+            actorUserId: watch.ownerUserId,
+            chain: evidence.chain,
+            transactionHash: evidence.transactionHash,
+            state: evidence.state,
+            confirmationCount: evidence.confirmationCount,
+            blockHeight: evidence.blockHeight,
+            blockHash: evidence.blockHash,
+            provider: evidence.provider,
+            providerCount: evidence.providerCount,
+            verificationLevel: evidence.verificationLevel,
+            evidenceDigest: digest,
+            evidencePayload: evidence as any,
+            observedAt: now,
+          },
+          select: { id: true },
+        });
+        const isSettled = ['included', 'included_success', 'finalized'].includes(evidence.state) &&
+          evidence.verificationLevel === 'two_provider_agreement';
+        await prisma.blockchainWatch.update({
+          where: { id: watch.id },
+          data: {
+            lastState: evidence.state,
+            lastVerificationId: record.id,
+            lastCheckedAt: now,
+            nextCheckAt: new Date(now.getTime() + (isSettled ? 60 * 60 * 1000 : 2 * 60 * 1000)),
+          },
+        });
+        checked++;
+        if (isSettled) confirmed++; else pending++;
+      } catch (error) {
+        failed++;
+        console.warn('Scheduled blockchain watch check failed', watch.id, error instanceof Error ? error.message : 'unknown error');
+        await prisma.blockchainWatch.update({
+          where: { id: watch.id },
+          data: { lastCheckedAt: now, nextCheckAt: new Date(now.getTime() + 5 * 60 * 1000) },
+        }).catch(() => undefined);
+      }
+    }
+    return res.json({
+      ok: true, watchesFetched: watches.length, checked, confirmed, pending, failed,
+      limitPerRun: 30, mode: 'read_only',
+      billing: 'No invoices, charges, transfers, or automatic fee collection are initiated by this monitor.',
+    });
   });
 
   return router;

@@ -62,11 +62,11 @@ async function rpc(url: string, method: string, params: unknown[]) {
   return payload.result;
 }
 
-function evidenceDigest(value: unknown) {
+export function evidenceDigest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-async function verifyBitcoin(txid: string) {
+export async function verifyBitcoin(txid: string) {
   const providers = [
     { name: 'mempool.space', base: 'https://mempool.space/api' },
     { name: 'Blockstream Esplora', base: 'https://blockstream.info/api' },
@@ -120,7 +120,7 @@ async function verifyBitcoin(txid: string) {
   };
 }
 
-async function verifyEthereum(txHash: string) {
+export async function verifyEthereum(txHash: string) {
   const url = process.env.ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com';
   const secondaryUrl = process.env.ETHEREUM_RPC_URL_SECONDARY || 'https://eth.llamarpc.com';
   const tx = await rpc(url, 'eth_getTransactionByHash', [txHash]);
@@ -173,7 +173,7 @@ async function verifyEthereum(txHash: string) {
   };
 }
 
-async function verifySolana(signature: string) {
+export async function verifySolana(signature: string) {
   const url = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
   const secondaryUrl = process.env.SOLANA_RPC_URL_SECONDARY || 'https://solana-rpc.publicnode.com';
   const statusResponse = await rpc(url, 'getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);

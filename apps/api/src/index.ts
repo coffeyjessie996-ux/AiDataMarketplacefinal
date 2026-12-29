@@ -35,6 +35,7 @@ import { createCompanionStoreRouter } from './routes/companion-store';
 import { createDropshippingRouter } from './routes/dropshipping';
 import { createBlockchainVerifierRouter } from './routes/blockchain-verifier';
 import { createBlockchainNodeManagerRouter } from './routes/blockchain-node-manager';
+import { createBlockchainCommercialRouter } from './routes/blockchain-commercial';
 import { finishAgentTask, startAgentTask } from './services/agent-activity';
 import { upsertResearchRecordPreservingAnalysis } from './services/research-records';
 import { isApprovedCommercialSourceRecord, isCommercialReuseApproved } from './services/source-rights';
@@ -252,6 +253,8 @@ app.use((req, res, next) => {
     req.path === '/auth/register' ||
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
+    req.path === '/blockchain' ||
+    req.path.startsWith('/blockchain/') ||
     req.path === '/api-access' ||
     req.path === '/billing-catalog/available' ||
     req.path.startsWith('/api-access/') ||
@@ -283,6 +286,7 @@ app.use('/operations', createOperationsRouter(prisma, requireAuth));
 app.use('/dropshipping', createDropshippingRouter(prisma, requireAuth));
 app.use('/blockchain', createBlockchainVerifierRouter(prisma, requireAuth));
 app.use('/blockchain', createBlockchainNodeManagerRouter(requireAuth, prisma));
+app.use('/blockchain', createBlockchainCommercialRouter(prisma, requireAuth, stripeClient));
 app.use('/partner-revenue', createPartnerRevenueRouter(prisma, requireAuth));
 app.use('/labeling', createLabelingRouter(prisma, requireAuth));
 app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
@@ -1157,7 +1161,7 @@ app.post('/wallet/payout', requireAuth, async (_req, res) => {
   });
 });
 
-const stripeClient = () => {
+function stripeClient() {
   // Preview deployments must use a dedicated test-mode key; never fall back
   // to the Production STRIPE_SECRET_KEY in an isolated checkout test.
   const isPreview = process.env.VERCEL_ENV === 'preview';
@@ -1168,7 +1172,7 @@ const stripeClient = () => {
   if (isPreview && !secretKey.startsWith('sk_test_')) return null;
   if (process.env.VERCEL_ENV === 'production' && !secretKey.startsWith('sk_live_')) return null;
   return new Stripe(secretKey);
-};
+}
 
 // Stripe Checkout is gated until secure dataset delivery and its end-to-end tests are verified.
 app.get('/orders/:id', requireAuth, async (req, res) => {
@@ -1337,6 +1341,42 @@ app.post('/webhooks/stripe', async (req, res) => {
     if (event.type.startsWith('customer.subscription.') || event.type === 'invoice.paid' || event.type === 'invoice.payment_failed' || (event.type === 'checkout.session.completed' && (event.data.object as Stripe.Checkout.Session).mode === 'subscription')) {
       await processSubscriptionWebhook(prisma, stripe, event);
       return res.json({ received: true });
+    }
+    if ([
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'checkout.session.async_payment_failed',
+      'checkout.session.expired',
+    ].includes(event.type)) {
+      const feeSession = event.data.object as Stripe.Checkout.Session;
+      if (feeSession.metadata?.productType === 'blockchain_verification_fee') {
+        const ledgerId = feeSession.metadata.blockchainFeeLedgerId;
+        if (!ledgerId) return res.status(400).json({ error: 'Blockchain fee checkout is missing its ledger reference.' });
+        const ledger = await prisma.blockchainFeeLedger.findUnique({ where: { id: ledgerId } });
+        if (!ledger || feeSession.mode !== 'payment' || feeSession.client_reference_id !== ledger.id ||
+            feeSession.id !== ledger.stripeCheckoutSessionId ||
+            feeSession.metadata.customerUserId !== ledger.customerUserId ||
+            feeSession.amount_total !== ledger.customerFeeCents ||
+            feeSession.currency?.toLowerCase() !== ledger.currency.toLowerCase()) {
+          return res.status(400).json({ error: 'Stripe session does not match the blockchain verification fee ledger.' });
+        }
+        if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+          if (feeSession.payment_status !== 'paid') return res.status(200).json({ received: true, pendingPayment: true });
+          const paymentIntentId = typeof feeSession.payment_intent === 'string'
+            ? feeSession.payment_intent
+            : feeSession.payment_intent?.id ?? null;
+          await prisma.blockchainFeeLedger.updateMany({
+            where: { id: ledger.id, status: 'DRAFT', paidAt: null, stripeCheckoutSessionId: feeSession.id },
+            data: { status: 'PAID', paidAt: new Date(), stripePaymentIntentId: paymentIntentId },
+          });
+        } else {
+          await prisma.blockchainFeeLedger.updateMany({
+            where: { id: ledger.id, status: 'DRAFT', stripeCheckoutSessionId: feeSession.id },
+            data: { status: event.type === 'checkout.session.expired' ? 'EXPIRED' : 'FAILED' },
+          });
+        }
+        return res.json({ received: true });
+      }
     }
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.metadata?.productType === 'companion_factory' && [

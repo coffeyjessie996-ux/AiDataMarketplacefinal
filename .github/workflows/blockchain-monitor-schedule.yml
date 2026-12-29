@@ -1,0 +1,31 @@
+name: Project EVERYTHING blockchain monitor
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check required configuration
+        env:
+          CRON_SECRET: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add PROJECT_EVERYTHING_CRON_SECRET in repository Actions secrets. It must match the Render CRON_SECRET."
+            exit 1
+          fi
+      - name: Run read-only transaction monitor
+        env:
+          CRON_SECRET: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            --retry 1 --retry-delay 10 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://project-everything.onrender.com/api/cron/blockchain/monitor"

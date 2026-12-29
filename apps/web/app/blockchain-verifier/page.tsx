@@ -30,6 +30,9 @@ type HistoryRecord = { id: string; chain: string; transactionHash: string; state
 type NodeStatus = { id: string; chain: string; role: string; label: string; endpointHost: string; independenceGroup: string; status: string; latencyMs: number | null; detail: string; ownership: string };
 type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; persistenceStatus?: 'saved' | 'unavailable' | 'not_attempted'; blockHeight?: string; blockHash?: string; eventType?: string };
 type MonitorEvent = { id: string; chain: string; provider: string; endpointHost: string; blockHeight: string; blockHash: string; parentHash: string | null; eventType: string; previousBlockHeight: string | null; previousBlockHash: string | null; observedAt: string };
+type Watch = { id: string; chain: string; transactionHash: string; active: boolean; lastState: string | null; lastCheckedAt: string | null; nextCheckAt: string };
+type Agreement = { id: string; customerFeeCents: number; platformShareBps: number; currency: string; pricingPlanVersion: string; signedScopeReference: string; termsText: string; acceptedByUserId: string | null; acceptedAt: string | null; active: boolean };
+type FeeLedger = { id: string; chain: string; transactionHash: string; customerFeeCents: number; platformShareCents: number; providerShareCents: number; currency: string; status: string; paidAt: string | null };
 type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; historyStatus: 'available' | 'unavailable'; evidencePersistence: 'available' | 'degraded'; recentEvents: MonitorEvent[]; limitations: string; paymentReleaseEligible: false };
 
 export default function BlockchainVerifierPage() {
@@ -48,6 +51,11 @@ export default function BlockchainVerifierPage() {
   const [paymentEventId, setPaymentEventId] = useState('');
   const [attachLoading, setAttachLoading] = useState(false);
   const [attachMessage, setAttachMessage] = useState('');
+  const [watches, setWatches] = useState<Watch[]>([]);
+  const [agreements, setAgreements] = useState<Agreement[]>([]);
+  const [feeLedger, setFeeLedger] = useState<FeeLedger[]>([]);
+  const [commercialError, setCommercialError] = useState('');
+  const [commercialBusy, setCommercialBusy] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -57,6 +65,7 @@ export default function BlockchainVerifierPage() {
       .then(data => { if (data && Array.isArray(data.nodes)) { setNodes(data.nodes); setNodeSummary(data.summary); } })
       .catch(() => undefined);
     void refreshNetworkMonitor(token);
+    void refreshCommercial(token);
     void fetch(API + '/blockchain/history', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (data && Array.isArray(data.records)) setHistory(data.records); })
@@ -130,6 +139,116 @@ export default function BlockchainVerifierPage() {
     }
   }
 
+
+  async function refreshCommercial(existingToken?: string) {
+    const token = existingToken || localStorage.getItem('auth_token');
+    if (!token) return;
+    setCommercialError('');
+    try {
+      const [watchResponse, agreementResponse, ledgerResponse] = await Promise.all([
+        fetch(API + '/blockchain/watches', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }),
+        fetch(API + '/blockchain/agreements', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }),
+        fetch(API + '/blockchain/fees/ledger', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }),
+      ]);
+      const [watchData, agreementData, ledgerData] = await Promise.all([
+        watchResponse.json().catch(() => ({})), agreementResponse.json().catch(() => ({})), ledgerResponse.json().catch(() => ({})),
+      ]);
+      if (!watchResponse.ok || !agreementResponse.ok || !ledgerResponse.ok) {
+        throw new Error(watchData.error || agreementData.error || ledgerData.error || 'Could not load monitoring and fee records.');
+      }
+      setWatches(Array.isArray(watchData.watches) ? watchData.watches : []);
+      setAgreements(Array.isArray(agreementData.agreements) ? agreementData.agreements : []);
+      setFeeLedger(Array.isArray(ledgerData.entries) ? ledgerData.entries : []);
+    } catch (err) {
+      setCommercialError(err instanceof Error ? err.message : 'Could not load monitoring and fee records.');
+    }
+  }
+
+  async function registerWatch() {
+    setCommercialBusy('watch');
+    setCommercialError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/watches', {
+        method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ chain, transactionHash: transactionHash.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not register transaction.');
+      await refreshCommercial(token);
+    } catch (err) {
+      setCommercialError(err instanceof Error ? err.message : 'Could not register transaction.');
+    } finally { setCommercialBusy(''); }
+  }
+
+  async function stopWatch(id: string) {
+    setCommercialBusy(id);
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/watches/' + encodeURIComponent(id), {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not stop monitoring.');
+      await refreshCommercial(token);
+    } catch (err) { setCommercialError(err instanceof Error ? err.message : 'Could not stop monitoring.'); }
+    finally { setCommercialBusy(''); }
+  }
+
+  async function acceptAgreement(id: string) {
+    setCommercialBusy(id);
+    setCommercialError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/agreements/' + encodeURIComponent(id) + '/accept', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not accept agreement.');
+      await refreshCommercial(token);
+    } catch (err) { setCommercialError(err instanceof Error ? err.message : 'Could not accept agreement.'); }
+    finally { setCommercialBusy(''); }
+  }
+
+  async function createFeeDraft() {
+    if (!result?.evidenceRecordId) return;
+    const agreement = agreements.find(item => item.active && item.acceptedAt && item.acceptedByUserId);
+    if (!agreement) { setCommercialError('An active customer-accepted agreement is required before creating a fee draft.'); return; }
+    setCommercialBusy('draft');
+    setCommercialError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/fees/draft', {
+        method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ chain, transactionHash: result.transactionHash, agreementId: agreement.id, idempotencyKey: 'ui-' + agreement.id + '-' + result.evidenceRecordId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not create fee draft.');
+      await refreshCommercial(token);
+    } catch (err) { setCommercialError(err instanceof Error ? err.message : 'Could not create fee draft.'); }
+    finally { setCommercialBusy(''); }
+  }
+
+  async function payFeeDraft(id: string) {
+    setCommercialBusy(id);
+    setCommercialError('');
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (!token) throw new Error('Please sign in first.');
+      const response = await fetch(API + '/blockchain/fees/' + encodeURIComponent(id) + '/checkout', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Checkout is not available.');
+      window.location.assign(data.checkoutUrl);
+    } catch (err) { setCommercialError(err instanceof Error ? err.message : 'Could not start checkout.'); }
+    finally { setCommercialBusy(''); }
+  }
+
   const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
   const label = 'mb-2 block text-sm font-semibold text-slate-700';
   const value = 'break-all text-sm font-medium text-slate-900';
@@ -186,6 +305,46 @@ export default function BlockchainVerifierPage() {
             <p className="mt-2 text-xs text-slate-400">Last checked {new Date(networkMonitor.observedAt).toLocaleString()}</p>
           </> : !monitorLoading && <p className="mt-3 text-sm text-slate-500">Sign in and refresh to compare current chain tips.</p>}
         </section>
+
+        <section className={panel + ' mb-5'}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-xl font-bold">Automated monitoring & verification fees</h2><p className="mt-1 text-sm text-slate-500">Register transactions for scheduled read-only checks, review your commercial agreement, and track fee payment status.</p></div>
+            <button onClick={() => void refreshCommercial()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Refresh records</button>
+          </div>
+          {commercialError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{commercialError}</p>}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button onClick={() => void registerWatch()} disabled={commercialBusy === 'watch' || !transactionHash.trim()} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{commercialBusy === 'watch' ? 'Registering…' : 'Monitor entered transaction'}</button>
+            <span className="text-xs text-slate-500">Uses the blockchain and transaction ID entered below. Monitoring runs on the configured server schedule.</span>
+          </div>
+          <div className="mt-5">
+            <h3 className="font-bold">Your monitored transactions</h3>
+            {watches.length === 0 ? <p className="mt-2 text-sm text-slate-500">No transaction watches registered for this account.</p> : <div className="mt-3 space-y-2">{watches.map(watch => <div key={watch.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{watch.chain.toUpperCase()} · {watch.active ? 'Monitoring active' : 'Stopped'}</p>{watch.active && <button onClick={() => void stopWatch(watch.id)} disabled={commercialBusy === watch.id} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold">Stop</button>}</div>
+              <p className="mt-1 break-all font-mono text-xs text-slate-600">{watch.transactionHash}</p>
+              <p className="mt-2 text-xs text-slate-500">Last result: {watch.lastState || 'Waiting for first check'} · Last checked: {watch.lastCheckedAt ? new Date(watch.lastCheckedAt).toLocaleString() : 'Not checked yet'} · Next check: {new Date(watch.nextCheckAt).toLocaleString()}</p>
+            </div>)}</div>}
+          </div>
+          <div className="mt-5 border-t border-slate-200 pt-4">
+            <h3 className="font-bold">Commercial agreements</h3>
+            {agreements.length === 0 ? <p className="mt-2 text-sm text-slate-500">No verification-fee agreement has been issued to this account.</p> : <div className="mt-3 space-y-2">{agreements.map(agreement => <div key={agreement.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{(agreement.customerFeeCents / 100).toLocaleString(undefined, { style: 'currency', currency: agreement.currency })} per verification</p><span className="text-xs font-semibold">{agreement.acceptedAt ? 'Accepted' : 'Awaiting your acceptance'}</span></div>
+              <p className="mt-1 text-sm text-slate-600">Project EVERYTHING share: {(agreement.platformShareBps / 100).toFixed(2)}% of the verification fee · Plan {agreement.pricingPlanVersion}</p>
+              <p className="mt-1 text-xs text-slate-500">Scope reference: {agreement.signedScopeReference}</p><div className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">{agreement.termsText}</div>
+              {!agreement.acceptedAt && agreement.active && <button onClick={() => void acceptAgreement(agreement.id)} disabled={commercialBusy === agreement.id} className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Accept agreement</button>}
+            </div>)}</div>}
+          </div>
+          <div className="mt-5 border-t border-slate-200 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Verification fee ledger</h3><button onClick={() => void createFeeDraft()} disabled={!result?.evidenceRecordId || commercialBusy === 'draft' || !agreements.some(item => item.active && item.acceptedAt)} className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-800 disabled:opacity-50">{commercialBusy === 'draft' ? 'Creating…' : 'Create fee draft from latest verification'}</button></div>
+            {feeLedger.length === 0 ? <p className="mt-2 text-sm text-slate-500">No verification fee records yet. A fee draft requires an accepted agreement and a successful two-provider verification.</p> : <div className="mt-3 space-y-2">{feeLedger.map(entry => <div key={entry.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{entry.chain.toUpperCase()} · {entry.status}</p><p className="font-semibold">{(entry.customerFeeCents / 100).toLocaleString(undefined, { style: 'currency', currency: entry.currency })}</p></div>
+              <p className="mt-1 text-xs text-slate-600">Project EVERYTHING share: {(entry.platformShareCents / 100).toFixed(2)} · Provider allocation: {(entry.providerShareCents / 100).toFixed(2)}</p>
+              {entry.status === 'DRAFT' && <button onClick={() => void payFeeDraft(entry.id)} disabled={commercialBusy === entry.id} className="mt-3 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Pay verification fee</button>}
+              {entry.paidAt && <p className="mt-2 text-xs text-emerald-700">Stripe payment confirmed {new Date(entry.paidAt).toLocaleString()}</p>}
+            </div>)}</div>}
+            <p className="mt-3 text-xs leading-5 text-slate-500">Payment checkout remains disabled until the server owner enables the billing flag after confirming pricing, Stripe account readiness and the provider settlement arrangement. The monitor never moves funds. The provider allocation is tracked separately from Project EVERYTHING&apos;s fee share.</p>
+          </div>
+        </section>
+
         <section className={panel}>
           <h2 className="text-xl font-bold">Verify a transaction</h2>
           <p className="mt-1 text-sm text-slate-500">Read-only lookup. No wallet connection or private key is required.</p>
@@ -221,6 +380,10 @@ export default function BlockchainVerifierPage() {
               <div><p className={label}>Block hash</p><p className={value}>{result.blockHash || 'Not available'}</p></div>
               <div><p className={label}>Observed at</p><p className={value}>{new Date(result.observedAt).toLocaleString()}</p></div>
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={() => void registerWatch()} disabled={commercialBusy === 'watch'} className="rounded-lg border border-blue-300 px-4 py-2.5 text-sm font-semibold text-blue-800">Add this transaction to automatic monitoring</button>
+            <button onClick={() => void createFeeDraft()} disabled={commercialBusy === 'draft' || !agreements.some(item => item.active && item.acceptedAt)} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Create agreed fee draft</button>
           </div>
           <div className={panel}>
             <h3 className="font-bold">Independent provider checks</h3>
