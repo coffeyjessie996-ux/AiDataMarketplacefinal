@@ -22,7 +22,7 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     const body = req.body ?? {};
     const chain = String(body.chain ?? '').toLowerCase();
     const transactionHash = String(body.transactionHash ?? '').trim();
-    const customerUserId = String(body.customerUserId ?? '').trim();
+    const customerUserId = req.user?.id ?? '';
     const idempotencyKey = String(body.idempotencyKey ?? '').trim();
     const pricingPlanVersion = String(body.pricingPlanVersion ?? '').trim();
     const customerFeeCents = Number(body.customerFeeCents);
@@ -93,9 +93,10 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     }
   });
 
-  router.get('/fees/ledger', requireAuth, async (_req, res) => {
+  router.get('/fees/ledger', requireAuth, async (req: AuthReq, res) => {
     try {
       const entries = await prisma.blockchainFeeLedger.findMany({
+        where: req.user?.role?.toLowerCase() === 'admin' ? {} : { customerUserId: req.user?.id ?? '' },
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
@@ -103,6 +104,63 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     } catch (error) {
       console.error('Blockchain fee ledger read failed', error);
       return res.status(500).json({ error: 'Unable to load blockchain fee ledger.' });
+    }
+  });
+
+  router.post('/watches', requireAuth, async (req: AuthReq, res) => {
+    const ownerUserId = req.user?.id;
+    if (!ownerUserId) return res.status(401).json({ error: 'Authentication required.' });
+    const chain = String(req.body?.chain ?? '').toLowerCase();
+    const transactionHash = String(req.body?.transactionHash ?? '').trim();
+    const inputSchema: Record<string, RegExp> = {
+      bitcoin: /^[0-9a-fA-F]{64}$/,
+      ethereum: /^0x[0-9a-fA-F]{64}$/,
+      solana: /^[1-9A-HJ-NP-Za-km-z]{80,90}$/,
+    };
+    if (!inputSchema[chain]?.test(transactionHash)) {
+      return res.status(400).json({ error: 'Choose a supported chain and provide a valid transaction identifier.' });
+    }
+    try {
+      const normalizedHash = chain === 'bitcoin' ? transactionHash.toLowerCase() : transactionHash;
+      const watch = await prisma.blockchainWatch.upsert({
+        where: { ownerUserId_chain_transactionHash: { ownerUserId, chain, transactionHash: normalizedHash } },
+        create: { ownerUserId, chain, transactionHash: normalizedHash, active: true, nextCheckAt: new Date() },
+        update: { active: true, nextCheckAt: new Date() },
+      });
+      return res.status(201).json({ watch, monitoring: 'scheduled', note: 'Monitoring is queued; checks run when the scheduled worker is configured.' });
+    } catch (error) {
+      console.error('Blockchain watch registration failed', error);
+      return res.status(503).json({ error: 'Unable to register this transaction for monitoring.' });
+    }
+  });
+
+  router.get('/watches', requireAuth, async (req: AuthReq, res) => {
+    const ownerUserId = req.user?.id;
+    if (!ownerUserId) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const watches = await prisma.blockchainWatch.findMany({
+        where: { ownerUserId }, orderBy: { createdAt: 'desc' }, take: 100,
+      });
+      return res.json({ watches });
+    } catch (error) {
+      console.error('Blockchain watches read failed', error);
+      return res.status(503).json({ error: 'Unable to load transaction watches.' });
+    }
+  });
+
+  router.delete('/watches/:id', requireAuth, async (req: AuthReq, res) => {
+    const ownerUserId = req.user?.id;
+    if (!ownerUserId) return res.status(401).json({ error: 'Authentication required.' });
+    try {
+      const result = await prisma.blockchainWatch.updateMany({
+        where: { id: String(req.params.id), ownerUserId },
+        data: { active: false },
+      });
+      if (!result.count) return res.status(404).json({ error: 'Watch not found.' });
+      return res.json({ ok: true, monitoring: 'stopped' });
+    } catch (error) {
+      console.error('Blockchain watch stop failed', error);
+      return res.status(503).json({ error: 'Unable to stop transaction monitoring.' });
     }
   });
 
