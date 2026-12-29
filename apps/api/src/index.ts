@@ -253,6 +253,8 @@ app.use((req, res, next) => {
     req.path === '/auth/register' ||
     req.path === '/auth/me' ||
     req.path === '/webhooks/stripe' ||
+    req.path === '/blockchain' ||
+    req.path.startsWith('/blockchain/') ||
     req.path === '/api-access' ||
     req.path === '/billing-catalog/available' ||
     req.path.startsWith('/api-access/') ||
