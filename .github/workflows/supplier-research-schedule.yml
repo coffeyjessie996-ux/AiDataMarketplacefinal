@@ -2,7 +2,7 @@ name: Scheduled supplier research agents
 
 on:
   schedule:
-    # These collectors are scheduled by GitHub Actions and target the configured API host.
+    # Research collectors target the configured API host through API_BASE_URL.
     - cron: '0 6,12,18 * * *'
     - cron: '15 6,12,18 * * *'
     - cron: '45 0 * * *' # Grants opportunity refresh
@@ -12,8 +12,10 @@ on:
     - cron: '0 3 * * *' # Daily executive review
     - cron: '0 4 * * *' # Security program scout
     - cron: '0 * * * *' # Hourly consented-inquiry qualification
-    # AI enrichment is submitted to a background function; GitHub Actions confirms it was queued.
+    # AI enrichment is submitted to a background function; Actions confirms it was queued.
     - cron: '30 4,8,12,16,20 * * *'
+    # Process one approved agent work order on each five-minute tick.
+    - cron: '*/5 * * * *'
 
 permissions:
   contents: read
@@ -33,9 +35,20 @@ jobs:
             exit 1
           fi
           if [ -z "$API_BASE_URL" ]; then
-            echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Netlify API site's HTTPS origin before merging this migration."
+            echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Render API service HTTPS origin before production cutover."
             exit 1
           fi
+
+      - name: Process approved agent work order
+        if: github.event.schedule == '*/5 * * * *'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          curl --fail --silent --show-error --max-time 180 \
+            --request GET \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${API_BASE_URL%/}/api/cron/agents/work-orders/process"
 
       - name: Run grants scheduled job
         if: github.event.schedule == '45 0 * * *'
