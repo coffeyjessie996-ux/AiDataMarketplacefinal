@@ -1340,6 +1340,42 @@ app.post('/webhooks/stripe', async (req, res) => {
       await processSubscriptionWebhook(prisma, stripe, event);
       return res.json({ received: true });
     }
+    if ([
+      'checkout.session.completed',
+      'checkout.session.async_payment_succeeded',
+      'checkout.session.async_payment_failed',
+      'checkout.session.expired',
+    ].includes(event.type)) {
+      const feeSession = event.data.object as Stripe.Checkout.Session;
+      if (feeSession.metadata?.productType === 'blockchain_verification_fee') {
+        const ledgerId = feeSession.metadata.blockchainFeeLedgerId;
+        if (!ledgerId) return res.status(400).json({ error: 'Blockchain fee checkout is missing its ledger reference.' });
+        const ledger = await prisma.blockchainFeeLedger.findUnique({ where: { id: ledgerId } });
+        if (!ledger || feeSession.mode !== 'payment' || feeSession.client_reference_id !== ledger.id ||
+            feeSession.id !== ledger.stripeCheckoutSessionId ||
+            feeSession.metadata.customerUserId !== ledger.customerUserId ||
+            feeSession.amount_total !== ledger.customerFeeCents ||
+            feeSession.currency?.toLowerCase() !== ledger.currency.toLowerCase()) {
+          return res.status(400).json({ error: 'Stripe session does not match the blockchain verification fee ledger.' });
+        }
+        if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+          if (feeSession.payment_status !== 'paid') return res.status(200).json({ received: true, pendingPayment: true });
+          const paymentIntentId = typeof feeSession.payment_intent === 'string'
+            ? feeSession.payment_intent
+            : feeSession.payment_intent?.id ?? null;
+          await prisma.blockchainFeeLedger.updateMany({
+            where: { id: ledger.id, status: 'DRAFT', paidAt: null, stripeCheckoutSessionId: feeSession.id },
+            data: { status: 'PAID', paidAt: new Date(), stripePaymentIntentId: paymentIntentId },
+          });
+        } else {
+          await prisma.blockchainFeeLedger.updateMany({
+            where: { id: ledger.id, status: 'DRAFT', stripeCheckoutSessionId: feeSession.id },
+            data: { status: event.type === 'checkout.session.expired' ? 'EXPIRED' : 'FAILED' },
+          });
+        }
+        return res.json({ received: true });
+      }
+    }
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.metadata?.productType === 'companion_factory' && [
       'checkout.session.completed',
