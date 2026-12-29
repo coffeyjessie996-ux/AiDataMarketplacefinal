@@ -58,17 +58,24 @@ jobs:
           sudo apt-get install -y postgresql-client
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229180000_blockchain_fee_ledger/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229190000_blockchain_watch_registry/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF to_regclass('"public"."BlockchainFeeLedger"') IS NULL THEN
               RAISE EXCEPTION 'BlockchainFeeLedger table was not created';
             END IF;
-            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainFeeLedger"'::regclass) THEN
-              RAISE EXCEPTION 'RLS must be enabled on BlockchainFeeLedger';
+            IF to_regclass('"public"."BlockchainWatch"') IS NULL THEN
+              RAISE EXCEPTION 'BlockchainWatch table was not created';
+            END IF;
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainFeeLedger"'::regclass)
+               OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainWatch"'::regclass) THEN
+              RAISE EXCEPTION 'RLS must be enabled on both commercial tables';
             END IF;
             IF has_table_privilege('anon', '"public"."BlockchainFeeLedger"', 'SELECT')
-               OR has_table_privilege('authenticated', '"public"."BlockchainFeeLedger"', 'SELECT') THEN
+               OR has_table_privilege('authenticated', '"public"."BlockchainFeeLedger"', 'SELECT')
+               OR has_table_privilege('anon', '"public"."BlockchainWatch"', 'SELECT')
+               OR has_table_privilege('authenticated', '"public"."BlockchainWatch"', 'SELECT') THEN
               RAISE EXCEPTION 'Public roles unexpectedly have SELECT access';
             END IF;
           END $$;
