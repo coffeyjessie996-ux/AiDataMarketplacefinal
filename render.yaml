@@ -8,7 +8,7 @@ services:
     runtime: node
     plan: free
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
     startCommand: pnpm exec concurrently --kill-others "pnpm --filter @ai-data-marketplace/api start" "pnpm --filter @ai-data-marketplace/web start"
     healthCheckPath: /api/health
     envVars:
