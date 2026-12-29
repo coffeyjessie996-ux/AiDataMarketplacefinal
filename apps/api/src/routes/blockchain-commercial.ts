@@ -6,7 +6,7 @@ type AuthReq = express.Request & { user?: User };
 
 const router = express.Router();
 
-function platformAllocation(feeCents: number, shareBps: number) {
+export function platformAllocation(feeCents: number, shareBps: number) {
   if (!Number.isSafeInteger(feeCents) || feeCents < 1 || feeCents > 100_000_000) {
     throw new Error('customerFeeCents must be an integer between 1 and 100000000.');
   }
@@ -27,13 +27,14 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     const pricingPlanVersion = String(body.pricingPlanVersion ?? '').trim();
     const customerFeeCents = Number(body.customerFeeCents);
     const platformShareBps = Number(body.platformShareBps);
+    const currency = String(body.currency ?? 'USD').toUpperCase();
 
     if (!['bitcoin', 'ethereum', 'solana'].includes(chain)) {
       return res.status(400).json({ error: 'Unsupported blockchain.' });
     }
     if (!transactionHash || transactionHash.length > 160 || !customerUserId ||
         !idempotencyKey || idempotencyKey.length > 160 ||
-        !pricingPlanVersion || pricingPlanVersion.length > 80) {
+        !pricingPlanVersion || pricingPlanVersion.length > 80 || !/^[A-Z]{3}$/.test(currency)) {
       return res.status(400).json({ error: 'Missing or invalid fee agreement fields.' });
     }
 
@@ -72,7 +73,7 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
           platformShareBps,
           platformShareCents: allocation.platformShareCents,
           providerShareCents: allocation.providerShareCents,
-          currency: String(body.currency ?? 'USD').toUpperCase(),
+          currency,
           pricingPlanVersion,
           status: 'DRAFT',
           idempotencyKey,
