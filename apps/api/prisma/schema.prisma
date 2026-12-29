@@ -1310,6 +1310,7 @@ model BlockchainCommercialAgreement {
   currency              String   @default("USD")
   pricingPlanVersion    String
   signedScopeReference  String
+  termsText             String   @default("")
   acceptedByUserId      String?
   acceptedAt            DateTime?
   active                Boolean  @default(true)
