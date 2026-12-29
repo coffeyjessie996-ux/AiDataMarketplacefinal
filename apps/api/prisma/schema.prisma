@@ -1301,3 +1301,19 @@ model BlockchainWatch {
   @@index([active, nextCheckAt])
   @@index([ownerUserId, createdAt])
 }
+model BlockchainCommercialAgreement {
+  id                    String   @id @default(cuid())
+  customerUserId        String
+  customerFeeCents      Int
+  platformShareBps      Int
+  currency              String   @default("USD")
+  pricingPlanVersion    String
+  signedScopeReference  String
+  acceptedByUserId      String
+  acceptedAt            DateTime
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([customerUserId, active, createdAt])
+}
