@@ -35,6 +35,8 @@ test('scheduled monitor is cron-secret protected and read-only', () => {
 test('commercial agreement cannot be accepted by an administrator on behalf of customer', () => {
   assert.match(schema, /acceptedByUserId\s+String\?/);
   assert.match(schema, /acceptedAt\s+DateTime\?/);
+  assert.match(schema, /termsText\s+String/);
+  assert.match(route, /termsText\.length < 30/);
   assert.match(agreementMigration, /CREATE TABLE/);
   assert.match(acceptanceMigration, /DROP NOT NULL/);
   assert.match(route, /router\.post\('\/agreements\/\:id\/accept', requireAuth/);
