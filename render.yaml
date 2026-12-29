@@ -6,7 +6,7 @@ services:
   - type: web
     name: project-everything
     runtime: node
-    plan: starter
+    plan: free
     branch: main
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
     startCommand: pnpm exec concurrently --kill-others "pnpm --filter @ai-data-marketplace/api start" "pnpm --filter @ai-data-marketplace/web start"
