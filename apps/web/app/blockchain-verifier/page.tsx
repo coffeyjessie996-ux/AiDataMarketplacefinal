@@ -31,7 +31,7 @@ type NodeStatus = { id: string; chain: string; role: string; label: string; endp
 type MonitorObservation = { chain: string; provider: string; endpointHost: string; status: string; persistenceStatus?: 'saved' | 'unavailable' | 'not_attempted'; blockHeight?: string; blockHash?: string; eventType?: string };
 type MonitorEvent = { id: string; chain: string; provider: string; endpointHost: string; blockHeight: string; blockHash: string; parentHash: string | null; eventType: string; previousBlockHeight: string | null; previousBlockHash: string | null; observedAt: string };
 type Watch = { id: string; chain: string; transactionHash: string; active: boolean; lastState: string | null; lastCheckedAt: string | null; nextCheckAt: string };
-type Agreement = { id: string; customerFeeCents: number; platformShareBps: number; currency: string; pricingPlanVersion: string; signedScopeReference: string; acceptedByUserId: string | null; acceptedAt: string | null; active: boolean };
+type Agreement = { id: string; customerFeeCents: number; platformShareBps: number; currency: string; pricingPlanVersion: string; signedScopeReference: string; termsText: string; acceptedByUserId: string | null; acceptedAt: string | null; active: boolean };
 type FeeLedger = { id: string; chain: string; transactionHash: string; customerFeeCents: number; platformShareCents: number; providerShareCents: number; currency: string; status: string; paidAt: string | null };
 type NetworkMonitor = { observedAt: string; chains: Array<{ chain: string; providerCount: number; status: string }>; observations: MonitorObservation[]; historyStatus: 'available' | 'unavailable'; evidencePersistence: 'available' | 'degraded'; recentEvents: MonitorEvent[]; limitations: string; paymentReleaseEligible: false };
 
@@ -329,7 +329,7 @@ export default function BlockchainVerifierPage() {
             {agreements.length === 0 ? <p className="mt-2 text-sm text-slate-500">No verification-fee agreement has been issued to this account.</p> : <div className="mt-3 space-y-2">{agreements.map(agreement => <div key={agreement.id} className="rounded-xl border border-slate-200 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{(agreement.customerFeeCents / 100).toLocaleString(undefined, { style: 'currency', currency: agreement.currency })} per verification</p><span className="text-xs font-semibold">{agreement.acceptedAt ? 'Accepted' : 'Awaiting your acceptance'}</span></div>
               <p className="mt-1 text-sm text-slate-600">Project EVERYTHING share: {(agreement.platformShareBps / 100).toFixed(2)}% of the verification fee · Plan {agreement.pricingPlanVersion}</p>
-              <p className="mt-1 text-xs text-slate-500">Scope reference: {agreement.signedScopeReference}</p>
+              <p className="mt-1 text-xs text-slate-500">Scope reference: {agreement.signedScopeReference}</p><div className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">{agreement.termsText}</div>
               {!agreement.acceptedAt && agreement.active && <button onClick={() => void acceptAgreement(agreement.id)} disabled={commercialBusy === agreement.id} className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Accept agreement</button>}
             </div>)}</div>}
           </div>
