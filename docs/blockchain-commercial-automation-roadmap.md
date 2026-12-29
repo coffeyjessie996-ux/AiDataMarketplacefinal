@@ -20,7 +20,7 @@ The percentage applies to the customer-paid verification fee. The exact percenta
    - Do not buy hardware or paid RPC services without explicit approval.
 2. **Automatic monitoring**
    - Customer/admin explicitly registers transaction hashes or supported wallet/address watch targets.
-   - A scheduled worker polls eligible registrations, deduplicates observations, retries transient provider failures, and stops/reduces polling after terminal states or expiry.
+   - Implemented on the feature branch: customer-owned transaction-hash watch registrations, authenticated list/stop APIs, and a CRON_SECRET-protected batch worker (30 due watches per run) that reuses the existing read-only chain adapters and persists evidence. Transient failures are rescheduled; confirmed watches are checked less frequently. Address-level discovery is not implemented.
    - Start with transaction-hash monitoring because it can reuse the existing verifier. Address-level discovery is a separate adapter per chain and must not be represented as supported until implemented and tested.
    - Use CRON_SECRET with constant-time comparison, bounded batches, per-target rate limits, leases/locking, and audit records.
 3. **Verification and evidence**
@@ -29,12 +29,12 @@ The percentage applies to the customer-paid verification fee. The exact percenta
    - Record observations, provider identities, timestamps, confirmation/finality state, response digest, and reorganization changes.
    - Clearly distinguish inclusion/finality from payer identity, invoice matching, sanctions screening, and bank/payment settlement.
 4. **Commercial metering**
-   - Maintain a separate BlockchainFeeLedger with idempotency keys, customer, monitored target, verification event, customer-paid fee amount, agreed platform-share basis points, calculated Project EVERYTHING share, remaining provider allocation, currency, pricing-plan version, charge status, and Stripe invoice/payment references. The additive schema migration is staged on this feature branch; it is not applied to production.
+   - Implemented on the feature branch: customer-accepted commercial agreements, fee draft ledger with idempotency, the customer's fee amount, agreed platform-share basis points, Project EVERYTHING share, provider remainder, currency and plan version. Customer acceptance is recorded by the authenticated customer, not asserted by an administrator.
    - Supported initial offers: per-verification API usage, monthly monitoring subscription, per-report audit, enterprise contract.
    - A percentage-of-transfer-value option is disabled until token/native-asset amount parsing, trusted USD valuation, exclusions/refunds, minimums/caps, contract terms, and customer consent are defined.
    - Never treat blockchain transfer value as Project EVERYTHING revenue. Only processor-confirmed customer fees count as cash received.
 5. **Settlement**
-   - Stripe webhook signature verification is the only source of Stripe payment confirmation.
+   - Implemented on the feature branch: Stripe Checkout session creation behind BLOCKCHAIN_VERIFICATION_BILLING_ENABLED; production also requires BLOCKCHAIN_VERIFICATION_BILLING_LIVE_ENABLED. The existing signed Stripe webhook validates the session, customer, amount and currency and only marks the ledger PAID when Stripe reports payment_status=paid. No browser redirect can mark a fee paid. Checkout is disabled by default.
    - Browser redirects, blockchain inclusion, and a generated invoice are not payment confirmation.
    - No automatic custody, signing, transfer, or payment release.
 6. **Security and privacy**
@@ -57,15 +57,15 @@ The percentage applies to the customer-paid verification fee. The exact percenta
 - Bitcoin compares mempool.space and Blockstream; Ethereum/Solana use primary and secondary public RPC defaults.
 - Evidence records and network-tip observations are persisted.
 - Existing verifier's `paymentReleaseEligible` is always false.
-- No automatic transaction-discovery worker or operational percentage billing was found in the inspected production code. The feature branch now contains an additive fee-ledger schema/migration foundation; no pricing percentage is set and no payment flow is enabled.
+- The feature branch now contains customer-owned watch registration, a bounded scheduled monitor, customer agreement acceptance, a customer dashboard section, a fee ledger, and gated Stripe Checkout/webhook reconciliation. No default pricing percentage is set, billing flags remain off, and no production migration has been applied.
 - Existing tests are mocked provider tests; they do not prove live provider behavior.
 - The current node manager reports configured endpoints and probes them; it does not mean Project EVERYTHING operates owned full nodes.
 
 ## Next implementation sequence
 
-1. Add explicit customer watch registrations and an authenticated management API.
-2. Add a CRON_SECRET-protected, bounded polling worker for registered transaction hashes.
-3. Add an append-only verification usage/charge ledger with an inactive-by-default pricing policy.
-4. Add Stripe test-mode invoice/checkout integration and signed webhook reconciliation; no live charges until owner approval.
-5. Add customer-facing monitoring and usage views.
+1. Pass CI migration, API test, API build and web build checks on PR #229.
+2. Configure GitHub Actions secret PROJECT_EVERYTHING_CRON_SECRET to match Render CRON_SECRET; the scheduled workflow runs every five minutes only after it is on the repository's default branch.
+3. Review the commercial agreement template, exact customer fee, platform percentage, provider allocation and Stripe merchant/Connect responsibilities before enabling billing.
+4. Test checkout in a non-production Stripe test environment; production charging requires both BLOCKCHAIN_VERIFICATION_BILLING_ENABLED=true and BLOCKCHAIN_VERIFICATION_BILLING_LIVE_ENABLED=true.
+5. Apply additive migrations and deploy to Render only after CI passes and the release is approved.
 6. Add address-level discovery and Phase 2 chains only after independent adapters and tests are ready.
