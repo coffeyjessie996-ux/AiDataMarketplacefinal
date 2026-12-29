@@ -1284,3 +1284,20 @@ model BlockchainFeeLedger {
   @@index([status, createdAt])
   @@index([chain, transactionHash])
 }
+model BlockchainWatch {
+  id                   String   @id @default(cuid())
+  ownerUserId          String
+  chain                String
+  transactionHash      String
+  active               Boolean  @default(true)
+  lastState            String?
+  lastVerificationId   String?
+  lastCheckedAt        DateTime?
+  nextCheckAt          DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([ownerUserId, chain, transactionHash])
+  @@index([active, nextCheckAt])
+  @@index([ownerUserId, createdAt])
+}
