@@ -45,7 +45,7 @@ dotenv.config();
 
 const app = express();
 app.set('trust proxy', 1); // Vercel's single trusted proxy hop supplies the client IP for rate limiting.
-const port = Number(process.env.PORT || 4000);
+const port = Number(process.env.API_PORT || (process.env.VERCEL === '1' ? process.env.PORT : undefined) || 4000);
 
 const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:3000';
 app.use(cors({ origin: allowedOrigin }));
