@@ -61,11 +61,10 @@ The percentage applies to the customer-paid verification fee. The exact percenta
 - Existing tests are mocked provider tests; they do not prove live provider behavior.
 - The current node manager reports configured endpoints and probes them; it does not mean Project EVERYTHING operates owned full nodes.
 
-## Next implementation sequence
+## Remaining release activation
 
-1. Pass CI migration, API test, API build and web build checks on PR #229.
-2. Configure GitHub Actions secret PROJECT_EVERYTHING_CRON_SECRET to match Render CRON_SECRET; the scheduled workflow runs every five minutes only after it is on the repository's default branch.
+1. Complete production deployment to Render after all required CI checks pass.
+2. Configure GitHub Actions secret PROJECT_EVERYTHING_CRON_SECRET to match Render CRON_SECRET. The five-minute scheduled workflow starts only after this PR is merged to the default branch and the secret exists.
 3. Review the commercial agreement template, exact customer fee, platform percentage, provider allocation and Stripe merchant/Connect responsibilities before enabling billing.
-4. Test checkout in a non-production Stripe test environment; production charging requires both BLOCKCHAIN_VERIFICATION_BILLING_ENABLED=true and BLOCKCHAIN_VERIFICATION_BILLING_LIVE_ENABLED=true.
-5. Apply additive migrations and deploy to Render only after CI passes and the release is approved.
-6. Add address-level discovery and Phase 2 chains only after independent adapters and tests are ready.
+4. Test checkout in a non-production Stripe test environment. Production charging requires both BLOCKCHAIN_VERIFICATION_BILLING_ENABLED=true and BLOCKCHAIN_VERIFICATION_BILLING_LIVE_ENABLED=true.
+5. Add address-level discovery and Phase 2 chains only after independent adapters and tests are ready.
