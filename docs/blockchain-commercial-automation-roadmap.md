@@ -4,7 +4,7 @@
 
 This is a commercial verification service, not a protocol validator that automatically earns a share of every public-chain transfer. Public blockchains do not pay arbitrary observers a percentage for reading transactions. Revenue must come from an explicit customer agreement, a paid API entitlement, a monitoring subscription, or an approved partner/referral arrangement.
 
-No percentage, price, customer agreement, or paid integration was approved in the earlier planning. Do not invent one or charge customers until the owner approves the rate and the customer accepts the terms.
+The percentage applies to the customer-paid verification fee. The exact percentage, fee amount, provider allocation, customer agreement, and paid integration remain unapproved. Store the agreed percentage as basis points on each immutable charge record; do not invent a rate or charge customers until the owner approves it and the customer accepts the terms.
 
 ## Approved chain scope
 
@@ -29,7 +29,7 @@ No percentage, price, customer agreement, or paid integration was approved in th
    - Record observations, provider identities, timestamps, confirmation/finality state, response digest, and reorganization changes.
    - Clearly distinguish inclusion/finality from payer identity, invoice matching, sanctions screening, and bank/payment settlement.
 4. **Commercial metering**
-   - Maintain a separate usage/charge ledger with idempotency keys, customer, monitored target, verification event, currency, fee basis, agreed pricing-plan version, charge status, and Stripe invoice/payment references.
+   - Maintain a separate BlockchainFeeLedger with idempotency keys, customer, monitored target, verification event, customer-paid fee amount, agreed platform-share basis points, calculated Project EVERYTHING share, remaining provider allocation, currency, pricing-plan version, charge status, and Stripe invoice/payment references. The additive schema migration is staged on this feature branch; it is not applied to production.
    - Supported initial offers: per-verification API usage, monthly monitoring subscription, per-report audit, enterprise contract.
    - A percentage-of-transfer-value option is disabled until token/native-asset amount parsing, trusted USD valuation, exclusions/refunds, minimums/caps, contract terms, and customer consent are defined.
    - Never treat blockchain transfer value as Project EVERYTHING revenue. Only processor-confirmed customer fees count as cash received.
@@ -57,7 +57,7 @@ No percentage, price, customer agreement, or paid integration was approved in th
 - Bitcoin compares mempool.space and Blockstream; Ethereum/Solana use primary and secondary public RPC defaults.
 - Evidence records and network-tip observations are persisted.
 - Existing verifier's `paymentReleaseEligible` is always false.
-- No automatic transaction-discovery worker, commercial blockchain fee ledger, or agreed percentage was found in the inspected production code.
+- No automatic transaction-discovery worker or operational percentage billing was found in the inspected production code. The feature branch now contains an additive fee-ledger schema/migration foundation; no pricing percentage is set and no payment flow is enabled.
 - Existing tests are mocked provider tests; they do not prove live provider behavior.
 - The current node manager reports configured endpoints and probes them; it does not mean Project EVERYTHING operates owned full nodes.
 
