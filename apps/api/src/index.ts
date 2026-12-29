@@ -1161,7 +1161,7 @@ app.post('/wallet/payout', requireAuth, async (_req, res) => {
   });
 });
 
-const stripeClient = () => {
+function stripeClient() {
   // Preview deployments must use a dedicated test-mode key; never fall back
   // to the Production STRIPE_SECRET_KEY in an isolated checkout test.
   const isPreview = process.env.VERCEL_ENV === 'preview';
@@ -1172,7 +1172,7 @@ const stripeClient = () => {
   if (isPreview && !secretKey.startsWith('sk_test_')) return null;
   if (process.env.VERCEL_ENV === 'production' && !secretKey.startsWith('sk_live_')) return null;
   return new Stripe(secretKey);
-};
+}
 
 // Stripe Checkout is gated until secure dataset delivery and its end-to-end tests are verified.
 app.get('/orders/:id', requireAuth, async (req, res) => {
