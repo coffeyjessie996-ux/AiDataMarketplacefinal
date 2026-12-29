@@ -1,10 +1,9 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import type { User } from '../types';
+import type Stripe from 'stripe';
 
 type AuthReq = express.Request & { user?: User };
-
-const router = express.Router();
 
 export function platformAllocation(feeCents: number, shareBps: number) {
   if (!Number.isSafeInteger(feeCents) || feeCents < 1 || feeCents > 100_000_000) {
@@ -17,7 +16,8 @@ export function platformAllocation(feeCents: number, shareBps: number) {
   return { platformShareCents, providerShareCents: feeCents - platformShareCents };
 }
 
-export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAuth: express.RequestHandler) {
+export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAuth: express.RequestHandler, getStripe: () => Stripe | null) {
+  const router = express.Router();
 
   router.post('/agreements', requireAuth, async (req: AuthReq, res) => {
     if (req.user?.role?.toLowerCase() !== 'admin') return res.status(403).json({ error: 'Administrator approval is required to record a commercial agreement.' });
@@ -129,6 +129,54 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
       if (raced) return res.json({ ledger: raced, reused: true });
       console.error('Blockchain fee draft failed', error);
       return res.status(500).json({ error: 'Unable to create fee draft.' });
+    }
+  });
+
+
+  router.post('/fees/:id/checkout', requireAuth, async (req: AuthReq, res) => {
+    if (process.env.BLOCKCHAIN_VERIFICATION_BILLING_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'Blockchain verification billing is not enabled on this server yet.' });
+    }
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+    const stripe = getStripe();
+    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured for this environment.' });
+    try {
+      const ledger = await prisma.blockchainFeeLedger.findFirst({
+        where: { id: String(req.params.id), customerUserId: userId },
+      });
+      if (!ledger) return res.status(404).json({ error: 'Fee draft not found.' });
+      if (ledger.status !== 'DRAFT') return res.status(409).json({ error: 'Only an unpaid draft can be checked out.' });
+      if (ledger.stripeCheckoutSessionId) {
+        const existing = await stripe.checkout.sessions.retrieve(ledger.stripeCheckoutSessionId);
+        if (existing.url && existing.status === 'open') return res.json({ checkoutUrl: existing.url, reused: true });
+        return res.status(409).json({ error: 'A checkout session already exists for this fee draft. Refresh the fee status before retrying.' });
+      }
+      const appUrl = (process.env.FRONTEND_URL || 'https://project-everything.onrender.com').replace(/\/$/, '');
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        client_reference_id: ledger.id,
+        metadata: { productType: 'blockchain_verification_fee', blockchainFeeLedgerId: ledger.id, customerUserId: userId },
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: ledger.currency.toLowerCase(),
+            unit_amount: ledger.customerFeeCents,
+            product_data: { name: 'Blockchain transaction verification', description: ledger.chain.toUpperCase() + ' transaction verification · ' + ledger.transactionHash.slice(0, 18) + '…' },
+          },
+        }],
+        success_url: appUrl + '/blockchain-verifier?fee=success&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url: appUrl + '/blockchain-verifier?fee=cancelled',
+      }, { idempotencyKey: 'blockchain-fee-checkout-' + ledger.id });
+      if (!session.url) return res.status(502).json({ error: 'Stripe did not return a checkout URL.' });
+      await prisma.blockchainFeeLedger.updateMany({
+        where: { id: ledger.id, status: 'DRAFT', stripeCheckoutSessionId: null },
+        data: { stripeCheckoutSessionId: session.id },
+      });
+      return res.status(201).json({ checkoutUrl: session.url, sessionId: session.id });
+    } catch (error) {
+      console.error('Blockchain verification checkout creation failed', error);
+      return res.status(502).json({ error: 'Unable to create secure checkout. No payment has been confirmed.' });
     }
   });
 
