@@ -1276,6 +1276,7 @@ model BlockchainFeeLedger {
   idempotencyKey        String   @unique
   stripeInvoiceId       String?  @unique
   stripePaymentIntentId String?  @unique
+  stripeCheckoutSessionId String? @unique
   paidAt                DateTime?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
