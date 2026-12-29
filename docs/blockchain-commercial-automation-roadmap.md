@@ -57,7 +57,7 @@ The percentage applies to the customer-paid verification fee. The exact percenta
 - Bitcoin compares mempool.space and Blockstream; Ethereum/Solana use primary and secondary public RPC defaults.
 - Evidence records and network-tip observations are persisted.
 - Existing verifier's `paymentReleaseEligible` is always false.
-- The feature branch now contains customer-owned watch registration, a bounded scheduled monitor, customer agreement acceptance, a customer dashboard section, a fee ledger, and gated Stripe Checkout/webhook reconciliation. No default pricing percentage is set, billing flags remain off, and no production migration has been applied.
+- The feature branch now contains customer-owned watch registration, a bounded scheduled monitor, customer agreement acceptance, a customer dashboard section, a fee ledger, and gated Stripe Checkout/webhook reconciliation. Six additive migrations have been applied to the production Supabase database and verified; the application code remains staged on this branch. No default pricing percentage is set and billing flags remain off.
 - Existing tests are mocked provider tests; they do not prove live provider behavior.
 - The current node manager reports configured endpoints and probes them; it does not mean Project EVERYTHING operates owned full nodes.
 
