@@ -26,8 +26,6 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     const signedScopeReference = String(body.signedScopeReference ?? '').trim();
     const pricingPlanVersion = String(body.pricingPlanVersion ?? '').trim();
     const currency = String(body.currency ?? 'USD').toUpperCase();
-    const acceptedByUserId = String(body.acceptedByUserId ?? '').trim();
-    const acceptedAt = new Date(String(body.acceptedAt ?? ''));
     const customerFeeCents = Number(body.customerFeeCents);
     const platformShareBps = Number(body.platformShareBps);
     try {
@@ -36,14 +34,34 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid agreement allocation.' });
     }
     if (!customerUserId || !signedScopeReference || signedScopeReference.length > 500 ||
-        !pricingPlanVersion || pricingPlanVersion.length > 80 || !/^[A-Z]{3}$/.test(currency) ||
-        acceptedByUserId !== customerUserId || Number.isNaN(acceptedAt.getTime())) {
+        !pricingPlanVersion || pricingPlanVersion.length > 80 || !/^[A-Z]{3}$/.test(currency)) {
       return res.status(400).json({ error: 'Provide the customer, signed scope reference, valid fee, percentage, currency, plan version, and customer acceptance details.' });
     }
     const agreement = await prisma.blockchainCommercialAgreement.create({
-      data: { customerUserId, customerFeeCents, platformShareBps, currency, pricingPlanVersion, signedScopeReference, acceptedByUserId, acceptedAt },
+      data: { customerUserId, customerFeeCents, platformShareBps, currency, pricingPlanVersion, signedScopeReference },
     });
-    return res.status(201).json({ agreement, billingEnabled: false });
+    return res.status(201).json({ agreement, accepted: false, billingEnabled: false });
+  });
+
+
+  router.post('/agreements/:id/accept', requireAuth, async (req: AuthReq, res) => {
+    const customerUserId = req.user?.id;
+    if (!customerUserId) return res.status(401).json({ error: 'Authentication required.' });
+    const agreementId = String(req.params.id);
+    const agreement = await prisma.blockchainCommercialAgreement.findFirst({
+      where: { id: agreementId, customerUserId, active: true },
+    });
+    if (!agreement) return res.status(404).json({ error: 'Active agreement not found for this account.' });
+    if (agreement.acceptedByUserId && agreement.acceptedAt) {
+      return res.json({ accepted: true, acceptedAt: agreement.acceptedAt, reused: true });
+    }
+    const acceptedAt = new Date();
+    const updated = await prisma.blockchainCommercialAgreement.updateMany({
+      where: { id: agreementId, customerUserId, acceptedByUserId: null, acceptedAt: null, active: true },
+      data: { acceptedByUserId: customerUserId, acceptedAt },
+    });
+    if (!updated.count) return res.status(409).json({ error: 'Agreement changed; refresh and try again.' });
+    return res.json({ accepted: true, acceptedAt });
   });
 
   router.get('/agreements', requireAuth, async (req: AuthReq, res) => {
