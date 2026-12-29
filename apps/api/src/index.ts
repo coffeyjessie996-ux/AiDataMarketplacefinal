@@ -284,7 +284,7 @@ app.use('/operations', createOperationsRouter(prisma, requireAuth));
 app.use('/dropshipping', createDropshippingRouter(prisma, requireAuth));
 app.use('/blockchain', createBlockchainVerifierRouter(prisma, requireAuth));
 app.use('/blockchain', createBlockchainNodeManagerRouter(requireAuth, prisma));
-app.use('/blockchain', createBlockchainCommercialRouter(prisma, requireAuth));
+app.use('/blockchain', createBlockchainCommercialRouter(prisma, requireAuth, stripeClient));
 app.use('/partner-revenue', createPartnerRevenueRouter(prisma, requireAuth));
 app.use('/labeling', createLabelingRouter(prisma, requireAuth));
 app.use('/agent-work-orders', createAgentWorkOrdersRouter(prisma, requireAuth, () => stripeClient()));
