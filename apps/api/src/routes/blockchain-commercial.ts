@@ -24,6 +24,7 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     const body = req.body ?? {};
     const customerUserId = String(body.customerUserId ?? '').trim();
     const signedScopeReference = String(body.signedScopeReference ?? '').trim();
+    const termsText = String(body.termsText ?? '').trim();
     const pricingPlanVersion = String(body.pricingPlanVersion ?? '').trim();
     const currency = String(body.currency ?? 'USD').toUpperCase();
     const customerFeeCents = Number(body.customerFeeCents);
@@ -33,12 +34,12 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
     } catch (error) {
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid agreement allocation.' });
     }
-    if (!customerUserId || !signedScopeReference || signedScopeReference.length > 500 ||
+    if (!customerUserId || !signedScopeReference || signedScopeReference.length > 500 || !termsText || termsText.length < 30 || termsText.length > 12000 ||
         !pricingPlanVersion || pricingPlanVersion.length > 80 || !/^[A-Z]{3}$/.test(currency)) {
-      return res.status(400).json({ error: 'Provide the customer, signed scope reference, valid fee, percentage, currency, plan version, and customer acceptance details.' });
+      return res.status(400).json({ error: 'Provide the customer, signed scope reference, complete agreement terms, valid fee, percentage, currency, and plan version.' });
     }
     const agreement = await prisma.blockchainCommercialAgreement.create({
-      data: { customerUserId, customerFeeCents, platformShareBps, currency, pricingPlanVersion, signedScopeReference },
+      data: { customerUserId, customerFeeCents, platformShareBps, currency, pricingPlanVersion, signedScopeReference, termsText },
     });
     return res.status(201).json({ agreement, accepted: false, billingEnabled: false });
   });
