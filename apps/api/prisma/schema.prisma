@@ -1259,3 +1259,28 @@ model BlockchainNodeObservation {
   @@index([chain, provider, observedAt])
   @@index([eventType, observedAt])
 }
+
+model BlockchainFeeLedger {
+  id                    String   @id @default(cuid())
+  customerUserId        String
+  verificationId        String?
+  chain                 String
+  transactionHash       String
+  customerFeeCents      Int
+  platformShareBps      Int
+  platformShareCents    Int
+  providerShareCents    Int
+  currency              String   @default("USD")
+  pricingPlanVersion    String
+  status                String   @default("DRAFT")
+  idempotencyKey        String   @unique
+  stripeInvoiceId       String?  @unique
+  stripePaymentIntentId String?  @unique
+  paidAt                DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([customerUserId, createdAt])
+  @@index([status, createdAt])
+  @@index([chain, transactionHash])
+}
