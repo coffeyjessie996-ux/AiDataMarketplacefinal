@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/api/**"
+      - "supabase/migrations/**"
       - ".github/workflows/blockchain-commercial-check.yml"
       - ".github/workflows/blockchain-monitor-schedule.yml"
       - "docs/blockchain-commercial-automation-roadmap.md"
