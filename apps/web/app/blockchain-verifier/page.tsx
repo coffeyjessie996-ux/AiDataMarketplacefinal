@@ -341,7 +341,7 @@ export default function BlockchainVerifierPage() {
               {entry.status === 'DRAFT' && <button onClick={() => void payFeeDraft(entry.id)} disabled={commercialBusy === entry.id} className="mt-3 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Pay verification fee</button>}
               {entry.paidAt && <p className="mt-2 text-xs text-emerald-700">Stripe payment confirmed {new Date(entry.paidAt).toLocaleString()}</p>}
             </div>)}</div>}
-            <p className="mt-3 text-xs leading-5 text-slate-500">Payment checkout remains disabled until the server owner enables the billing flag after confirming pricing, Stripe account readiness and the provider settlement arrangement. The monitor never moves funds. The provider allocation is tracked separately from Project EVERYTHING's fee share.</p>
+            <p className="mt-3 text-xs leading-5 text-slate-500">Payment checkout remains disabled until the server owner enables the billing flag after confirming pricing, Stripe account readiness and the provider settlement arrangement. The monitor never moves funds. The provider allocation is tracked separately from Project EVERYTHING&apos;s fee share.</p>
           </div>
         </section>
 
