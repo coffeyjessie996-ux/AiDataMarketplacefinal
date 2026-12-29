@@ -12,7 +12,7 @@ function sectionBetween(start, end) {
   return apiSource.slice(startAt, endAt);
 }
 
-const stripeConfig = sectionBetween('const stripeClient = () => {', '// Stripe Checkout is gated');
+const stripeConfig = sectionBetween('function stripeClient() {', '// Stripe Checkout is gated');
 const databaseConfig = sectionBetween('function hasValidDatabaseUrl()', '// Do not let a missing/invalid DATABASE_URL');
 const checkout = sectionBetween("app.post('/orders'", "// Stripe alone can confirm payment.");
 const webhook = sectionBetween("app.post('/webhooks/stripe'", "// A buyer can check the server-side order state");
