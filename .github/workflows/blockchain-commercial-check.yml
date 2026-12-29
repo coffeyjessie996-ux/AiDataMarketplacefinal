@@ -63,6 +63,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229200000_blockchain_commercial_agreements/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229210000_blockchain_fee_checkout/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229220000_blockchain_agreement_customer_acceptance/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/prisma/migrations/20261229230000_blockchain_agreement_terms/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -80,6 +81,9 @@ jobs:
             END IF;
             IF (SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='BlockchainCommercialAgreement' AND column_name='acceptedAt') <> 'YES' THEN
               RAISE EXCEPTION 'Agreement must be able to await customer acceptance';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='BlockchainCommercialAgreement' AND column_name='termsText') THEN
+              RAISE EXCEPTION 'Customer-visible agreement terms column was not created';
             END IF;
             IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainFeeLedger"'::regclass)
                OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '"public"."BlockchainWatch"'::regclass)
