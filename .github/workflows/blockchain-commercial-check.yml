@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/api/**"
       - ".github/workflows/blockchain-commercial-check.yml"
+      - ".github/workflows/blockchain-monitor-schedule.yml"
       - "docs/blockchain-commercial-automation-roadmap.md"
   push:
     branches:
