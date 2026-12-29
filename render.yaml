@@ -1,0 +1,55 @@
+# Render Blueprint for Project EVERYTHING.
+# Keep the repository root as the working directory so pnpm can read the
+# workspace manifest and lockfile shared by apps/web and apps/api.
+#
+# The free plans below are for initial deployment validation only. Free web
+# services can spin down when idle; choose an always-on plan before production
+# cutover if continuous availability is required.
+
+services:
+  - type: web
+    name: project-everything-api
+    runtime: node
+    plan: free
+    branch: render-deployment-prep
+    autoDeployTrigger: checksPass
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.4 --activate && pnpm install --frozen-lockfile && pnpm --filter @ai-data-marketplace/api build
+    startCommand: pnpm --filter @ai-data-marketplace/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Existing Stripe code uses this compatibility flag to distinguish
+      # live production behavior from preview/test behavior.
+      - key: VERCEL_ENV
+        value: production
+      - key: SUPABASE_POOLER_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+
+  - type: web
+    name: project-everything-web
+    runtime: node
+    plan: free
+    branch: render-deployment-prep
+    autoDeployTrigger: checksPass
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.4 --activate && pnpm install --frozen-lockfile && pnpm --filter @ai-data-marketplace/web build
+    startCommand: pnpm --filter @ai-data-marketplace/web start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Render private-network host:port; next.config.mjs adds the http scheme.
+      - key: API_ORIGIN
+        fromService:
+          type: web
+          name: project-everything-api
+          property: hostport
