@@ -152,7 +152,8 @@ export function createBlockchainCommercialRouter(prisma: PrismaClient, requireAu
 
 
   router.post('/fees/:id/checkout', requireAuth, async (req: AuthReq, res) => {
-    if (process.env.BLOCKCHAIN_VERIFICATION_BILLING_ENABLED !== 'true') {
+    if (process.env.BLOCKCHAIN_VERIFICATION_BILLING_ENABLED !== 'true' ||
+        (process.env.NODE_ENV === 'production' && process.env.BLOCKCHAIN_VERIFICATION_BILLING_LIVE_ENABLED !== 'true')) {
       return res.status(503).json({ error: 'Blockchain verification billing is not enabled on this server yet.' });
     }
     const userId = req.user?.id;
