@@ -1,6 +1,11 @@
 name: Scheduled supplier research agents
 
 on:
+  push:
+    branches:
+      - fix/render-supplier-research-api-url
+    paths:
+      - '.github/workflows/supplier-research-schedule.yml'
   pull_request:
     paths:
       - '.github/workflows/supplier-research-schedule.yml'
@@ -41,7 +46,7 @@ jobs:
           fi
 
       - name: Verify Render API health for pull requests
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
