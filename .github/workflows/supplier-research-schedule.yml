@@ -1,14 +1,6 @@
 name: Scheduled supplier research agents
 
 on:
-  push:
-    branches:
-      - fix/render-supplier-research-api-url
-    paths:
-      - '.github/workflows/supplier-research-schedule.yml'
-  pull_request:
-    paths:
-      - '.github/workflows/supplier-research-schedule.yml'
   schedule:
     # These collectors are scheduled by GitHub Actions and target the configured API host.
     - cron: '0 6,12,18 * * *'
@@ -44,13 +36,6 @@ jobs:
             echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Render API service HTTPS origin if you want to override the production default."
             exit 1
           fi
-
-      - name: Verify Render API health for pull requests
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
-        run: |
-          curl --fail --silent --show-error --max-time 30 "${API_BASE_URL%/}/api/health"
 
       - name: Run grants scheduled job
         if: github.event.schedule == '45 0 * * *'
