@@ -12,18 +12,16 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    env:
+      CRON_SECRET: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET }}
     steps:
       - name: Check required configuration
-        env:
-          CRON_SECRET: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "::notice::Add PROJECT_EVERYTHING_CRON_SECRET in repository Actions secrets to activate monitoring. This scheduled run will be skipped until configured."
           fi
       - name: Run read-only transaction monitor
-        if: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET != '' }}
-        env:
-          CRON_SECRET: ${{ secrets.PROJECT_EVERYTHING_CRON_SECRET }}
+        if: ${{ env.CRON_SECRET != '' }}
         run: |
           curl --fail-with-body --silent --show-error --max-time 90 \
             --retry 1 --retry-delay 10 \
