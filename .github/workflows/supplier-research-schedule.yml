@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Check required secret
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
@@ -40,7 +40,7 @@ jobs:
       - name: Run grants scheduled job
         if: github.event.schedule == '45 0 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -50,7 +50,7 @@ jobs:
       - name: Run worldbank scheduled job
         if: github.event.schedule == '30 1 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -60,7 +60,7 @@ jobs:
       - name: Run opportunity-scout scheduled job
         if: github.event.schedule == '15 2 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -70,7 +70,7 @@ jobs:
       - name: Run buyer-intent scheduled job
         if: github.event.schedule == '45 2 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -80,7 +80,7 @@ jobs:
       - name: Run executive scheduled job
         if: github.event.schedule == '0 3 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -90,7 +90,7 @@ jobs:
       - name: Run security-programs scheduled job
         if: github.event.schedule == '0 4 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -100,7 +100,7 @@ jobs:
       - name: Run sales-qualification scheduled job
         if: github.event.schedule == '0 * * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -110,7 +110,7 @@ jobs:
       - name: Run USAspending collector
         if: github.event.schedule == '0 6,12,18 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -120,7 +120,7 @@ jobs:
       - name: Run SAM.gov collector
         if: github.event.schedule == '15 6,12,18 * * *'
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
@@ -130,7 +130,7 @@ jobs:
       - name: Run public-record research enrichment (AI when available; rules fallback otherwise)
         if: startsWith(github.event.schedule, '30 ')
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.PROJECT_EVERYTHING_CRON_SECRET }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
         run: |
           curl --fail --silent --show-error --max-time 180 \
