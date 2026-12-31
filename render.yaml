@@ -1,6 +1,6 @@
 # Render Blueprint for Project EVERYTHING
 # One Render web service runs the Next.js frontend and Express API together.
-# The Next.js rewrite proxies /api/* to the local Express process on port 4000.
+# Start the API first and wait for its health endpoint before starting Next.js.
 
 services:
   - type: web
@@ -9,7 +9,7 @@ services:
     plan: free
     branch: main
     buildCommand: pnpm install --frozen-lockfile && pnpm build
-    startCommand: pnpm exec concurrently --kill-others "pnpm --filter @ai-data-marketplace/api start" "pnpm --filter @ai-data-marketplace/web start"
+    startCommand: node scripts/start-render.mjs
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
