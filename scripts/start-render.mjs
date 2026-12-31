@@ -75,28 +75,28 @@ try {
   apiProcess.on('exit', (code, signal) => {
     if (!shuttingDown) {
       console.error(`API process exited unexpectedly (code ${code}, signal ${signal}).`);
-      terminate(code ?? 1);
+      terminate(code === 0 ? 1 : (code ?? 1));
     }
   });
 
   await waitForApiReady();
-  if (shuttingDown) process.exit(process.exitCode ?? 1);
-
-  console.log('API health check passed; starting Next.js web process.');
-  webProcess = spawn('pnpm', ['--filter', '@ai-data-marketplace/web', 'start'], {
-    stdio: 'inherit',
-    env: process.env,
-  });
-  webProcess.on('error', (error) => {
-    console.error('Unable to start web process:', error);
-    terminate(1);
-  });
-  webProcess.on('exit', (code, signal) => {
-    if (!shuttingDown) {
-      console.error(`Web process exited (code ${code}, signal ${signal}); stopping API.`);
-      terminate(code ?? 1);
-    }
-  });
+  if (!shuttingDown) {
+    console.log('API health check passed; starting Next.js web process.');
+    webProcess = spawn('pnpm', ['--filter', '@ai-data-marketplace/web', 'start'], {
+      stdio: 'inherit',
+      env: process.env,
+    });
+    webProcess.on('error', (error) => {
+      console.error('Unable to start web process:', error);
+      terminate(1);
+    });
+    webProcess.on('exit', (code, signal) => {
+      if (!shuttingDown) {
+        console.error(`Web process exited (code ${code}, signal ${signal}); stopping API.`);
+        terminate(code === 0 ? 1 : (code ?? 1));
+      }
+    });
+  }
 } catch (error) {
   console.error('Render startup failed:', error);
   terminate(1);
