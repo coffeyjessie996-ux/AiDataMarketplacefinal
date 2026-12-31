@@ -33,8 +33,8 @@ async function waitForApiReady() {
   let lastError = 'health endpoint has not returned a successful response';
 
   while (Date.now() < deadline) {
-    if (apiProcess.exitCode !== null) {
-      throw new Error(`API process exited before becoming healthy (code ${apiProcess.exitCode}).`);
+    if (shuttingDown || apiProcess.exitCode !== null || apiProcess.signalCode !== null) {
+      throw new Error(`API process stopped before becoming healthy (code ${apiProcess.exitCode}, signal ${apiProcess.signalCode}).`);
     }
 
     try {
