@@ -21,7 +21,7 @@ permissions:
 jobs:
   run-research:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: Check required secret
         env:
@@ -36,6 +36,25 @@ jobs:
             echo "::error::Repository Actions variable API_BASE_URL is missing. Set it to the Render API service HTTPS origin if you want to override the production default."
             exit 1
           fi
+
+      - name: Wait for Render API health
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://project-everything.onrender.com' }}
+        run: |
+          for attempt in $(seq 1 12); do
+            if response="$(curl --fail --silent --show-error --max-time 10 "${API_BASE_URL%/}/api/health")"; then
+              if printf '%s' "$response" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+                echo "Render API is healthy."
+                exit 0
+              fi
+              echo "Health endpoint responded without ok=true (attempt $attempt/12)."
+            else
+              echo "Render API is not ready yet (attempt $attempt/12)."
+            fi
+            sleep 5
+          done
+          echo "::error::Render API did not become healthy after 12 attempts."
+          exit 1
 
       - name: Run grants scheduled job
         if: github.event.schedule == '45 0 * * *'
