@@ -36,6 +36,10 @@ const gateInput = z.object({
   sourceName: z.string().trim().max(180).default(''),
   sourceUrl: z.string().trim().max(1500).refine(value => !value || value.startsWith('https://'), 'Evidence links must use HTTPS.').default(''),
   limitations: z.string().trim().max(2000).default(''),
+}).superRefine((value, ctx) => {
+  if ((value.status === 'PASS' || value.status === 'CONDITIONAL') && value.sourceName.length < 2) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceName'], message: 'A named evidence source is required before a gate can be marked PASS or CONDITIONAL.' });
+  }
 });
 
 const evidenceInput = z.object({
