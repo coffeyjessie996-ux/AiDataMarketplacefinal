@@ -5,6 +5,16 @@ import type { User } from '../types';
 
 type AuthReq = express.Request & { user?: User };
 
+function isHttpsUrl(value: string): boolean {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 const gateIds = [
   'BUSINESS_VERIFICATION',
   'PRODUCTION_VERIFICATION',
@@ -34,7 +44,7 @@ const gateInput = z.object({
   status: z.enum(['PASS', 'CONDITIONAL', 'FAIL', 'NOT_VERIFIED']),
   evidenceNote: z.string().trim().min(5).max(3000),
   sourceName: z.string().trim().max(180).default(''),
-  sourceUrl: z.string().trim().max(1500).refine(value => !value || value.startsWith('https://'), 'Evidence links must use HTTPS.').default(''),
+  sourceUrl: z.string().trim().max(1500).refine(isHttpsUrl, 'Evidence links must be valid HTTPS URLs.').default(''),
   limitations: z.string().trim().max(2000).default(''),
 }).superRefine((value, ctx) => {
   if ((value.status === 'PASS' || value.status === 'CONDITIONAL') && value.sourceName.length < 2) {
@@ -45,7 +55,7 @@ const gateInput = z.object({
 const evidenceInput = z.object({
   title: z.string().trim().min(3).max(240),
   sourceName: z.string().trim().min(2).max(180),
-  sourceUrl: z.string().trim().max(1500).refine(value => !value || value.startsWith('https://'), 'Evidence links must use HTTPS.').default(''),
+  sourceUrl: z.string().trim().max(1500).refine(isHttpsUrl, 'Evidence links must be valid HTTPS URLs.').default(''),
   evidenceType: z.enum(['OFFICIAL_RECORD', 'GOVERNMENT_RECORD', 'CUSTOMS_OR_SHIPPING', 'COMPANY_CLAIM', 'TRADE_DATABASE', 'CERTIFICATE_OR_COA', 'DIRECT_CORRESPONDENCE', 'OTHER']),
   confidence: z.enum(['VERIFIED', 'STRONGLY_SUPPORTED', 'UNCONFIRMED', 'DISPROVEN']).default('UNCONFIRMED'),
   details: z.string().trim().min(5).max(5000),
