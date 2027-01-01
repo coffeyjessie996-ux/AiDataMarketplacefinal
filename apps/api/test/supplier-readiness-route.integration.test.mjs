@@ -92,6 +92,18 @@ test('supplier readiness routes enforce auth and persist assessment, evidence, g
     });
     assert.equal(rejectedEvidence.status, 400);
 
+    const malformedEvidenceUrl = await call(`/cases/${caseId}/evidence`, 'POST', {
+      title: 'Malformed source URL', sourceName: 'Issuer', sourceUrl: 'https://not a valid URL',
+      evidenceType: 'OTHER', details: 'Malformed HTTPS URL must be rejected.',
+    });
+    assert.equal(malformedEvidenceUrl.status, 400);
+
+    const malformedGateUrl = await call(`/cases/${caseId}/gates/QUALITY_VERIFICATION`, 'PATCH', {
+      status: 'CONDITIONAL', evidenceNote: 'A source is listed but the URL is malformed.',
+      sourceName: 'Testing laboratory', sourceUrl: 'https://bad host.example',
+    });
+    assert.equal(malformedGateUrl.status, 400);
+
     const match = await call(`/cases/${caseId}/matches`, 'POST', {
       buyerName: 'Prospective Buyer Ltd', buyerCountry: 'Italy', requiredKg: 2000,
       requiredGrade: 'Crude avocado oil', rationale: 'Initial research lead only; buyer demand is not confirmed.',
