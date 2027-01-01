@@ -101,7 +101,17 @@ jobs:
             END IF;
           END $$;
           SQL
+      - name: Prepare isolated supplier readiness database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/supplier_readiness_test
+          PGPASSWORD: postgres
+        run: |
+          createdb --host=localhost --username=postgres supplier_readiness_test
+          pnpm --filter @ai-data-marketplace/api exec prisma generate --schema=prisma/schema.prisma
+          pnpm --filter @ai-data-marketplace/api exec prisma db push --schema=prisma/schema.prisma --skip-generate
       - name: Run API tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/supplier_readiness_test
         run: pnpm --filter @ai-data-marketplace/api test
       - name: Build API
         run: pnpm --filter @ai-data-marketplace/api build
