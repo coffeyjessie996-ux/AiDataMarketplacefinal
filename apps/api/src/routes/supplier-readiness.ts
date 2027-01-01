@@ -138,16 +138,20 @@ export function createSupplierReadinessRouter(prisma: PrismaClient, auth: expres
         select: { id: true },
       });
       if (!record) return res.status(404).json({ error: 'Supplier assessment not found.' });
-      const event = await prisma.agentTaskEvent.create({
-        data: {
-          taskId: record.id,
-          actorRole: 'Supplier Readiness Node',
-          eventType: 'GATE_REVIEWED',
-          note: gateId + ': ' + parsed.data.status,
-          payload: { gateId, ...parsed.data, reviewedAt: new Date().toISOString() } as any,
-        },
+      const reviewerId = (req as AuthReq).user!.id;
+      const event = await prisma.$transaction(async tx => {
+        const saved = await tx.agentTaskEvent.create({
+          data: {
+            taskId: record.id,
+            actorRole: 'Supplier Readiness Node',
+            eventType: 'GATE_REVIEWED',
+            note: gateId + ': ' + parsed.data.status,
+            payload: { gateId, ...parsed.data, reviewedByUserId: reviewerId, reviewedAt: new Date().toISOString() } as any,
+          },
+        });
+        await tx.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
+        return saved;
       });
-      await prisma.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
       return res.status(201).json({ ok: true, gateReview: event });
     } catch (error) {
       console.error('Supplier readiness gate review failed', error);
@@ -164,16 +168,20 @@ export function createSupplierReadinessRouter(prisma: PrismaClient, auth: expres
         select: { id: true },
       });
       if (!record) return res.status(404).json({ error: 'Supplier assessment not found.' });
-      const event = await prisma.agentTaskEvent.create({
-        data: {
-          taskId: record.id,
-          actorRole: 'Supplier Readiness Node',
-          eventType: 'EVIDENCE_ADDED',
-          note: parsed.data.title,
-          payload: { ...parsed.data, recordedAt: new Date().toISOString() } as any,
-        },
+      const recorderId = (req as AuthReq).user!.id;
+      const event = await prisma.$transaction(async tx => {
+        const saved = await tx.agentTaskEvent.create({
+          data: {
+            taskId: record.id,
+            actorRole: 'Supplier Readiness Node',
+            eventType: 'EVIDENCE_ADDED',
+            note: parsed.data.title,
+            payload: { ...parsed.data, recordedByUserId: recorderId, recordedAt: new Date().toISOString() } as any,
+          },
+        });
+        await tx.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
+        return saved;
       });
-      await prisma.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
       return res.status(201).json({ ok: true, evidence: event });
     } catch (error) {
       console.error('Supplier readiness evidence save failed', error);
@@ -190,27 +198,32 @@ export function createSupplierReadinessRouter(prisma: PrismaClient, auth: expres
         select: { id: true, input: true },
       });
       if (!record) return res.status(404).json({ error: 'Supplier assessment not found.' });
+      const recorderId = (req as AuthReq).user!.id;
       const supplier = (record.input && typeof record.input === 'object' ? record.input : {}) as Record<string, unknown>;
       const availableKg = typeof supplier.availableMonthlyKg === 'number' ? supplier.availableMonthlyKg : null;
       const capacityAssessment = availableKg === null ? 'UNVERIFIED' : availableKg >= parsed.data.requiredKg ? 'CAPACITY_MATCH' : 'CAPACITY_GAP';
       const coveragePercent = availableKg === null ? null : Math.round((availableKg / parsed.data.requiredKg) * 100);
-      const event = await prisma.agentTaskEvent.create({
-        data: {
-          taskId: record.id,
-          actorRole: 'Supplier Readiness Node',
-          eventType: 'BUYER_MATCH_RECORDED',
-          note: parsed.data.buyerName + ' — ' + capacityAssessment,
-          payload: {
-            ...parsed.data,
-            capacityAssessment,
-            capacityCoveragePercent: coveragePercent,
-            qualificationStatus: 'REVIEW_REQUIRED',
-            recordedAt: new Date().toISOString(),
-            disclaimer: 'Capacity arithmetic is indicative only. Product grade, quality, certification, availability, buyer demand and delivery feasibility require independent verification.',
-          } as any,
-        },
+      const event = await prisma.$transaction(async tx => {
+        const saved = await tx.agentTaskEvent.create({
+          data: {
+            taskId: record.id,
+            actorRole: 'Supplier Readiness Node',
+            eventType: 'BUYER_MATCH_RECORDED',
+            note: parsed.data.buyerName + ' — ' + capacityAssessment,
+            payload: {
+              ...parsed.data,
+              capacityAssessment,
+              capacityCoveragePercent: coveragePercent,
+              qualificationStatus: 'REVIEW_REQUIRED',
+              recordedByUserId: recorderId,
+              recordedAt: new Date().toISOString(),
+              disclaimer: 'Capacity arithmetic is indicative only. Product grade, quality, certification, availability, buyer demand and delivery feasibility require independent verification.',
+            } as any,
+          },
+        });
+        await tx.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
+        return saved;
       });
-      await prisma.agentTaskRun.update({ where: { id: record.id }, data: { recordsSaved: { increment: 1 } } });
       return res.status(201).json({ ok: true, match: event, capacityAssessment, capacityCoveragePercent: coveragePercent });
     } catch (error) {
       console.error('Supplier buyer match save failed', error);
