@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -116,7 +117,7 @@ export default function SupplierReadinessPage() {
     return data;
   }
 
-  async function createAssessment(event: React.FormEvent<HTMLFormElement>) {
+  async function createAssessment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true); setError(''); setNotice('');
     try {
@@ -175,10 +176,10 @@ export default function SupplierReadinessPage() {
     } finally { setSaving(false); }
   }
 
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '10px 11px', borderRadius: 8, border: '1px solid #334155', background: '#0b1220', color: '#e5edf8', boxSizing: 'border-box' };
-  const buttonStyle: React.CSSProperties = { border: 0, borderRadius: 8, padding: '10px 14px', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' };
-  const panelStyle: React.CSSProperties = { background: '#101a2b', border: '1px solid #29384d', borderRadius: 12, padding: 16, marginBottom: 16 };
-  const labelStyle: React.CSSProperties = { display: 'grid', gap: 6, color: '#cbd5e1', fontSize: 12, fontWeight: 650 };
+  const inputStyle: CSSProperties = { width: '100%', padding: '10px 11px', borderRadius: 8, border: '1px solid #334155', background: '#0b1220', color: '#e5edf8', boxSizing: 'border-box' };
+  const buttonStyle: CSSProperties = { border: 0, borderRadius: 8, padding: '10px 14px', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' };
+  const panelStyle: CSSProperties = { background: '#101a2b', border: '1px solid #29384d', borderRadius: 12, padding: 16, marginBottom: 16 };
+  const labelStyle: CSSProperties = { display: 'grid', gap: 6, color: '#cbd5e1', fontSize: 12, fontWeight: 650 };
 
   return (
     <main style={{ minHeight: '100vh', padding: '26px 16px 60px', background: '#0b1220', color: '#e5edf8' }}>
