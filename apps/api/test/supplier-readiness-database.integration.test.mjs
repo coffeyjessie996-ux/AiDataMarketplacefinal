@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { createSupplierReadinessRouter } from '../src/routes/supplier-readiness.ts';
 
 const databaseUrl = process.env.DATABASE_URL;
 
 test('supplier readiness routes persist real PostgreSQL records and audit events', { skip: !databaseUrl }, async () => {
+  const { PrismaClient } = await import('@prisma/client');
   const prisma = new PrismaClient();
   await prisma.$connect();
 
