@@ -192,6 +192,15 @@ export default function ExtendedResearchNodePage() {
                 {input('Relationship type', relationshipDraft.relationshipType, value => setRelationshipDraft(s => ({ ...s, relationshipType: value })), { required: true, placeholder: 'e.g. shipped machinery to' })}
                 <label style={{ display: 'block', color: '#cbd5e1', fontSize: 13 }}>Confidence<select value={relationshipDraft.confidence} onChange={e => setRelationshipDraft(s => ({ ...s, confidence: e.target.value }))} style={field}>{['VERIFIED','STRONGLY_SUPPORTED','UNCONFIRMED','DISPROVEN'].map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label>
               </div>
+              {evidence.length > 0 && <fieldset style={{ border: '1px solid #334155', borderRadius: 8, padding: 10, margin: '4px 0 12px' }}>
+                <legend style={{ color: '#cbd5e1', fontSize: 12 }}>Link supporting evidence (optional)</legend>
+                <div style={{ display: 'grid', gap: 7 }}>
+                  {evidence.map(item => <label key={item.id} style={{ color: '#a8b6ca', fontSize: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <input type="checkbox" checked={relationshipDraft.evidenceEventIds.includes(item.id)} onChange={e => setRelationshipDraft(s => ({ ...s, evidenceEventIds: e.target.checked ? [...s.evidenceEventIds, item.id] : s.evidenceEventIds.filter(id => id !== item.id) }))} />
+                    <span>{item.payload?.title || item.note}</span>
+                  </label>)}
+                </div>
+              </fieldset>}
               <label style={{ display: 'block', color: '#cbd5e1', fontSize: 13, marginBottom: 12 }}>Notes<textarea value={relationshipDraft.notes} onChange={e => setRelationshipDraft(s => ({ ...s, notes: e.target.value }))} style={{ ...field, minHeight: 65 }} placeholder="Dates, shipment references, caveats…" /></label>
               <button disabled={busy === 'relationship'} style={button}>{busy === 'relationship' ? 'Saving relationship…' : 'Save relationship'}</button>
             </form>
