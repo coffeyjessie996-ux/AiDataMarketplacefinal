@@ -11,6 +11,7 @@ const groups = [
       ['Shared team memory', '/agents/memory'],
       ['Extended Research Node', '/agents/extended-research'],
       ['Shipping Container Intelligence Node', '/agents/shipping-containers'],
+      ['International Business Relationships Node', '/agents/international-relationships'],
       ['Find paid work', '/agents/opportunities'],
       ['AgentExchange & work orders', '/agents/work-orders'],
       ['Security & bug bounty', '/agents/security'],
