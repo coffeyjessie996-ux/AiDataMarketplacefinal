@@ -10,6 +10,7 @@ const groups = [
       ['Shared agent orchestration', '/agents/orchestrator'],
       ['Shared team memory', '/agents/memory'],
       ['Extended Research Node', '/agents/extended-research'],
+      ['Supplier Readiness & Buyer Matching', '/agents/supplier-readiness'],
       ['Shipping Container Intelligence Node', '/agents/shipping-containers'],
       ['International Business Relationships Node', '/agents/international-relationships'],
       ['Find paid work', '/agents/opportunities'],
