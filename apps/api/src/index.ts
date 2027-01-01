@@ -26,6 +26,7 @@ import { createAgentExchangeLifecycleRouter } from './routes/agentexchange-lifec
 import { createAgentWorkQueueRouter } from './routes/agent-work-queue';
 import { createAgentOrchestratorRouter } from './routes/agent-orchestrator';
 import { createExtendedResearchRouter } from './routes/extended-research';
+import { createShippingContainerRouter } from './routes/shipping-containers';
 import { createDatasetProductRouter } from './routes/dataset-products';
 import { createApiAccessRouter } from './routes/api-access';
 import { createBillingCatalogRouter } from './routes/billing-catalog';
@@ -295,6 +296,7 @@ app.use('/agentexchange-lifecycle', createAgentExchangeLifecycleRouter(prisma, r
 app.use('/agent-work-queue', createAgentWorkQueueRouter(prisma, requireAuth));
 app.use('/agent-orchestrator', createAgentOrchestratorRouter(prisma, requireAuth));
 app.use('/extended-research', createExtendedResearchRouter(prisma, requireAuth));
+app.use('/shipping-containers', createShippingContainerRouter(prisma, requireAuth));
 app.use('/dataset-products', createDatasetProductRouter(prisma, requireAuth));
 app.use('/api-access', createApiAccessRouter(prisma, requireAuth));
 app.use('/billing-catalog', createBillingCatalogRouter(prisma, requireAuth));
