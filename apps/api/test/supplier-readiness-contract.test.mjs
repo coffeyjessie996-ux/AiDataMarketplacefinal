@@ -19,7 +19,8 @@ test('all five qualification gates start unverified and positive decisions requi
 });
 
 test('evidence links are HTTPS-only and evidence history is append-only', () => {
-  assert.match(route, /Evidence links must use HTTPS/);
+  assert.match(route, /Evidence links must be valid HTTPS URLs/);
+  assert.match(route, /new URL\(value\)/);
   assert.match(route, /eventType: 'EVIDENCE_ADDED'/);
   assert.match(route, /eventType: 'GATE_REVIEWED'/);
   assert.match(page, /Audit history/);
