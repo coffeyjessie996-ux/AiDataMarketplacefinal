@@ -84,6 +84,7 @@ test('supplier readiness routes enforce auth and persist assessment, evidence, g
     });
     assert.equal(acceptedGate.status, 201);
     assert.equal(records[0].events.at(-1).eventType, 'GATE_REVIEWED');
+    assert.equal(records[0].events.at(-1).payload.reviewedByUserId, 'user-1');
 
     const rejectedEvidence = await call(`/cases/${caseId}/evidence`, 'POST', {
       title: 'Certificate', sourceName: 'Issuer', sourceUrl: 'http://insecure.example.test',
@@ -100,6 +101,7 @@ test('supplier readiness routes enforce auth and persist assessment, evidence, g
     assert.equal(matchBody.capacityAssessment, 'CAPACITY_GAP');
     assert.equal(matchBody.match.payload.qualificationStatus, 'REVIEW_REQUIRED');
     assert.equal(records[0].events.at(-1).eventType, 'BUYER_MATCH_RECORDED');
+    assert.equal(records[0].events.at(-1).payload.recordedByUserId, 'user-1');
     assert.equal(records[0].events.some(event => /EMAIL_SENT|PAYMENT|PURCHASE_ORDER/.test(event.eventType)), false);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
