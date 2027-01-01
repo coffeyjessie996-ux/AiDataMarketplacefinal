@@ -30,7 +30,6 @@ export default function ExtendedResearchNodePage() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [handoffs, setHandoffs] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -91,7 +90,7 @@ export default function ExtendedResearchNodePage() {
     setBusy('handoffs'); setError(''); setNotice('');
     try {
       const data = await request(`/extended-research/cases/${selected.id}/handoffs`, { note: 'Recommended by Extended Research Node for cross-team review.' });
-      setHandoffs(data.created || []); await load();
+      await load();
       setNotice(data.message || 'Draft team handoffs saved.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to create handoffs.'); }
     finally { setBusy(''); }
